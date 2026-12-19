@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     db_path: str = "../data/final_scanner.duckdb"
     db_schema_path: str = "app/schema.sql"
     db_init_mode: str = "create"  # create | recreate
+    duckdb_threads: int = 1
 
     max_concurrent_scans: int = 4
     default_subnet: str = "192.168.1.0/24"

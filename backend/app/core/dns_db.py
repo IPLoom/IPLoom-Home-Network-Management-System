@@ -31,8 +31,9 @@ def get_dns_connection() -> duckdb.DuckDBPyConnection:
             logger.info(f"Opening DNS database at {dns_db_path}")
             _shared_conn = duckdb.connect(str(dns_db_path))
             
-            # Optimization for high volume inserts
-            _shared_conn.execute("SET threads TO 4")
+            # Keep DuckDB thread count bounded to avoid multi-core CPU spikes on Pi/ARM
+            threads = max(1, int(settings.duckdb_threads))
+            _shared_conn.execute(f"SET threads TO {threads}")
             # Maybe lower memory limit if main DB is heavy
             _shared_conn.execute("SET memory_limit = '256MB'") 
             _shared_conn.execute("SET TimeZone='UTC'")

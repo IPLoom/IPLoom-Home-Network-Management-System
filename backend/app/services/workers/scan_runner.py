@@ -58,9 +58,10 @@ async def handle_queued_scans(cleanup=False):
             
             if row:
                 conn.execute("UPDATE scans SET status='running', started_at=? WHERE id=?", [now, row[0]])
-            
-            from app.core.db import commit
-            commit()
+
+            if row or cleanup:
+                from app.core.db import commit
+                commit()
             return row
         finally:
             conn.close()

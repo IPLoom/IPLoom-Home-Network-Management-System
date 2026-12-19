@@ -32,8 +32,9 @@ def get_connection() -> duckdb.DuckDBPyConnection:
             # Open the master connection for the process
             _shared_conn = duckdb.connect(str(db_path))
             
-            # Optimize DuckDB for concurrency and consistency
-            _shared_conn.execute("SET threads TO 4")
+            # Optimize DuckDB for concurrency and consistency (keep threads low on Pi/ARM)
+            threads = max(1, int(settings.duckdb_threads))
+            _shared_conn.execute(f"SET threads TO {threads}")
             _shared_conn.execute("SET memory_limit = '512MB'")
             _shared_conn.execute("SET TimeZone='UTC'")
             # Persistent settings for consistency
