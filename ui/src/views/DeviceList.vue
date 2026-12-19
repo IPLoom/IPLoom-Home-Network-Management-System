@@ -201,6 +201,7 @@
       :message="deviceToDelete ? `Are you sure you want to delete ${deviceToDelete.display_name || deviceToDelete.ip}? This action cannot be undone.` : ''"
       confirmText="Delete"
       type="danger"
+      :loading="deletingDevice"
       @close="cancelDelete"
       @confirm="deleteDevice"
     />
@@ -479,11 +480,13 @@ const confirmApprove = async () => {
 }
 
 const deviceToDelete = ref(null)
+const deletingDevice = ref(false)
 const confirmDelete = (device) => { deviceToDelete.value = device }
-const cancelDelete = () => { deviceToDelete.value = null }
+const cancelDelete = () => { if (!deletingDevice.value) deviceToDelete.value = null }
 
 const deleteDevice = async () => {
-  if (!deviceToDelete.value) return
+  if (!deviceToDelete.value || deletingDevice.value) return
+  deletingDevice.value = true
   try {
     await api.delete(`/devices/${deviceToDelete.value.id}`)
     await fetchDevices()
@@ -491,6 +494,8 @@ const deleteDevice = async () => {
     deviceToDelete.value = null
   } catch (e) {
     notifyError('Failed to delete device')
+  } finally {
+    deletingDevice.value = false
   }
 }
 

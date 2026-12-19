@@ -1456,9 +1456,12 @@ const cancelReservation = () => {
 }
 
 const confirmReservation = async () => {
-  showReserveConfirmModal.value = false
   form.ip_type = 'reserved'
-  await saveChanges()
+  try {
+    await saveChanges()
+  } finally {
+    showReserveConfirmModal.value = false
+  }
 }
 
 const getIPAllocationLabel = (val) => {
@@ -1535,11 +1538,11 @@ const lookupVendor = async () => {
 }
 
 const saveVendorLookup = async () => {
-  showVendorConfirmModal.value = false
   isLookingUpVendor.value = true
   try {
     await api.post(`/devices/${device.value.id}/lookup-vendor?save=true`)
     await fetchDevice()
+    showVendorConfirmModal.value = false
     notifySuccess(`Vendor updated to: ${pendingVendorName.value}`)
   } catch (err) {
     notifyError(err.response?.data?.detail || 'Failed to update MAC vendor')

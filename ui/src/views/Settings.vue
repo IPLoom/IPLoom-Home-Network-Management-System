@@ -659,19 +659,29 @@
                   <span v-if="storageStats.dns_bytes > 0">DNS: <strong class="text-slate-800 dark:text-slate-200">{{ formatStorageBytes(storageStats.dns_bytes) }}</strong></span>
                   <span>Free: <strong class="text-slate-800 dark:text-slate-200">{{ formatStorageBytes(storageStats.free_bytes) }}</strong></span>
                 </div>
-                <div class="flex items-center gap-2 ml-auto">
-                  <button @click="openConfirmation('cleanup')" :disabled="pruningData || compactingDb"
-                    class="h-8 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors disabled:opacity-50">
-                    <Loader2 v-if="pruningData" class="w-3.5 h-3.5 animate-spin" />
-                    <Trash2 v-else class="w-3.5 h-3.5" />
-                    <span>{{ pruningData ? 'Cleaning...' : 'Run Cleanup' }}</span>
+                <div v-if="pruningData || compactingDb" class="ml-auto w-56 flex flex-col justify-center gap-1 h-8">
+                  <div class="flex items-center justify-between text-[11px] font-medium text-slate-600 dark:text-slate-300 tabular-nums">
+                    <span class="flex items-center gap-1.5 truncate">
+                      <Loader2 class="w-3 h-3 animate-spin text-blue-600 dark:text-blue-400 shrink-0" />
+                      <span class="truncate">{{ pruningData ? 'Cleaning...' : 'Compacting...' }}</span>
+                    </span>
+                    <span class="font-semibold text-slate-800 dark:text-slate-100 shrink-0">{{ maintenancePercent }}%</span>
+                  </div>
+                  <div class="w-full h-1.5 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                    <div class="h-full bg-blue-600 dark:bg-blue-500 rounded-full transition-all duration-300" :style="{ width: `${maintenancePercent}%` }"></div>
+                  </div>
+                </div>
+                <div v-else class="flex items-center gap-2 ml-auto">
+                  <button @click="openConfirmation('cleanup')"
+                    class="h-8 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+                    <Trash2 class="w-3.5 h-3.5" />
+                    <span>Run Cleanup</span>
                   </button>
-                  <button @click="runCompactDb" :disabled="compactingDb || pruningData"
-                    class="h-8 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                  <button @click="runCompactDb"
+                    class="h-8 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors"
                     v-tooltip="'Rebuild DuckDB files to reclaim unused disk space'">
-                    <Loader2 v-if="compactingDb" class="w-3.5 h-3.5 animate-spin" />
-                    <Database v-else class="w-3.5 h-3.5" />
-                    <span>{{ compactingDb ? 'Compacting...' : 'Compact DB' }}</span>
+                    <Database class="w-3.5 h-3.5" />
+                    <span>Compact DB</span>
                   </button>
                 </div>
               </div>
@@ -690,13 +700,13 @@
               </div>
             </div>
             <div class="p-5 flex flex-wrap items-center gap-3">
-              <button @click="downloadBackup"
-                class="h-8 px-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+              <button @click="downloadBackup" :disabled="isDownloading || isRestoring || pruningData || compactingDb"
+                class="h-8 px-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors disabled:opacity-50">
                 <Download class="w-3.5 h-3.5" />
                 <span>Download Backup</span>
               </button>
-              <button @click="triggerRestore"
-                class="h-8 px-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+              <button @click="triggerRestore" :disabled="isDownloading || isRestoring || pruningData || compactingDb"
+                class="h-8 px-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors disabled:opacity-50">
                 <Upload class="w-3.5 h-3.5" />
                 <span>Restore Database</span>
               </button>
@@ -716,15 +726,16 @@
               </div>
             </div>
             <div class="p-5 flex flex-wrap items-center gap-3">
-              <button @click="resetConfig" :disabled="loading"
+              <button @click="resetConfig" :disabled="resettingConfig"
                 class="h-8 px-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors disabled:opacity-50">
-                <RotateCcw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
+                <RotateCcw class="w-3.5 h-3.5" :class="{ 'animate-spin': resettingConfig }" />
                 <span>Restore Default Config</span>
               </button>
-              <button @click="clearAllData"
-                class="h-8 px-3.5 bg-red-500/10 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white border border-red-500/20 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors">
-                <Trash2 class="w-3.5 h-3.5" />
-                <span>Factory Reset</span>
+              <button @click="clearAllData" :disabled="factoryResetting || pruningData || compactingDb"
+                class="h-8 px-3.5 bg-red-500/10 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white border border-red-500/20 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50">
+                <Loader2 v-if="factoryResetting" class="w-3.5 h-3.5 animate-spin" />
+                <Trash2 v-else class="w-3.5 h-3.5" />
+                <span>{{ factoryResetting ? 'Resetting...' : 'Factory Reset' }}</span>
               </button>
             </div>
           </div>
@@ -741,7 +752,7 @@
     :message="confirmModal.message"
     :confirm-text="confirmModal.confirmText"
     :type="confirmModal.type === 'delete' || confirmModal.type === 'restore' || confirmModal.type === 'cleanup' ? 'danger' : 'primary'"
-    :loading="loading"
+    :loading="resettingConfig || factoryResetting"
     @close="closeConfirmation"
     @confirm="confirmAction"
   />
@@ -1244,7 +1255,8 @@ const integrationTabs = computed(() => [
   { id: 'deco', label: 'TP-Link Deco', icon: Wifi, status: decoStatus.value },
   { id: 'tailscale', label: 'Tailscale', icon: Cloud, status: tailscaleStatus.value }
 ])
-const loading = ref(false)
+const resettingConfig = ref(false)
+const factoryResetting = ref(false)
 const testLoading = ref(false)
 const mqttStatus = ref(null)
 const isMqttDetailsOpen = ref(false)
@@ -1666,15 +1678,68 @@ const closeConfirmation = () => {
 }
 
 const confirmAction = async () => {
-  closeConfirmation()
-  loading.value = true
+  const actionType = confirmModal.type
 
-  try {
-    if (confirmModal.type === 'delete') {
-      await api.delete('/devices/')
-      await api.delete('/scans/')
+  if (actionType === 'cleanup') {
+    closeConfirmation()
+    await runRetentionCleanup()
+    return
+  }
+
+  if (actionType === 'restore') {
+    closeConfirmation()
+    const file = restoreFileInput.value.files[0]
+    if (!file) return
+
+    isRestoring.value = true
+    maintenanceStatus.value = 'Uploading database backup...'
+
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+
+      await api.post('/system/restore', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 0
+      })
+
+      maintenanceSuccess.value = true
+      maintenanceStatus.value = 'Database restored! Re-initializing system...'
+      notifySuccess('Database restored successfully')
+
+      setTimeout(() => {
+        window.location.reload()
+      }, 3000)
+    } catch (err) {
+      isRestoring.value = false
+      maintenanceSuccess.value = false
+      const detail = err.response?.data?.detail || err.message
+      notifyError(`Restore failed: ${detail}`)
+      // Reset file input so user can try again
+      if (restoreFileInput.value) restoreFileInput.value.value = ''
+    }
+    return
+  }
+
+  if (actionType === 'delete') {
+    factoryResetting.value = true
+    try {
+      await api.delete('/devices/', { timeout: 0 })
+      await api.delete('/scans/', { timeout: 0 })
+      closeConfirmation()
       window.location.reload()
-    } else if (confirmModal.type === 'reset') {
+    } catch (e) {
+      console.error(e)
+      notifyError(`Action failed: ${e.response?.data?.detail || e.message}`)
+    } finally {
+      factoryResetting.value = false
+    }
+    return
+  }
+
+  if (actionType === 'reset') {
+    resettingConfig.value = true
+    try {
       // Reset local state to defaults
       settings.scan_interval = '300'
       settings.scan_subnets = '[]'
@@ -1696,46 +1761,13 @@ const confirmAction = async () => {
 
       // Re-fetch to confirm
       await fetchSettings()
-    } else if (confirmModal.type === 'restore') {
-      const file = restoreFileInput.value.files[0]
-      if (!file) return
-
-      isRestoring.value = true
-      maintenanceStatus.value = 'Uploading database backup...'
-
-      try {
-        const formData = new FormData()
-        formData.append('file', file)
-
-        await api.post('/system/restore', formData, {
-          headers: { 'Content-Type': 'multipart/form-data' }
-        })
-
-        maintenanceSuccess.value = true
-        maintenanceStatus.value = 'Database restored! Re-initializing system...'
-        notifySuccess('Database restored successfully')
-
-        setTimeout(() => {
-          window.location.reload()
-        }, 3000)
-      } catch (err) {
-        isRestoring.value = false
-        maintenanceSuccess.value = false
-        const detail = err.response?.data?.detail || err.message
-        notifyError(`Restore failed: ${detail}`)
-        // Reset file input so user can try again
-        if (restoreFileInput.value) restoreFileInput.value.value = ''
-      }
-    } else if (confirmModal.type === 'cleanup') {
-      await runRetentionCleanup()
-    }
-  } catch (e) {
-    console.error(e)
-    notifyError(`Action failed: ${e.message}`)
-  } finally {
-    loading.value = false
-    if (confirmModal.type !== 'restore') {
-      // Restore handles its own state for the modal
+      closeConfirmation()
+      notifySuccess('Default configuration restored')
+    } catch (e) {
+      console.error(e)
+      notifyError(`Action failed: ${e.response?.data?.detail || e.message}`)
+    } finally {
+      resettingConfig.value = false
     }
   }
 }
@@ -1750,7 +1782,8 @@ const downloadBackup = async () => {
 
   try {
     const response = await api.get('/system/backup', {
-      responseType: 'blob'
+      responseType: 'blob',
+      timeout: 0
     })
 
     maintenanceStatus.value = 'Download starting...'
@@ -1780,6 +1813,99 @@ const downloadBackup = async () => {
 const pruningData = ref(false)
 const compactingDb = ref(false)
 const storageStats = ref(null)
+const maintenancePercent = ref(0)
+let prunePollTimer = null
+let compactPollTimer = null
+
+const stopPrunePolling = () => {
+  if (prunePollTimer) {
+    clearTimeout(prunePollTimer)
+    prunePollTimer = null
+  }
+}
+
+const stopCompactPolling = () => {
+  if (compactPollTimer) {
+    clearTimeout(compactPollTimer)
+    compactPollTimer = null
+  }
+}
+
+const pollPruneStatus = async () => {
+  stopPrunePolling()
+  if (!pruningData.value) return
+  try {
+    const res = await api.get('/system/prune/status')
+    const data = res.data
+    if (!data || !pruningData.value) return
+    maintenancePercent.value = data.percent ?? 0
+    if (!data.running) {
+      pruningData.value = false
+      if (data.error) {
+        notifyError(data.error)
+      } else {
+        const total = data.total_deleted ?? 0
+        notifySuccess(total > 0 ? `Cleanup complete: removed ${total.toLocaleString()} expired records` : 'Cleanup complete: no expired records found')
+      }
+      await fetchStorageStats()
+      return
+    }
+  } catch (e) {
+    // keep polling on transient network hiccup
+  }
+  if (pruningData.value) {
+    prunePollTimer = setTimeout(pollPruneStatus, 1000)
+  }
+}
+
+const pollCompactStatus = async () => {
+  stopCompactPolling()
+  if (!compactingDb.value) return
+  try {
+    const res = await api.get('/system/compact/status')
+    const data = res.data
+    if (!data || !compactingDb.value) return
+    maintenancePercent.value = data.percent ?? 0
+    if (!data.running) {
+      compactingDb.value = false
+      if (data.error) {
+        notifyError(data.error)
+      } else {
+        const mainReclaimed = data.main?.reclaimed_bytes ?? 0
+        const dnsReclaimed = data.dns?.reclaimed_bytes ?? 0
+        const totalBytes = mainReclaimed + dnsReclaimed
+        notifySuccess(totalBytes > 0 ? `Compaction complete: reclaimed ${formatStorageBytes(totalBytes)}` : 'Compaction complete: databases already compact')
+      }
+      await fetchStorageStats()
+      return
+    }
+  } catch (e) {
+    // keep polling on transient network hiccup
+  }
+  if (compactingDb.value) {
+    compactPollTimer = setTimeout(pollCompactStatus, 1000)
+  }
+}
+
+const checkActiveMaintenance = async () => {
+  try {
+    const [pruneRes, compactRes] = await Promise.all([
+      api.get('/system/prune/status'),
+      api.get('/system/compact/status')
+    ])
+    if (pruneRes.data?.running) {
+      pruningData.value = true
+      maintenancePercent.value = pruneRes.data.percent ?? 0
+      prunePollTimer = setTimeout(pollPruneStatus, 1000)
+    } else if (compactRes.data?.running) {
+      compactingDb.value = true
+      maintenancePercent.value = compactRes.data.percent ?? 0
+      compactPollTimer = setTimeout(pollCompactStatus, 1000)
+    }
+  } catch (e) {
+    // non-fatal
+  }
+}
 
 const formatStorageBytes = (bytes) => {
   if (!bytes || bytes <= 0) return '0 KB'
@@ -1799,6 +1925,7 @@ const fetchStorageStats = async () => {
 
 const runRetentionCleanup = async () => {
   pruningData.value = true
+  maintenancePercent.value = 2
   try {
     await api.post('/config/', {
       retention_scans_days: Math.max(0, parseInt(settings.retention_scans_days, 10) || 0),
@@ -1807,32 +1934,27 @@ const runRetentionCleanup = async () => {
       retention_dns_days: Math.max(0, parseInt(settings.retention_dns_days, 10) || 0),
       retention_notifications_days: Math.max(0, parseInt(settings.retention_notifications_days, 10) || 0)
     })
-    const res = await api.post('/system/prune')
-    const total = res.data?.total_deleted ?? 0
-    notifySuccess(total > 0 ? `Cleanup complete: removed ${total} expired records` : 'Cleanup complete: no expired records found')
-    await fetchStorageStats()
+    await api.post('/system/prune')
+    await pollPruneStatus()
   } catch (e) {
+    stopPrunePolling()
+    pruningData.value = false
     const detail = e.response?.data?.detail || e.message
     notifyError(`Cleanup failed: ${detail}`)
-  } finally {
-    pruningData.value = false
   }
 }
 
 const runCompactDb = async () => {
   compactingDb.value = true
+  maintenancePercent.value = 5
   try {
-    const res = await api.post('/system/compact')
-    const mainReclaimed = res.data?.main?.reclaimed_bytes ?? 0
-    const dnsReclaimed = res.data?.dns?.reclaimed_bytes ?? 0
-    const totalBytes = mainReclaimed + dnsReclaimed
-    notifySuccess(totalBytes > 0 ? `Compaction complete: reclaimed ${formatStorageBytes(totalBytes)}` : 'Compaction complete: databases already compact')
-    await fetchStorageStats()
+    await api.post('/system/compact')
+    await pollCompactStatus()
   } catch (e) {
+    stopCompactPolling()
+    compactingDb.value = false
     const detail = e.response?.data?.detail || e.message
     notifyError(`Compaction failed: ${detail}`)
-  } finally {
-    compactingDb.value = false
   }
 }
 
@@ -1861,7 +1983,8 @@ onMounted(async () => {
     fetchSettings(),
     fetchStorageStats(),
     fetchGist(),
-    fetchMqttStatus()
+    fetchMqttStatus(),
+    checkActiveMaintenance()
   ])
 
   // Start polling MQTT status every 10 seconds
@@ -1871,6 +1994,8 @@ onMounted(async () => {
 onUnmounted(() => {
   window.removeEventListener('beforeunload', handleBeforeUnload)
   if (mqttPollTimer) clearInterval(mqttPollTimer)
+  stopPrunePolling()
+  stopCompactPolling()
 })
 </script>
 

@@ -196,7 +196,7 @@ const startScan = async () => {
   }, 600)
 
   try {
-    const res = await api.post('/discovery/scan', {}, { signal: abortController.signal })
+    const res = await api.post('/discovery/scan', {}, { signal: abortController.signal, timeout: 300000 })
     results.value = Array.isArray(res.data) ? res.data : []
     progress.value = 100
     scanTime.value = ((Date.now() - startTime) / 1000).toFixed(1)
