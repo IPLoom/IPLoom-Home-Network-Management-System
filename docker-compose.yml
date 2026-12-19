@@ -2,19 +2,20 @@ services:
   app:
     # build: .
     image: ghcr.io/iploom/iploom:latest
-    container_name: iploom-monolith
-    # Use host networking on Linux for best Nmap results
-    network_mode: "host" 
-    # ports:
-    #   - "8000:8000"
+    container_name: iploom
+    # Use host networking on Linux for full ARP/Nmap discovery (ports: is ignored in host mode)
+    network_mode: "host"
     environment:
+      TZ: UTC
       APP_ENV: production
       APP_DEBUG: "False"
       DB_PATH: /data/final_scanner.duckdb
       DB_SCHEMA_PATH: app/schema.sql
       DB_INIT_MODE: create
+      DUCKDB_THREADS: "1"
       WORKERS: "1"
     volumes:
+      # Single persistent bind mount for DuckDB, DNS DB, .secret_key, assets, and system.jsonl
       - ./data:/data
     deploy:
       resources:
@@ -22,7 +23,3 @@ services:
           cpus: '0.8'
           memory: 512M
     restart: unless-stopped
-
-# No named volumes needed for simple bind mounts
-# volumes:
-#   scanner-data:
