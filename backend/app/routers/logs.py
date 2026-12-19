@@ -14,7 +14,7 @@ def _get_log_file() -> str:
     return str(Path(get_settings().db_path).parent / "system.jsonl")
 
 @router.get("/", response_model=Dict[str, Any])
-async def get_logs(
+def get_logs(
     limit: int = Query(100, ge=1, le=1000),
     page: int = Query(1, ge=1),
     search: str = Query(None),
@@ -89,7 +89,7 @@ async def get_logs(
         raise HTTPException(status_code=500, detail="Internal server error reading logs")
 
 @router.delete("/", status_code=200)
-async def clear_logs():
+def clear_logs():
     """
     Clear all system logs.
     """

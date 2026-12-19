@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 from typing import List, Dict, Any, Optional
 
 @router.get("/", response_model=Dict[str, Any])
-async def get_task_events(
+def get_task_events(
     limit: int = Query(50, ge=1, le=1000),
     page: int = Query(1, ge=1),
     task_type: Optional[str] = Query(None),

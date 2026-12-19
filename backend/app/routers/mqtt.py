@@ -13,7 +13,7 @@ class MQTTTestRequest(BaseModel):
     password: Optional[str] = None
 
 @router.get("/status")
-async def get_mqtt_status():
+def get_mqtt_status():
     manager = MQTTManager.get_instance()
     config = manager.get_config()
     return {
@@ -26,7 +26,7 @@ async def get_mqtt_status():
     }
 
 @router.post("/test")
-async def test_mqtt_connection(payload: MQTTTestRequest):
+def test_mqtt_connection(payload: MQTTTestRequest):
     manager = MQTTManager.get_instance()
     
     # Create a temp config dict for testing

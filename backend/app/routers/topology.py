@@ -11,7 +11,7 @@ router = APIRouter(
 topology_service = TopologyService()
 
 @router.get("/", response_model=Dict[str, Any])
-async def get_topology():
+def get_topology():
     """
     Get the network topology graph (nodes and edges).
     """

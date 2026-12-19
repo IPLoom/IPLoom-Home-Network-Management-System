@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import APIRouter, HTTPException, Depends
 from typing import List, Optional
 from app.core.db import get_connection, commit
@@ -12,7 +13,7 @@ from app.core.auth import get_current_user
 router = APIRouter()
 
 @router.get("/devices/{device_id}", response_model=Optional[DeviceQuota])
-async def get_device_quota(device_id: str, current_user: dict = Depends(get_current_user)):
+def get_device_quota(device_id: str, current_user: dict = Depends(get_current_user)):
     conn = get_connection()
     try:
         row = conn.execute("SELECT * FROM device_quotas WHERE device_id = ?", [device_id]).fetchone()
@@ -27,7 +28,7 @@ async def get_device_quota(device_id: str, current_user: dict = Depends(get_curr
 
 
 @router.get("/devices/{device_id}/status", response_model=Optional[DeviceQuotaStatus])
-async def get_device_quota_status_api(device_id: str, current_user: dict = Depends(get_current_user)):
+def get_device_quota_status_api(device_id: str, current_user: dict = Depends(get_current_user)):
     status = get_quota_status(device_id)
     if not status:
         return None
@@ -36,70 +37,70 @@ async def get_device_quota_status_api(device_id: str, current_user: dict = Depen
 
 @router.post("/devices/{device_id}", response_model=DeviceQuota)
 async def set_device_quota(device_id: str, quota: DeviceQuotaCreate, current_user: dict = Depends(get_current_user)):
-    conn = get_connection()
-    try:
-        # Check if device exists
-        dev = conn.execute("SELECT id FROM devices WHERE id = ?", [device_id]).fetchone()
-        if not dev:
-            raise HTTPException(status_code=404, detail="Device not found")
+    def _upsert():
+        conn = get_connection()
+        try:
+            dev = conn.execute("SELECT id FROM devices WHERE id = ?", [device_id]).fetchone()
+            if not dev:
+                raise HTTPException(status_code=404, detail="Device not found")
+                
+            q_id = str(uuid.uuid4())
+            now = utc_now()
             
-        q_id = str(uuid.uuid4())
-        now = utc_now()
-        
-        # Insert or update
-        conn.execute("""
-            INSERT INTO device_quotas (id, device_id, limit_bytes, period_hours, enabled, last_reset_at)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (device_id) DO UPDATE SET
-                limit_bytes = excluded.limit_bytes,
-                period_hours = excluded.period_hours,
-                enabled = excluded.enabled
-        """, [q_id, device_id, quota.limit_bytes, quota.period_hours, quota.enabled, now])
-        
-        commit()
-        
-        # Re-evaluate policy immediately (in case they set a limit lower than current usage or disabled the quota)
-        row = conn.execute("SELECT current_usage, limit_bytes, enabled FROM device_quotas WHERE device_id = ?", [device_id]).fetchone()
-        if row:
-            usage, limit, enabled = row
-            if enabled and usage >= limit:
-                conn.execute("UPDATE device_quotas SET is_exceeded = TRUE WHERE device_id = ?", [device_id])
+            conn.execute("""
+                INSERT INTO device_quotas (id, device_id, limit_bytes, period_hours, enabled, last_reset_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (device_id) DO UPDATE SET
+                    limit_bytes = excluded.limit_bytes,
+                    period_hours = excluded.period_hours,
+                    enabled = excluded.enabled
+            """, [q_id, device_id, quota.limit_bytes, quota.period_hours, quota.enabled, now])
+            commit()
+            
+            row = conn.execute("SELECT current_usage, limit_bytes, enabled FROM device_quotas WHERE device_id = ?", [device_id]).fetchone()
+            exceeded = None
+            if row:
+                usage, limit, enabled = row
+                exceeded = bool(enabled and usage >= limit)
+                conn.execute("UPDATE device_quotas SET is_exceeded = ? WHERE device_id = ?", [exceeded, device_id])
                 commit()
-                await update_policy_flag(device_id, "is_quota_exceeded", True)
-            else:
-                conn.execute("UPDATE device_quotas SET is_exceeded = FALSE WHERE device_id = ?", [device_id])
-                commit()
-                await update_policy_flag(device_id, "is_quota_exceeded", False)
+            return exceeded
+        finally:
+            conn.close()
 
-        return await get_device_quota(device_id)
-    finally:
-        conn.close()
+    exceeded = await asyncio.to_thread(_upsert)
+    if exceeded is not None:
+        await update_policy_flag(device_id, "is_quota_exceeded", exceeded)
+
+    return await asyncio.to_thread(get_device_quota, device_id)
 
 @router.delete("/devices/{device_id}")
 async def delete_device_quota(device_id: str, current_user: dict = Depends(get_current_user)):
-    conn = get_connection()
-    try:
-        conn.execute("DELETE FROM device_quotas WHERE device_id = ?", [device_id])
-        commit()
-        # Reset flag
-        await update_policy_flag(device_id, "is_quota_exceeded", False)
-        return {"status": "success"}
-    finally:
-        conn.close()
+    def _delete():
+        conn = get_connection()
+        try:
+            conn.execute("DELETE FROM device_quotas WHERE device_id = ?", [device_id])
+            commit()
+        finally:
+            conn.close()
+    await asyncio.to_thread(_delete)
+    await update_policy_flag(device_id, "is_quota_exceeded", False)
+    return {"status": "success"}
 
 @router.post("/devices/{device_id}/reset")
 async def reset_device_quota_manually(device_id: str, current_user: dict = Depends(get_current_user)):
-    conn = get_connection()
-    try:
-        now = utc_now()
-        conn.execute("""
-            UPDATE device_quotas 
-            SET current_usage = 0, last_reset_at = ?, is_exceeded = FALSE 
-            WHERE device_id = ?
-        """, [now, device_id])
-        commit()
-        
-        await update_policy_flag(device_id, "is_quota_exceeded", False)
-        return {"status": "success"}
-    finally:
-        conn.close()
+    def _reset():
+        conn = get_connection()
+        try:
+            now = utc_now()
+            conn.execute("""
+                UPDATE device_quotas 
+                SET current_usage = 0, last_reset_at = ?, is_exceeded = FALSE 
+                WHERE device_id = ?
+            """, [now, device_id])
+            commit()
+        finally:
+            conn.close()
+    await asyncio.to_thread(_reset)
+    await update_policy_flag(device_id, "is_quota_exceeded", False)
+    return {"status": "success"}

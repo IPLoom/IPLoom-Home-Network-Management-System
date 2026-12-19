@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 import shutil
 from pathlib import Path
@@ -45,39 +46,38 @@ async def upload_asset(
             raise HTTPException(status_code=413, detail="File too large. Maximum size is 2MB.")
         chunks.append(chunk)
 
-    # Save file
-    target_dir = UPLOAD_DIR / f"{type}_icons"
-    target_dir.mkdir(parents=True, exist_ok=True)
-    
-    file_id = str(uuid.uuid4())
-    file_path = target_dir / f"{file_id}{ext}"
-    
-    with open(file_path, "wb") as buffer:
-        for chunk in chunks:
-            buffer.write(chunk)
+    def _persist():
+        target_dir = UPLOAD_DIR / f"{type}_icons"
+        target_dir.mkdir(parents=True, exist_ok=True)
+        
+        file_id = str(uuid.uuid4())
+        file_path = target_dir / f"{file_id}{ext}"
+        
+        with open(file_path, "wb") as buffer:
+            for chunk in chunks:
+                buffer.write(chunk)
 
-    # Relative path for serving
-    asset_path = f"/static/{type}_icons/{file_id}{ext}"
+        asset_path = f"/static/{type}_icons/{file_id}{ext}"
 
-    # Store in DB
-    conn = get_connection()
-    try:
-        conn.execute(
-            "INSERT INTO custom_assets (id, name, type, path) VALUES (?, ?, ?, ?)",
-            [file_id, name, type, asset_path]
-        )
-        commit()
-    except Exception as e:
-        # Cleanup file if DB insert fails
-        if file_path.exists(): file_path.unlink()
-        raise HTTPException(status_code=500, detail=f"Database error: {e}")
-    finally:
-        conn.close()
+        conn = get_connection()
+        try:
+            conn.execute(
+                "INSERT INTO custom_assets (id, name, type, path) VALUES (?, ?, ?, ?)",
+                [file_id, name, type, asset_path]
+            )
+            commit()
+        except Exception as e:
+            if file_path.exists(): file_path.unlink()
+            raise HTTPException(status_code=500, detail=f"Database error: {e}")
+        finally:
+            conn.close()
 
-    return {"id": file_id, "name": name, "type": type, "path": asset_path}
+        return {"id": file_id, "name": name, "type": type, "path": asset_path}
+
+    return await asyncio.to_thread(_persist)
 
 @router.get("")
-async def list_assets(type: str = None):
+def list_assets(type: str = None):
     conn = get_connection()
     try:
         query = "SELECT id, name, type, path, created_at FROM custom_assets"
@@ -100,7 +100,7 @@ async def list_assets(type: str = None):
         conn.close()
 
 @router.delete("/{asset_id}")
-async def delete_asset(asset_id: str):
+def delete_asset(asset_id: str):
     conn = get_connection()
     try:
         row = conn.execute("SELECT path FROM custom_assets WHERE id = ?", [asset_id]).fetchone()

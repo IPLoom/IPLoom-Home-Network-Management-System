@@ -144,7 +144,7 @@ def verify_connection(creds: DecoVerifyRequest):
 
 
 @router.post("/sync")
-async def trigger_sync(background_tasks: BackgroundTasks):
+def trigger_sync(background_tasks: BackgroundTasks):
     conn = get_connection()
     try:
         row = conn.execute("SELECT config FROM integrations WHERE name = 'deco'").fetchone()

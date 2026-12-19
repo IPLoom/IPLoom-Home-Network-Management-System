@@ -135,7 +135,7 @@ def verify_connection(creds: VerifyRequest):
         raise HTTPException(status_code=400, detail=str(e))
 
 @router.post("/sync")
-async def trigger_sync(background_tasks: BackgroundTasks):
+def trigger_sync(background_tasks: BackgroundTasks):
     conn = get_connection()
     try:
         row = conn.execute("SELECT config FROM integrations WHERE name = 'openwrt'").fetchone()
@@ -175,13 +175,18 @@ def _get_openwrt_client(conn):
 async def block_device_endpoint(mac: str):
     if not mac or mac.lower() in ['unknown', 'n/a']:
         raise HTTPException(status_code=400, detail="Invalid MAC address")
-    conn = get_connection()
+    def _get_device_id():
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT id FROM devices WHERE mac = ?", [mac.lower()]).fetchone()
+            return row[0] if row else None
+        finally:
+            conn.close()
     try:
-        # Fetch device ID
-        row = conn.execute("SELECT id FROM devices WHERE mac = ?", [mac.lower()]).fetchone()
-        if not row:
+        import asyncio
+        device_id = await asyncio.to_thread(_get_device_id)
+        if not device_id:
             raise HTTPException(status_code=404, detail="Device not found")
-        device_id = row[0]
         
         # Centralized policy update
         from app.services.policy import update_policy_flags
@@ -191,23 +196,28 @@ async def block_device_endpoint(mac: str):
         })
         
         return {"status": "success", "message": f"Device {mac} blocked successfully."}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to block device: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to block device: {str(e)}")
-    finally:
-        conn.close()
 
 @router.post("/devices/{mac}/unblock")
 async def unblock_device_endpoint(mac: str):
     if not mac or mac.lower() in ['unknown', 'n/a']:
         raise HTTPException(status_code=400, detail="Invalid MAC address")
-    conn = get_connection()
+    def _get_device_id():
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT id FROM devices WHERE mac = ?", [mac.lower()]).fetchone()
+            return row[0] if row else None
+        finally:
+            conn.close()
     try:
-        # Fetch device ID
-        row = conn.execute("SELECT id FROM devices WHERE mac = ?", [mac.lower()]).fetchone()
-        if not row:
+        import asyncio
+        device_id = await asyncio.to_thread(_get_device_id)
+        if not device_id:
             raise HTTPException(status_code=404, detail="Device not found")
-        device_id = row[0]
         
         # Centralized policy update
         from app.services.policy import update_policy_flags
@@ -217,11 +227,11 @@ async def unblock_device_endpoint(mac: str):
         })
         
         return {"status": "success", "message": f"Device {mac} unblocked successfully."}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to unblock device: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to unblock device: {str(e)}")
-    finally:
-        conn.close()
 
 
 import re
@@ -236,7 +246,7 @@ class ReserveIPRequest(BaseModel):
 
 
 @router.post("/devices/{mac}/reserve")
-async def reserve_device_ip(mac: str, req: ReserveIPRequest):
+def reserve_device_ip(mac: str, req: ReserveIPRequest):
     if not mac or not _MAC_RE.match(mac):
         raise HTTPException(status_code=400, detail="Invalid MAC address")
     try:
@@ -278,7 +288,7 @@ async def reserve_device_ip(mac: str, req: ReserveIPRequest):
 
 
 @router.post("/devices/{mac}/unreserve")
-async def unreserve_device_ip(mac: str):
+def unreserve_device_ip(mac: str):
     if not mac or not _MAC_RE.match(mac):
         raise HTTPException(status_code=400, detail="Invalid MAC address")
     conn = get_connection()
