@@ -8,7 +8,7 @@
             </div>
 
             <!-- Right: Toolbar Controls -->
-            <div class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-50/80 dark:bg-slate-800/40 rounded-xl border border-slate-200/50 dark:border-slate-700/30">
+            <div class="flex flex-wrap items-center gap-1.5 p-1 bg-slate-50/80 dark:bg-slate-800/40 rounded-lg border border-slate-200/50 dark:border-slate-700/30">
                 
                 <!-- 1. Searchable Port Dropdown -->
                 <div class="relative h-9 w-full sm:w-36 lg:w-40" @click.stop>
@@ -22,7 +22,7 @@
                     </div>
 
                     <!-- Dropdown List -->
-                    <Popover ref="portPopover" :pt="{ content: 'p-0 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl overflow-hidden z-[100] max-h-60 overflow-y-auto w-[180px]' }">
+                    <Popover ref="portPopover" :pt="{ content: 'p-0 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl overflow-hidden z-[100] max-h-60 overflow-y-auto w-[180px]' }">
                         <div class="p-2 border-b border-slate-100 dark:border-slate-700/50">
                             <div class="flex items-center bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-2 py-1 gap-2">
                                 <Search class="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -65,7 +65,7 @@
                     </div>
 
                     <!-- Dropdown List -->
-                    <Popover ref="devicePopover" :pt="{ content: 'p-0 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl overflow-hidden z-[100] max-h-80 overflow-y-auto w-[320px]' }">
+                    <Popover ref="devicePopover" :pt="{ content: 'p-0 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl overflow-hidden z-[100] max-h-80 overflow-y-auto w-[320px]' }">
                         <div class="p-2 border-b border-slate-100 dark:border-slate-700/50">
                             <div class="flex items-center bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 gap-2">
                                 <Search class="w-3.5 h-3.5 text-slate-400 shrink-0" />
@@ -99,7 +99,7 @@
                                 </div>
                             </div>
                             <div class="flex flex-col items-end gap-1 shrink-0">
-                                <span class="text-[8px] font-black uppercase tracking-tighter px-1.5 py-0.5 rounded-md bg-slate-100 dark:bg-slate-900 text-slate-500">{{ node.type }}</span>
+                                <span class="text-[8px] font-black uppercase tracking-tighter px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 text-slate-500">{{ node.type }}</span>
                                 <div v-if="node.open_ports?.length" class="flex gap-1">
                                     <div v-for="p in node.open_ports.slice(0, 3)" :key="p.port" class="w-1.5 h-1.5 rounded-full" :style="{ backgroundColor: getPortColor(p.port, p.service) }"></div>
                                 </div>
@@ -133,7 +133,7 @@
         <!-- Main Content Area: Graph Canvas inside Premium Card -->
         <div class="card-base !p-0 flex-1 relative overflow-hidden">
             <!-- Floating Legend -->
-            <div class="absolute top-4 left-4 flex flex-col gap-2.5 bg-white/90 dark:bg-slate-800/90 backdrop-blur-md p-3.5 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 z-10 select-none">
+            <div class="absolute top-4 left-4 flex flex-col gap-2.5 bg-white/90 dark:bg-slate-800/90 backdrop-blur-md p-3.5 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 z-10 select-none">
                 <div class="text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 dark:text-slate-500 mb-0.5">Node Status</div>
                 <div class="flex items-center gap-2">
                     <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.4)]"></div>
@@ -253,10 +253,10 @@
             <!-- Mini Profile Card -->
             <transition name="slide-up">
                 <div v-if="selectedNode"
-                    class="absolute bottom-4 sm:bottom-6 left-4 sm:left-6 w-[calc(100%-32px)] sm:w-80 bg-white/90 dark:bg-slate-800/90 backdrop-blur-xl border border-slate-200 dark:border-slate-700 rounded-3xl shadow-2xl p-4 sm:p-5 z-20 max-h-[60%] overflow-y-auto">
+                    class="absolute bottom-4 sm:bottom-6 left-4 sm:left-6 w-[calc(100%-32px)] sm:w-80 bg-white/90 dark:bg-slate-800/90 backdrop-blur-xl border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl p-4 sm:p-5 z-20 max-h-[60%] overflow-y-auto">
                     <div class="flex items-start justify-between mb-4">
                         <div class="flex items-center gap-4">
-                            <div class="p-3 rounded-2xl text-white shadow-lg shrink-0 overflow-hidden" :style="{ backgroundColor: getNodeColor(selectedNode) }">
+                            <div class="p-3 rounded-lg text-white shadow-lg shrink-0 overflow-hidden" :style="{ backgroundColor: getNodeColor(selectedNode) }">
                                 <img v-if="selectedNode.icon && selectedNode.icon.startsWith('/static/')" :src="selectedNode.icon" class="w-6 h-6 object-contain" />
                                 <component v-else :is="getIcon(selectedNode.icon)" class="w-6 h-6" />
                             </div>
@@ -274,8 +274,8 @@
 
                     <!-- Vulnerability Warning -->
                     <div v-if="!selectedNode.isPort && selectedNode.open_ports?.some(p => isInsecurePort(p.port))" 
-                        class="mb-4 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/50 rounded-2xl flex items-center gap-3">
-                        <div class="p-2 bg-amber-100 dark:bg-amber-900/40 rounded-xl text-amber-600 dark:text-amber-400">
+                        class="mb-4 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-100 dark:border-amber-900/50 rounded-lg flex items-center gap-3">
+                        <div class="p-2 bg-amber-100 dark:bg-amber-900/40 rounded-lg text-amber-600 dark:text-amber-400">
                             <ShieldAlert class="w-4 h-4" />
                         </div>
                         <div class="min-w-0">
@@ -286,13 +286,13 @@
 
                     <!-- Live Traffic Stats -->
                     <div class="grid grid-cols-2 gap-3 mb-6">
-                        <div class="bg-slate-50 dark:bg-slate-900/50 rounded-2xl p-3 border border-slate-100 dark:border-slate-700/50">
+                        <div class="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-3 border border-slate-100 dark:border-slate-700/50">
                             <div class="flex items-center gap-1.5 text-[9px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mb-1">
                                 <ArrowDown class="w-3 h-3" /> Download
                             </div>
                             <div class="text-[11px] font-bold text-slate-900 dark:text-white">{{ formatBytes(selectedNode.down_rate || 0) }}/s</div>
                         </div>
-                        <div class="bg-slate-50 dark:bg-slate-900/50 rounded-2xl p-3 border border-slate-100 dark:border-slate-700/50">
+                        <div class="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-3 border border-slate-100 dark:border-slate-700/50">
                             <div class="flex items-center gap-1.5 text-[9px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-1">
                                 <ArrowUp class="w-3 h-3" /> Upload
                             </div>
@@ -301,13 +301,13 @@
                     </div>
 
                     <router-link :to="`/devices/${selectedNodeId}`" 
-                        class="w-full flex items-center justify-center gap-2 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl text-[11px] font-black uppercase tracking-[0.1em] hover:opacity-90 transition-all shadow-lg">
+                        class="w-full flex items-center justify-center gap-2 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg text-[11px] font-black uppercase tracking-[0.1em] hover:opacity-90 transition-all shadow-lg">
                         Manage Device <ExternalLink class="w-3.5 h-3.5" />
                     </router-link>
 
                     <!-- Risk Warning -->
-                    <div v-if="selectedNode.block_count > 10" class="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-900/50 rounded-2xl flex items-center gap-3">
-                        <div class="p-2 bg-red-100 dark:bg-red-900/40 rounded-xl text-red-600 dark:text-red-400">
+                    <div v-if="selectedNode.block_count > 10" class="mt-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-900/50 rounded-lg flex items-center gap-3">
+                        <div class="p-2 bg-red-100 dark:bg-red-900/40 rounded-lg text-red-600 dark:text-red-400">
                             <AlertTriangle class="w-4 h-4" />
                         </div>
                         <div class="min-w-0">
@@ -320,7 +320,7 @@
 
             <!-- Controls -->
             <div
-                class="absolute bottom-4 sm:bottom-6 right-4 sm:right-6 flex flex-col gap-2 bg-white/90 dark:bg-slate-800/90 backdrop-blur-lg p-2 rounded-2xl shadow-xl border border-slate-200 dark:border-slate-700 z-10">
+                class="absolute bottom-4 sm:bottom-6 right-4 sm:right-6 flex flex-col gap-2 bg-white/90 dark:bg-slate-800/90 backdrop-blur-lg p-2 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 z-10">
                 <Button @click="zoomIn" class="!p-2 sm:!p-2.5 hover:bg-blue-50 dark:hover:bg-blue-900/20 text-slate-700 dark:text-slate-200 border-none bg-transparent" v-tooltip="'Zoom In'" variant="text">
                     <Plus class="h-4 w-4 sm:h-5 sm:w-5" />
                 </Button>

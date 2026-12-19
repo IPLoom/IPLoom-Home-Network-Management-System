@@ -65,8 +65,7 @@
         <template v-for="device in devices" :key="device.id">
           <!-- Main Row -->
           <tr @click="navigateToDetails(device.id)" 
-              class="hover-row group cursor-pointer"
-              :class="{ '!bg-red-500/[0.04] dark:!bg-red-500/[0.08]': !device.is_trusted }">
+              class="hover-row group cursor-pointer">
             
             <!-- Mobile Toggle -->
             <td class="md:hidden table-data-cell" @click.stop>
@@ -88,13 +87,13 @@
                 </div>
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                    <img v-if="device.brand_icon" :src="device.brand_icon" class="w-3.5 h-3.5 object-contain rounded-sm" />
+                    <img v-if="device.brand_icon" :src="device.brand_icon" class="w-3.5 h-3.5 object-contain rounded" />
                     <span class="text-[13px] font-medium text-slate-900 dark:text-white truncate">
                       {{ device.display_name || 'Unnamed Device' }}
                     </span>
                     <component v-if="device.is_trusted" :is="ShieldCheck" class="h-3.5 w-3.5 text-emerald-500 shrink-0" v-tooltip="'Trusted Device'" />
                     <span v-if="isNewDevice(device.first_seen)"
-                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                       New
                     </span>
                   </div>
@@ -102,7 +101,7 @@
                     <span class="text-xs text-slate-500 font-mono tabular-nums">{{ device.ip }}</span>
 
                     <span v-if="device.ip_type === 'static'"
-                          class="text-[10px] font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.2 rounded">
+                          class="text-[10px] font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
                       Static
                     </span>
 
@@ -119,31 +118,31 @@
                     </span>
 
                     <span v-if="!device.is_trusted"
-                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 inline-flex items-center gap-1">
+                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 inline-flex items-center gap-1">
                       <component :is="ShieldAlert" class="h-3 w-3" /> Untrusted
                     </span>
 
                     <span v-if="device.is_blocked"
-                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 inline-flex items-center gap-1"
+                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 inline-flex items-center gap-1"
                           v-tooltip="'Internet Access Blocked'">
                       <component :is="Ban" class="h-3 w-3" /> Blocked
                     </span>
 
                     <span v-if="device.is_manual_unblock && (device.is_scheduled_block || device.is_quota_exceeded)"
-                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 inline-flex items-center gap-1"
+                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 inline-flex items-center gap-1"
                           v-tooltip="'Access manually restored by administrator override'">
                       <component :is="ShieldCheck" class="h-3 w-3" /> Override
                     </span>
 
                     <span v-if="device.has_schedule"
-                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 inline-flex items-center gap-1"
+                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 inline-flex items-center gap-1"
                           v-tooltip="device.is_scheduled_block ? (device.is_manual_unblock ? 'Scheduled block is bypassed by manual override' : 'Currently blocked by schedule') : 'Has recurring schedules defined'">
                       <component :is="Clock" class="h-3 w-3" />
                       {{ device.is_scheduled_block ? (device.is_manual_unblock ? 'Bypassed' : 'Scheduled') : 'Schedule' }}
                     </span>
 
                     <span v-if="device.is_quota_exceeded"
-                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 inline-flex items-center gap-1"
+                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 inline-flex items-center gap-1"
                           v-tooltip="device.is_manual_unblock ? 'Quota block is bypassed by manual override' : 'Internet Data Quota Exceeded'">
                       <component :is="Zap" class="h-3 w-3" />
                       {{ device.is_manual_unblock ? 'Quota Bypass' : 'Quota' }}
@@ -299,7 +298,7 @@
 
     <Menu ref="actionMenu" :model="menuItems" :popup="true"
       :pt="{
-        root: 'min-w-[160px] rounded-xl shadow-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur-xl p-1',
+        root: 'min-w-[160px] rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-800/95 backdrop-blur-xl p-1',
         list: 'py-0.5 space-y-0.5'
       }"
     >

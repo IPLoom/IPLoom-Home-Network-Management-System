@@ -8,7 +8,7 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
-                <div class="flex p-1 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-xl items-center gap-1.5 w-full sm:w-auto">
+                <div class="flex p-1 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg items-center gap-1.5 w-full sm:w-auto">
                     <!-- Filter Select (PrimeVue) -->
                     <Select
                         v-model="filterStatus"
@@ -46,31 +46,18 @@
         </div>
 
         <!-- Summary Stats -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-            <div v-for="stat in summaryStats" :key="stat.label" class="card-base flex flex-col justify-between relative overflow-hidden min-h-[110px] group">
-
-                <!-- Sparkline Background -->
-                <Sparkline :data="stat.trend" :color="stat.color" class="opacity-15" />
-
-                <!-- Header Row: Icon & Trend -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div v-for="stat in summaryStats" :key="stat.label" class="card-stat group">
                 <div class="relative z-10 flex items-center justify-between w-full">
-                    <div :class="[stat.bgClass, 'p-1.5 rounded-lg shadow-sm border border-white/10']">
+                    <div :class="[stat.bgClass, 'p-1.5 rounded-lg']">
                         <component :is="stat.icon" class="h-4 w-4" />
                     </div>
-                    <div class="px-2 py-0.5 rounded-full bg-slate-100/50 dark:bg-slate-900/40 border border-slate-200/50 dark:border-slate-700/50 text-[10px] font-bold">
-                        <span
-                            :class="[stat.changeType === 'up' ? 'text-emerald-600' : 'text-rose-500', 'text-[10px] font-bold']">
-                            {{ stat.changeType === 'down' ? '↓' : '↑' }} {{ stat.change }}
-                        </span>
-                    </div>
                 </div>
-
-                <!-- Center Content: Metric & Label -->
-                <div class="relative z-10 flex flex-col items-center text-center -mt-1">
-                    <p class="text-3xl font-black text-slate-900 dark:text-white tracking-tight leading-none">
+                <div class="relative z-10 mt-2">
+                    <p class="heading-xl">
                         {{ stat.value }}
                     </p>
-                    <p :class="stat.textColor" class="text-[9px] font-black uppercase tracking-[0.2em] opacity-80 mt-1.5">
+                    <p class="subtext-caps">
                         {{ stat.label }}
                     </p>
                 </div>
@@ -78,7 +65,7 @@
         </div>
 
         <!-- IP Grid -->
-        <div class="card-base !p-6 !rounded-2xl !overflow-visible">
+        <div class="card-base !p-6 !rounded-lg !overflow-visible">
             <div class="space-y-6">
                 <div v-for="rowIndex in 8" :key="rowIndex">
                     <div class="flex items-center gap-3 mb-3">
@@ -89,7 +76,7 @@
                     <div class="grid grid-cols-4 min-[480px]:grid-cols-5 sm:grid-cols-8 md:grid-cols-16 gap-1 sm:gap-2">
                         <template v-for="i in 32" :key="i">
                             <div v-if="((rowIndex - 1) * 32 + i) <= 254" class="relative group min-w-0 hover:z-30">
-                                <div :class="['h-10 flex flex-col items-center justify-center text-[10px] font-mono leading-none rounded-lg cursor-pointer transition-all gap-0.5 px-0.5', getStatusClass((rowIndex - 1) * 32 + i)]"
+                                <div :class="['h-10 flex flex-col items-center justify-center text-[10px] font-mono leading-none rounded-lg transition-all gap-0.5 px-0.5', getDevice((rowIndex - 1) * 32 + i) ? 'cursor-pointer' : 'cursor-default', getStatusClass((rowIndex - 1) * 32 + i)]"
                                     @click="goToDevice((rowIndex - 1) * 32 + i)">
                                     <span class="opacity-40 text-[9px] font-bold">{{ (rowIndex - 1) * 32 + i }}</span>
                                     <span v-if="getDevice((rowIndex - 1) * 32 + i)"
@@ -192,45 +179,25 @@ const summaryStats = computed(() => {
             label: 'Total Known',
             value: usedCount,
             icon: Database,
-            color: '#3b82f6',
-            textColor: 'text-blue-500',
-            bgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
-            trend: [10, 12, 11, 13, 12, 14, 13],
-            change: '2.4%',
-            changeType: 'up'
+            bgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400'
         },
         {
             label: 'Online',
             value: onlineCount,
             icon: Wifi,
-            color: '#10b981',
-            textColor: 'text-emerald-500',
-            bgClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400',
-            trend: [8, 9, 7, 10, 9, 11, 10],
-            change: '5.2%',
-            changeType: 'up'
+            bgClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400'
         },
         {
             label: 'Offline',
             value: offlineCount,
             icon: ZapOff,
-            color: '#f43f5e',
-            textColor: 'text-rose-500',
-            bgClass: 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400',
-            trend: [2, 3, 4, 3, 3, 3, 3],
-            change: '3.1%',
-            changeType: 'up'
+            bgClass: 'bg-slate-100 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300'
         },
         {
             label: 'Available',
             value: freeCount,
             icon: CheckCircle,
-            color: '#8b5cf6',
-            textColor: 'text-violet-500',
-            bgClass: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400',
-            trend: [244, 242, 243, 241, 242, 240, 241],
-            change: '0.8%',
-            changeType: 'down'
+            bgClass: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400'
         }
     ]
 })
@@ -260,8 +227,8 @@ const getStatusClass = (suffix) => {
     // Online Device: Emerald accent
     if (d.status === 'online') return `bg-emerald-500/10 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/20 dark:hover:bg-emerald-500/30 border border-emerald-500/20 dark:border-emerald-500/30 ${opacityClass}`
 
-    // Offline Device: Red accent
-    return `bg-rose-500/10 dark:bg-rose-500/20 text-rose-700 dark:text-rose-400 hover:bg-rose-500/20 dark:hover:bg-rose-500/30 border border-rose-500/20 dark:border-rose-500/30 ${opacityClass}`
+    // Offline Device: Neutral slate accent
+    return `bg-slate-200/80 dark:bg-slate-700/60 text-slate-600 dark:text-slate-300 hover:bg-slate-300/80 dark:hover:bg-slate-600/70 border border-slate-300/70 dark:border-slate-600/60 ${opacityClass}`
 }
 
 const goToDevice = (suffix) => {

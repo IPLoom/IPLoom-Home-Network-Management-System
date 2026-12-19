@@ -5,7 +5,7 @@
         :draggable="false"
         :closable="!isSaving"
         :pt="{
-            root: 'w-full max-w-md rounded-2xl bg-white dark:bg-slate-800 p-6 shadow-xl border border-slate-200 dark:border-slate-700 max-h-[95vh] overflow-y-auto flex flex-col',
+            root: 'w-full max-w-md rounded-lg bg-white dark:bg-slate-800 p-6 shadow-xl border border-slate-200 dark:border-slate-700 max-h-[95vh] overflow-y-auto flex flex-col',
             header: 'hidden',
             content: 'p-0 flex flex-col gap-6'
         }"
@@ -13,7 +13,7 @@
         <div class="flex flex-col items-center mb-6">
             <Button 
                 @click="toggleIconPopover($event)"
-                :pt="{ root: 'h-20 w-20 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg flex items-center justify-center hover:border-blue-500 transition-all group overflow-hidden p-0 relative cursor-pointer' }"
+                :pt="{ root: 'h-20 w-20 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 shadow-lg flex items-center justify-center hover:border-blue-500 transition-all group overflow-hidden p-0 relative cursor-pointer' }"
             >
                 <img v-if="form.icon && form.icon.startsWith('/static/')" :src="form.icon" class="h-12 w-12 object-contain" />
                 <component v-else :is="getIcon(form.icon || 'help-circle')" class="h-10 w-10 text-slate-500 group-hover:text-blue-500 transition-colors" />
@@ -24,7 +24,7 @@
             </Button>
 
             <!-- Icon Picker Popover -->
-            <Popover ref="iconPopover" :pt="{ content: 'p-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-[320px] overflow-hidden' }">
+            <Popover ref="iconPopover" :pt="{ content: 'p-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl w-[320px] overflow-hidden' }">
                 <div class="mb-3">
                     <IconField class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 dark:bg-slate-900/50 rounded-lg">
                         <InputIcon><Search class="w-3.5 h-3.5 text-slate-400" /></InputIcon>
@@ -37,7 +37,7 @@
                         <div class="grid grid-cols-4 gap-2">
                             <button v-for="icon in icons" :key="icon.name" type="button"
                                 @click="form.icon = icon.name; iconPopover.hide()"
-                                class="group/item relative flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all border-none cursor-pointer"
+                                class="group/item relative flex flex-col items-center gap-1.5 p-2 rounded-lg transition-all border-none cursor-pointer"
                                 :class="form.icon === icon.name ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 bg-transparent'">
                                 <div class="h-8 w-8 flex items-center justify-center">
                                     <img v-if="icon.name.startsWith('/static/')" :src="icon.name" class="h-6 w-6 object-contain" />
@@ -55,7 +55,7 @@
             <!-- Brand Logo Picker Button -->
             <Button
                 @click="toggleBrandIconPopover($event)"
-                :pt="{ root: 'h-10 w-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg flex items-center justify-center hover:scale-110 transition-transform group overflow-hidden p-0 relative -ml-4 -mt-4 z-10 cursor-pointer' }"
+                :pt="{ root: 'h-10 w-10 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg flex items-center justify-center hover:scale-110 transition-transform group overflow-hidden p-0 relative -ml-4 -mt-4 z-10 cursor-pointer' }"
             >
                 <img v-if="form.brand_icon" :src="form.brand_icon" class="h-6 w-6 object-contain" />
                 <div v-else class="flex flex-col items-center">
@@ -67,7 +67,7 @@
             </Button>
 
             <!-- Brand Logo Popover -->
-            <Popover ref="brandIconPopover" :pt="{ content: 'p-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl w-[280px]' }">
+            <Popover ref="brandIconPopover" :pt="{ content: 'p-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl w-[280px]' }">
                 <div class="mb-3 px-1">
                     <p class="text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 mb-2 px-1">Assign Brand</p>
                     <IconField class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 dark:bg-slate-900/50 rounded-lg">
@@ -78,7 +78,7 @@
                 <div class="max-h-[280px] overflow-y-auto pr-1 custom-scrollbar">
                     <div class="grid grid-cols-2 gap-2">
                         <button type="button" @click="form.brand = ''; form.brand_icon = ''; brandIconPopover.hide()"
-                            class="flex items-center gap-2 p-2 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 hover:border-blue-500 transition-all text-left bg-transparent cursor-pointer">
+                            class="flex items-center gap-2 p-2 rounded-lg border border-dashed border-slate-200 dark:border-slate-700 hover:border-blue-500 transition-all text-left bg-transparent cursor-pointer">
                             <div class="w-8 h-8 rounded-lg bg-slate-50 dark:bg-slate-900 flex items-center justify-center">
                                 <X class="w-4 h-4 text-slate-400" />
                             </div>
@@ -86,7 +86,7 @@
                         </button>
                         <button v-for="brand in filteredBrands" :key="brand.id" type="button"
                             @click="form.brand = brand.name; form.brand_icon = brand.path; brandIconPopover.hide()"
-                            class="flex items-center gap-2 p-2 rounded-xl border transition-all text-left bg-transparent cursor-pointer"
+                            class="flex items-center gap-2 p-2 rounded-lg border transition-all text-left bg-transparent cursor-pointer"
                             :class="form.brand === brand.name ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-900/50'">
                             <img :src="brand.path" class="w-8 h-8 object-contain rounded-lg bg-white p-1" />
                             <span class="text-[10px] font-black truncate text-slate-700 dark:text-slate-200">{{ brand.name }}</span>
@@ -118,7 +118,7 @@
                     severity="secondary"
                     text
                     outlined
-                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-2xl text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition-all group cursor-pointer' }"
+                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition-all group cursor-pointer' }"
                 >
                     <div class="flex items-center gap-3">
                         <component :is="getIcon(form.device_type)" class="w-5 h-5 text-blue-500" />
@@ -127,7 +127,7 @@
                     <ChevronDown class="w-4 h-4 text-slate-400 transition-transform duration-200" />
                 </Button>
 
-                <Popover ref="categoryPopover" :pt="{ content: 'w-[320px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl overflow-hidden focus:outline-none p-2' }">
+                <Popover ref="categoryPopover" :pt="{ content: 'w-[320px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden focus:outline-none p-2' }">
                     <div class="p-1 border-b border-slate-100 dark:border-slate-700/50 mb-2">
                         <IconField class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 dark:bg-slate-900/50 rounded-lg">
                             <InputIcon><Search class="w-3.5 h-3.5 text-slate-400" /></InputIcon>
@@ -137,7 +137,7 @@
                     <div class="max-h-48 overflow-y-auto custom-scrollbar p-1">
                         <button v-for="type in filteredDeviceTypes" :key="type"
                             type="button" @click="form.device_type = type; categoryPopover.hide()"
-                            class="w-full flex items-center px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center px-4 py-2.5 text-sm text-left rounded-lg hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="form.device_type === type ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             {{ type }}
                         </button>
@@ -153,7 +153,7 @@
                     severity="secondary"
                     text
                     outlined
-                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-2xl text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition-all group cursor-pointer' }"
+                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition-all group cursor-pointer' }"
                 >
                     <div class="flex items-center gap-3">
                         <div class="w-6 h-6 rounded-lg bg-white flex items-center justify-center border border-slate-100 overflow-hidden shrink-0">
@@ -165,7 +165,7 @@
                     <ChevronDown class="w-4 h-4 text-slate-400 transition-transform duration-200" />
                 </Button>
 
-                <Popover ref="brandPopover" :pt="{ content: 'w-[320px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl overflow-hidden focus:outline-none p-2' }">
+                <Popover ref="brandPopover" :pt="{ content: 'w-[320px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden focus:outline-none p-2' }">
                     <div class="p-1 border-b border-slate-100 dark:border-slate-700/50 mb-2">
                         <IconField class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 dark:bg-slate-900/50 rounded-lg">
                             <InputIcon><Search class="w-3.5 h-3.5 text-slate-400" /></InputIcon>
@@ -175,7 +175,7 @@
                     <div class="max-h-48 overflow-y-auto custom-scrollbar p-1">
                         <button v-for="brand in filteredBrands" :key="brand.id"
                             type="button" @click="form.brand = brand.name; form.brand_icon = brand.path; brandPopover.hide()"
-                            class="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left rounded-lg hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="form.brand === brand.name ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             <img :src="brand.path" class="w-6 h-6 object-contain rounded bg-white p-0.5" />
                             {{ brand.name }}
@@ -199,13 +199,13 @@
                     severity="secondary"
                     text
                     outlined
-                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-2xl text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition-all group cursor-pointer' }"
+                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition-all group cursor-pointer' }"
                 >
                     <span class="text-sm font-medium truncate">{{ getParentLabel }}</span>
                     <ChevronDown class="w-4 h-4 text-slate-400 transition-transform duration-200" />
                 </Button>
 
-                <Popover ref="parentPopover" :pt="{ content: 'w-[320px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl overflow-hidden focus:outline-none p-2' }">
+                <Popover ref="parentPopover" :pt="{ content: 'w-[320px] bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-xl overflow-hidden focus:outline-none p-2' }">
                     <div class="p-1 border-b border-slate-100 dark:border-slate-700/50 mb-2">
                         <IconField class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 dark:bg-slate-900/50 rounded-lg">
                             <InputIcon><Search class="w-3.5 h-3.5 text-slate-400" /></InputIcon>
@@ -214,13 +214,13 @@
                     </div>
                     <div class="max-h-48 overflow-y-auto custom-scrollbar p-1">
                         <button type="button" @click="form.parent_id = null; parentPopover.hide()"
-                            class="w-full flex items-center px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center px-4 py-2.5 text-sm text-left rounded-lg hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="!form.parent_id ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             Main Gateway (Default)
                         </button>
                         <button v-for="d in filteredPotentialParents" :key="d.id"
                             type="button" @click="form.parent_id = d.id; parentPopover.hide()"
-                            class="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-left rounded-lg hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="form.parent_id === d.id ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             <component :is="getIcon(d.icon)" class="w-4 h-4 mr-3 opacity-70" />
                             <span class="truncate">{{ d.display_name || d.name || d.ip }}</span>

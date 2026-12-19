@@ -5,7 +5,7 @@
         :closable="!loading"
         :draggable="false"
         :pt="{
-            root: 'rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-2xl p-6 overflow-hidden max-w-[90vw] w-[450px]',
+            root: 'rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 shadow-2xl p-6 overflow-hidden max-w-[90vw] w-[450px]',
             header: 'flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-700/50',
             content: 'py-4 text-sm text-slate-500 dark:text-slate-400',
             footer: 'flex justify-end gap-3 pt-3 border-t border-slate-100 dark:border-slate-700/50 mt-2'
@@ -14,7 +14,7 @@
         <template #header>
             <div class="flex items-center gap-3">
                 <div :class="[
-                    'p-2 rounded-xl flex-shrink-0',
+                    'p-2 rounded-lg flex-shrink-0',
                     type === 'danger' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
                 ]">
                     <component :is="type === 'danger' ? AlertTriangle : Info" class="w-5 h-5" />

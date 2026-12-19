@@ -278,7 +278,7 @@
                 </div>
             </div>
             <div v-else
-                class="premium-card !p-8 !rounded-2xl text-center max-w-2xl mx-auto mt-12">
+                class="premium-card !p-8 !rounded-lg text-center max-w-2xl mx-auto mt-12">
                 <div
                     class="w-16 h-16 bg-slate-50 dark:bg-slate-700/50 rounded-full flex items-center justify-center mx-auto mb-4">
                     <ShieldCheck class="w-8 h-8 text-slate-400" />
@@ -306,7 +306,7 @@
 
             <!-- Not Configured State -->
             <div v-if="!loading && !localConfigured"
-                class="premium-card !p-8 !rounded-2xl text-center max-w-2xl mx-auto mt-12">
+                class="premium-card !p-8 !rounded-lg text-center max-w-2xl mx-auto mt-12">
                 <div
                     class="w-16 h-16 bg-slate-50 dark:bg-slate-700/50 rounded-full flex items-center justify-center mx-auto mb-4">
                     <Router class="w-8 h-8 text-slate-400" />
@@ -350,10 +350,10 @@
                     <!-- Total Download -->
                     <div class="card-base group">
                         <div class="flex items-start justify-between mb-4">
-                            <div class="p-2.5 bg-blue-500/10 rounded-xl">
-                                <Download class="h-4 w-4 text-blue-500" />
+                            <div class="p-2.5 bg-emerald-500/10 rounded-lg">
+                                <Download class="h-4 w-4 text-emerald-500" />
                             </div>
-                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-blue-500/80 bg-blue-500/10 px-2 py-1 rounded-lg">Download</span>
+                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-emerald-500/80 bg-emerald-500/10 px-2 py-1 rounded-lg">Download</span>
                         </div>
                         <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ formatBytes(trafficTotals.download) }}</div>
                         <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Total Download</div>
@@ -362,10 +362,10 @@
                     <!-- Total Upload -->
                     <div class="card-base group">
                         <div class="flex items-start justify-between mb-4">
-                            <div class="p-2.5 bg-emerald-500/10 rounded-xl">
-                                <Upload class="h-4 w-4 text-emerald-500" />
+                            <div class="p-2.5 bg-blue-500/10 rounded-lg">
+                                <Upload class="h-4 w-4 text-blue-500" />
                             </div>
-                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-emerald-500/80 bg-emerald-500/10 px-2 py-1 rounded-lg">Upload</span>
+                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-blue-500/80 bg-blue-500/10 px-2 py-1 rounded-lg">Upload</span>
                         </div>
                         <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ formatBytes(trafficTotals.upload) }}</div>
                         <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Total Upload</div>
@@ -374,7 +374,7 @@
                     <!-- Active Devices -->
                     <div class="card-base group">
                         <div class="flex items-start justify-between mb-4">
-                            <div class="p-2.5 bg-indigo-500/10 rounded-xl">
+                            <div class="p-2.5 bg-indigo-500/10 rounded-lg">
                                 <Users class="h-4 w-4 text-indigo-500" />
                             </div>
                             <span class="text-[9px] font-black uppercase tracking-[0.2em] text-indigo-500/80 bg-indigo-500/10 px-2 py-1 rounded-lg">Active</span>
@@ -386,7 +386,7 @@
                     <!-- Avg Throughput -->
                     <div class="card-base group">
                         <div class="flex items-start justify-between mb-4">
-                            <div class="p-2.5 bg-amber-500/10 rounded-xl">
+                            <div class="p-2.5 bg-amber-500/10 rounded-lg">
                                 <Activity class="h-4 w-4 text-amber-500" />
                             </div>
                             <span class="text-[9px] font-black uppercase tracking-[0.2em] text-amber-500/80 bg-amber-500/10 px-2 py-1 rounded-lg">Throughput</span>
@@ -451,7 +451,7 @@
                                     <div
                                         class="w-full h-1.5 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden">
                                         <div class="h-full bg-blue-500 rounded-full"
-                                            :class="`w-[${Math.round(getUsagePercent(device.total))}%]`"></div>
+                                            :style="{ width: `${Math.round(getUsagePercent(device.total))}%` }"></div>
                                     </div>
                                     <div class="flex justify-between mt-1 text-[10px] text-slate-400">
                                         <span>↓ {{ formatBytes(device.download) }}</span>
@@ -539,7 +539,7 @@
                             </div>
                         </div>
                         <div class="space-y-3 flex-1">
-                            <div v-for="dev in securityData.untrusted_devices" :key="dev.id" class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/30 rounded-xl border border-slate-100 dark:border-slate-700">
+                            <div v-for="dev in securityData.untrusted_devices" :key="dev.id" class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/30 rounded-lg border border-slate-100 dark:border-slate-700">
                                 <div class="flex items-center gap-3">
                                     <div class="p-2 bg-white dark:bg-slate-800 rounded-lg shadow-sm">
                                         <component :is="getIcon(dev.icon || dev.device_type)" class="w-5 h-5 text-slate-500" />
@@ -579,7 +579,7 @@
                             </div>
                         </div>
                         <div class="space-y-3 flex-1">
-                            <div v-for="(port, idx) in securityData.risky_ports" :key="idx" class="flex items-center justify-between p-3 !bg-red-500/[0.04] dark:!bg-red-500/[0.08] rounded-xl border border-red-500/10 dark:border-red-500/20 hover:border-red-500/30 transition-all">
+                            <div v-for="(port, idx) in securityData.risky_ports" :key="idx" class="flex items-center justify-between p-3 !bg-red-500/[0.04] dark:!bg-red-500/[0.08] rounded-lg border border-red-500/10 dark:border-red-500/20 hover:border-red-500/30 transition-all">
                                 <div class="flex items-center gap-3">
                                     <div class="p-2 bg-white dark:bg-slate-800 rounded-lg shadow-sm">
                                         <component :is="getIcon(port.icon)" class="w-5 h-5 text-slate-500" />
@@ -622,7 +622,7 @@
                             </div>
                         </div>
                         <div class="space-y-3 flex-1">
-                            <div v-for="dev in securityData.blocked_devices" :key="dev.id" class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/30 rounded-xl border border-slate-100 dark:border-slate-700">
+                            <div v-for="dev in securityData.blocked_devices" :key="dev.id" class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/30 rounded-lg border border-slate-100 dark:border-slate-700">
                                 <div class="flex items-center gap-3">
                                     <div class="p-2 bg-white dark:bg-slate-800 rounded-lg shadow-sm">
                                         <component :is="getIcon(dev.icon || dev.device_type)" class="w-5 h-5 text-slate-500" />
@@ -667,7 +667,7 @@
                             </div>
                         </div>
                         <div class="space-y-3 flex-1">
-                            <div v-for="dev in securityData.new_devices_7d" :key="dev.id" class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/30 rounded-xl border border-slate-100 dark:border-slate-700">
+                            <div v-for="dev in securityData.new_devices_7d" :key="dev.id" class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/30 rounded-lg border border-slate-100 dark:border-slate-700">
                                 <div class="flex items-center gap-3">
                                     <div class="p-2 bg-white dark:bg-slate-800 rounded-lg shadow-sm">
                                         <component :is="getIcon(dev.icon || dev.device_type)" class="w-5 h-5 text-slate-500" />
@@ -1032,7 +1032,7 @@ const commonOptions = computed(() => ({
         strokeDashArray: 4,
         padding: { top: 0, right: 0, bottom: 0, left: 10 }
     },
-    colors: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'],
+    colors: ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'],
     dataLabels: { enabled: false },
     tooltip: { theme: isDark.value ? 'dark' : 'light' },
     legend: {

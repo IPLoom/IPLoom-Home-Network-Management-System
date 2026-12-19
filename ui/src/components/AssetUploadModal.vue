@@ -4,7 +4,7 @@
     modal
     :draggable="false"
     :pt="{
-      root: 'w-full max-w-md transform rounded-xl bg-white dark:bg-slate-900 p-5 text-left align-middle shadow-2xl transition-all border border-slate-200 dark:border-slate-800',
+      root: 'w-full max-w-md transform rounded-lg bg-white dark:bg-slate-900 p-5 text-left align-middle shadow-2xl transition-all border border-slate-200 dark:border-slate-800',
       header: 'hidden',
       content: 'p-0 flex flex-col gap-4'
     }"
@@ -30,7 +30,7 @@
         @dragleave.prevent="isDragging = false"
         @drop.prevent="handleDrop"
         :class="[
-          'relative h-36 rounded-xl border-2 border-dashed flex flex-col items-center justify-center gap-2 transition-colors cursor-pointer overflow-hidden',
+          'relative h-36 rounded-lg border-2 border-dashed flex flex-col items-center justify-center gap-2 transition-colors cursor-pointer overflow-hidden',
           isDragging ? 'border-blue-500 bg-blue-500/5' : 'border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 bg-slate-50 dark:bg-slate-800/40'
         ]"
       >
@@ -59,13 +59,13 @@
           <button
             type="button"
             @click="internalType = 'brand'"
-            class="border-none cursor-pointer px-3 py-1.5 text-xs font-medium rounded-md transition-colors"
+            class="border-none cursor-pointer px-3 py-1.5 text-xs font-medium rounded transition-colors"
             :class="internalType === 'brand' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 bg-transparent'"
           >Brand Logo</button>
           <button
             type="button"
             @click="internalType = 'device'"
-            class="border-none cursor-pointer px-3 py-1.5 text-xs font-medium rounded-md transition-colors"
+            class="border-none cursor-pointer px-3 py-1.5 text-xs font-medium rounded transition-colors"
             :class="internalType === 'device' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 bg-transparent'"
           >Device Icon</button>
         </div>

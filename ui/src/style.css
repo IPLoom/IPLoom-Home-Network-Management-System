@@ -41,9 +41,9 @@
     --spacing-xl: 32px;
 
     /* Border Radius */
-    --radius-sm: 6px;
-    --radius-md: 8px;
-    --radius-lg: 12px;
+    --radius-sm: 4px;
+    --radius-md: 4px;
+    --radius-lg: 8px;
 
     /* Typography */
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -73,19 +73,19 @@
 
 @layer components {
   .modal-container {
-    @apply relative bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col border border-slate-200 dark:border-slate-700;
+    @apply relative bg-white dark:bg-slate-800 rounded-lg shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col border border-slate-200 dark:border-slate-700;
   }
 
   .modal-container-sm {
-    @apply relative bg-white dark:bg-slate-800 rounded-xl shadow-xl max-w-sm w-full p-5 border border-slate-200 dark:border-slate-700;
+    @apply relative bg-white dark:bg-slate-800 rounded-lg shadow-xl max-w-sm w-full p-5 border border-slate-200 dark:border-slate-700;
   }
 
   .card-stat {
-    @apply relative bg-white dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80 p-3 hover:border-slate-300 dark:hover:border-slate-600 transition-colors flex flex-col justify-between overflow-hidden min-h-[72px];
+    @apply relative bg-white dark:bg-slate-800/90 rounded-lg border border-slate-200 dark:border-slate-700/80 p-3 hover:border-slate-300 dark:hover:border-slate-600 transition-colors flex flex-col justify-between overflow-hidden min-h-[72px];
   }
 
   .glass-panel {
-    @apply bg-white dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80 p-3 shadow-sm;
+    @apply bg-white dark:bg-slate-800/90 rounded-lg border border-slate-200 dark:border-slate-700/80 p-3 shadow-sm;
   }
 
   .btn-group {
@@ -97,7 +97,7 @@
   }
 
   .card-base {
-    @apply bg-white dark:bg-slate-800/90 p-4 rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-sm relative overflow-hidden;
+    @apply bg-white dark:bg-slate-800/90 p-4 rounded-lg border border-slate-200 dark:border-slate-700/80 shadow-sm relative overflow-hidden;
   }
 
   .selection-bar {
@@ -105,7 +105,7 @@
   }
 
   .premium-card {
-    @apply relative bg-white/70 dark:bg-slate-800/70 backdrop-blur-xl rounded-3xl border border-slate-200 dark:border-slate-700/50 p-8 shadow-2xl overflow-hidden;
+    @apply relative bg-white/70 dark:bg-slate-800/70 backdrop-blur-xl rounded-lg border border-slate-200 dark:border-slate-700/50 p-8 shadow-2xl overflow-hidden;
   }
 
   .btn-action {
@@ -118,7 +118,7 @@
 
   /* Segmented Tab Bar (Monochrome Standard) */
   .seg-tabs {
-    @apply inline-flex items-center gap-1 p-1 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-xl overflow-x-auto whitespace-nowrap;
+    @apply inline-flex items-center gap-1 p-1 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg overflow-x-auto whitespace-nowrap;
   }
 
   .seg-tab {
@@ -138,15 +138,15 @@
   }
 
   .badge {
-    @apply inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold tracking-wide border;
+    @apply inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold tracking-wide border;
   }
 
   .badge-success {
-    @apply bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20;
+    @apply inline-flex items-center px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold tracking-wide border border-emerald-500/20;
   }
 
   .badge-danger {
-    @apply inline-flex items-center px-2 py-0.5 rounded-md bg-red-500/10 text-red-600 dark:text-red-400 text-[11px] font-semibold tracking-wide border border-red-500/20;
+    @apply inline-flex items-center px-2 py-0.5 rounded bg-red-500/10 text-red-600 dark:text-red-400 text-[11px] font-semibold tracking-wide border border-red-500/20;
   }
 
   /* Table Components */
@@ -160,7 +160,7 @@
 
   /* Dropdown Components */
   .dropdown-menu {
-    @apply absolute z-50 mt-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg overflow-hidden py-1;
+    @apply absolute z-50 mt-1.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-lg overflow-hidden py-1;
   }
 
   .dropdown-item {
@@ -183,7 +183,7 @@
 
   /* Feedback & Confirmation Modals */
   .modal-feedback-card {
-    @apply relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl p-6 border border-slate-200 dark:border-slate-700 transition-all;
+    @apply relative bg-white dark:bg-slate-800 rounded-lg shadow-2xl p-6 border border-slate-200 dark:border-slate-700 transition-all;
   }
 
   /* Interactive Tooltips/Popovers */
@@ -206,7 +206,7 @@
   }
 
   .content-panel {
-    @apply bg-white dark:bg-slate-800 rounded-xl border border-slate-200 dark:border-slate-700/80 overflow-hidden;
+    @apply bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700/80 overflow-hidden;
   }
 
   /* Typography */
@@ -253,7 +253,7 @@
   }
 
   .terminal-panel {
-    @apply bg-gray-900 rounded-lg shadow-2xl w-full max-w-4xl border border-gray-700 overflow-hidden flex flex-col h-[80vh];
+    @apply bg-slate-900 rounded-lg shadow-2xl w-full max-w-4xl border border-slate-700 overflow-hidden flex flex-col h-[80vh];
   }
 
   .hover-row {
@@ -262,11 +262,11 @@
 
   /* Dashboard Card (PrimeVue Card pass-through wrapper) */
   .dashboard-card {
-    @apply bg-white dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-sm;
+    @apply bg-white dark:bg-slate-800/90 rounded-lg border border-slate-200 dark:border-slate-700/80 shadow-sm;
   }
 
   .dashboard-card-lg {
-    @apply bg-white dark:bg-slate-800/90 rounded-xl border border-slate-200 dark:border-slate-700/80 shadow-sm;
+    @apply bg-white dark:bg-slate-800/90 rounded-lg border border-slate-200 dark:border-slate-700/80 shadow-sm;
   }
 
   /* Skeleton loading placeholder for chart areas */
@@ -276,7 +276,7 @@
 
   /* Insight Cards (Dashboard) */
   .insight-card {
-    @apply rounded-xl px-3.5 py-2.5 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 flex items-center gap-3 relative overflow-hidden;
+    @apply rounded-lg px-3.5 py-2.5 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 flex items-center gap-3 relative overflow-hidden;
   }
 
   .insight-card-blue {
@@ -306,11 +306,11 @@
 
   /* Terminal / Modal Updates */
   .terminal-header {
-    @apply px-4 py-3 bg-gray-800 border-b border-gray-700 flex justify-between items-center shrink-0;
+    @apply px-4 py-3 bg-slate-800 border-b border-slate-700 flex justify-between items-center shrink-0;
   }
 
   .terminal-input {
-    @apply w-full bg-gray-800 border border-gray-700 text-white rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none transition-all;
+    @apply w-full bg-slate-800 border border-slate-700 text-white rounded p-2 focus:ring-2 focus:ring-blue-500 outline-none transition-all;
   }
 
   /* Notifications */

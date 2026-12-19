@@ -10,7 +10,7 @@
         <!-- Export -->
         <button
           @click="exportDevices"
-          class="px-2.5 h-7 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 flex items-center gap-1.5 text-xs font-medium cursor-pointer border-none bg-transparent"
+          class="px-2.5 h-7 rounded hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 flex items-center gap-1.5 text-xs font-medium cursor-pointer border-none bg-transparent"
           v-tooltip="'Export Devices to JSON'"
         >
           <Download class="h-3.5 w-3.5" />
@@ -22,7 +22,7 @@
         <!-- Import -->
         <button
           @click="$refs.importInput.click()"
-          class="px-2.5 h-7 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 flex items-center gap-1.5 text-xs font-medium cursor-pointer border-none bg-transparent"
+          class="px-2.5 h-7 rounded hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 flex items-center gap-1.5 text-xs font-medium cursor-pointer border-none bg-transparent"
           v-tooltip="'Import Devices from JSON'"
         >
           <Upload class="h-3.5 w-3.5" />
@@ -35,7 +35,7 @@
         <!-- Find New -->
         <button
           @click="isDiscoveryOpen = true"
-          class="px-2.5 h-7 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 flex items-center gap-1.5 text-xs font-medium cursor-pointer border-none bg-transparent"
+          class="px-2.5 h-7 rounded hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 flex items-center gap-1.5 text-xs font-medium cursor-pointer border-none bg-transparent"
           v-tooltip="'Quick Scan for New Devices'"
         >
           <Radar class="w-3.5 h-3.5" />
@@ -48,7 +48,7 @@
         <button
           @click="triggerScan"
           :disabled="isScanning"
-          class="h-7 w-7 flex items-center justify-center rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 cursor-pointer border-none bg-transparent"
+          class="h-7 w-7 flex items-center justify-center rounded hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 cursor-pointer border-none bg-transparent"
           v-tooltip="isScanning ? 'Scanning Network...' : 'Scan Network'"
         >
           <component :is="isScanning ? Loader2 : RefreshCw" class="w-3.5 h-3.5" :class="{ 'animate-spin': isScanning }" />
@@ -62,7 +62,7 @@
         <div v-for="i in 4" :key="'skel-stat-' + i" class="card-stat">
           <div class="relative z-10 flex items-center justify-between w-full">
             <Skeleton width="1.75rem" height="1.75rem" borderRadius="8px" />
-            <Skeleton width="3.5rem" height="1rem" borderRadius="9999px" />
+            <Skeleton width="3.5rem" height="1rem" borderRadius="4px" />
           </div>
           <div class="relative z-10 mt-2.5">
             <Skeleton width="2.5rem" height="1.5rem" class="mb-1" />
@@ -72,9 +72,6 @@
       </template>
       <template v-else>
         <div v-for="stat in deviceStats" :key="stat.label" class="card-stat group">
-          <!-- Sparkline Background -->
-          <Sparkline :data="stat.trend" :color="stat.color" class="opacity-15" />
-
           <!-- Header Row -->
           <div class="relative z-10 flex items-center justify-between w-full">
             <div :class="[stat.bgClass, 'p-1.5 rounded-lg']">
@@ -82,11 +79,11 @@
             </div>
             <Tag v-if="stat.change"
               :pt="{
-                root: 'bg-slate-50 dark:bg-slate-900/60 px-2 py-0.5 rounded-md border border-slate-200/80 dark:border-slate-700/80'
+                root: 'bg-slate-50 dark:bg-slate-900/60 px-2 py-0.5 rounded border border-slate-200/80 dark:border-slate-700/80'
               }"
             >
               <template #default>
-                <span :class="[stat.changeType === 'down' ? 'text-rose-500' : 'text-emerald-600', 'text-[11px] font-semibold tabular-nums']">
+                <span :class="[stat.changeColor || 'text-slate-500 dark:text-slate-400', 'text-[11px] font-semibold tabular-nums']">
                   {{ stat.change }}
                 </span>
               </template>
@@ -371,45 +368,31 @@ const deviceStats = computed(() => {
       label: 'Total Devices',
       value: globalStats.value.total,
       icon: Database,
-      color: '#3b82f6',
-      textColor: 'text-blue-500',
-      bgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
-      trend: [10, 12, 11, 13, 12, 14, 13, 15, 14, 16],
-      change: '+2.4%',
-      changeType: 'up'
+      bgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400'
     },
     {
       label: 'Online',
       value: globalStats.value.online,
       icon: Wifi,
-      color: '#10b981',
-      textColor: 'text-emerald-500',
       bgClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400',
-      trend: [8, 9, 7, 10, 9, 11, 10, 12, 11, 13],
       change: 'Active',
-      changeType: 'up'
+      changeColor: 'text-emerald-600 dark:text-emerald-400'
     },
     {
       label: 'Offline',
       value: globalStats.value.offline,
       icon: ZapOff,
-      color: '#f43f5e',
-      textColor: 'text-rose-500',
-      bgClass: 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400',
-      trend: [2, 3, 4, 3, 3, 3, 3, 3, 3, 3],
+      bgClass: 'bg-slate-100 text-slate-600 dark:bg-slate-700/60 dark:text-slate-300',
       change: 'Standby',
-      changeType: 'down'
+      changeColor: 'text-slate-500 dark:text-slate-400'
     },
     {
       label: 'Top Vendor',
       value: (globalStats.value.top_vendor && typeof globalStats.value.top_vendor === 'string' && globalStats.value.top_vendor.length > 10) ? globalStats.value.top_vendor.substring(0, 8) + '..' : (globalStats.value.top_vendor || 'None'),
       icon: Ticket,
-      color: '#8b5cf6',
-      textColor: 'text-violet-500',
       bgClass: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400',
-      trend: [5, 6, 5, 7, 6, 8, 7, 9, 8, 10],
       change: `count: ${globalStats.value.top_vendor_count}`,
-      changeType: 'up'
+      changeColor: 'text-slate-500 dark:text-slate-400'
     }
   ]
 })

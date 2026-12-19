@@ -36,7 +36,7 @@
         <div v-for="i in 4" :key="'skel-stat-' + i" class="card-stat min-h-[108px]">
           <div class="flex items-center justify-between">
             <Skeleton width="5rem" height="0.75rem" />
-            <Skeleton width="3rem" height="1rem" borderRadius="6px" />
+            <Skeleton width="3rem" height="1rem" borderRadius="4px" />
           </div>
           <div class="mt-2 flex items-end justify-between gap-2">
             <div class="space-y-1.5">
@@ -52,7 +52,7 @@
         <div class="card-stat min-h-[108px]">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
-              <div class="p-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <div class="p-1 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                 <Wifi class="h-3.5 w-3.5" />
               </div>
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Devices Online</span>
@@ -86,7 +86,7 @@
         <div class="card-stat min-h-[108px]">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
-              <div class="p-1 rounded-md" :class="globalStats.untrusted > 0 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'">
+              <div class="p-1 rounded" :class="globalStats.untrusted > 0 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'">
                 <ShieldAlert v-if="globalStats.untrusted > 0" class="h-3.5 w-3.5" />
                 <ShieldCheck v-else class="h-3.5 w-3.5" />
               </div>
@@ -123,7 +123,7 @@
         <div class="card-stat min-h-[108px]">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
-              <div class="p-1 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
+              <div class="p-1 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
                 <Activity class="h-3.5 w-3.5" />
               </div>
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Traffic (24h)</span>
@@ -159,7 +159,7 @@
         <div class="card-stat min-h-[108px]">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
-              <div class="p-1 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+              <div class="p-1 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
                 <Globe class="h-3.5 w-3.5" />
               </div>
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">DNS Queries (24h)</span>
@@ -354,7 +354,7 @@
           <div class="space-y-4">
             <template v-if="loading && recentEvents.length === 0">
               <div v-for="i in 4" :key="'skel-event-' + i"
-                class="flex items-center gap-4 p-3 bg-white/50 dark:bg-slate-900/30 rounded-xl border border-slate-100 dark:border-slate-700/50">
+                class="flex items-center gap-4 p-3 bg-white/50 dark:bg-slate-900/30 rounded-lg border border-slate-100 dark:border-slate-700/50">
                 <Skeleton shape="circle" size="2.25rem" />
                 <div class="flex-1 space-y-2">
                   <Skeleton width="60%" height="0.875rem" />
@@ -365,7 +365,7 @@
             </template>
             <template v-else>
               <div v-for="event in recentEvents" :key="event.id"
-                class="flex items-center gap-4 p-3 bg-white/50 dark:bg-slate-900/30 rounded-xl border border-slate-100 dark:border-slate-700/50 hover:border-blue-500/30 transition-all group">
+                class="flex items-center gap-4 p-3 bg-white/50 dark:bg-slate-900/30 rounded-lg border border-slate-100 dark:border-slate-700/50 hover:border-blue-500/30 transition-all group">
                 <div :class="[
                   event.status === 'online' ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600' : 'bg-slate-100 dark:bg-slate-700 text-slate-500',
                   'p-2 rounded-lg'
@@ -386,7 +386,7 @@
                       :severity="event.status === 'online' ? 'success' : 'secondary'"
                       :value="event.status"
                       :pt="{
-                        root: 'px-1.5 py-0 text-[9px] font-black uppercase tracking-widest rounded-md'
+                        root: 'px-1.5 py-0 text-[9px] font-black uppercase tracking-widest rounded'
                       }"
                     />
                   </p>
@@ -415,7 +415,7 @@
           <div class="space-y-4">
             <template v-if="loading && topConsumers.length === 0">
               <div v-for="i in 5" :key="'skel-consumer-' + i" class="flex items-center gap-4">
-                <Skeleton width="2.5rem" height="2.5rem" borderRadius="12px" />
+                <Skeleton width="2.5rem" height="2.5rem" borderRadius="8px" />
                 <div class="flex-1 space-y-2">
                   <Skeleton width="50%" height="0.875rem" />
                   <Skeleton width="30%" height="0.625rem" />
@@ -431,7 +431,7 @@
                 <div class="flex items-center gap-4">
                   <div class="relative">
                     <div
-                      class="w-10 h-10 p-2 bg-slate-100 dark:bg-slate-900/50 rounded-xl group-hover:bg-blue-50 dark:group-hover:bg-blue-900/30 transition-colors">
+                      class="w-10 h-10 p-2 bg-slate-100 dark:bg-slate-900/50 rounded-lg group-hover:bg-blue-50 dark:group-hover:bg-blue-900/30 transition-colors">
                       <component :is="getIcon(device.icon || 'help-circle')"
                         class="w-full h-full text-slate-600 dark:text-slate-400" />
                     </div>

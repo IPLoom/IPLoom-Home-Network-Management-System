@@ -169,7 +169,7 @@ onMounted(fetchQuota)
       <div class="p-8 pb-4 relative z-10">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div class="flex items-center gap-4">
-            <div class="w-12 h-12 rounded-2xl bg-indigo-500/10 flex items-center justify-center text-indigo-500 shrink-0">
+            <div class="w-12 h-12 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-500 shrink-0">
               <Zap class="w-6 h-6" />
             </div>
             <div>
@@ -182,7 +182,7 @@ onMounted(fetchQuota)
             <button 
               type="button"
               @click.stop="isResetModalOpen = true"
-              class="flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-xl transition-all font-bold text-xs uppercase tracking-wider"
+              class="flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg transition-all font-bold text-xs uppercase tracking-wider"
               title="Reset Consumption Counter"
             >
               <RefreshCw class="w-3.5 h-3.5" />
@@ -191,7 +191,7 @@ onMounted(fetchQuota)
             <button 
               type="button"
               @click.stop="isDeleteModalOpen = true"
-              class="p-2 bg-rose-50 dark:bg-rose-900/20 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 rounded-xl transition-all"
+              class="p-2 bg-rose-50 dark:bg-rose-900/20 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 rounded-lg transition-all"
               title="Remove Policy"
             >
               <Trash2 class="w-4 h-4" />
@@ -206,7 +206,7 @@ onMounted(fetchQuota)
         <div v-if="quota" class="space-y-8">
           <!-- Stats Grid -->
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-slate-100 dark:border-slate-800/50">
+            <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-100 dark:border-slate-800/50">
               <div class="text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-widest">Usage</div>
               <div class="flex items-baseline gap-2">
                 <span class="text-2xl font-black text-slate-900 dark:text-white">{{ formatBytes(status.current_usage) }}</span>
@@ -214,7 +214,7 @@ onMounted(fetchQuota)
               </div>
             </div>
 
-            <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-slate-100 dark:border-slate-800/50">
+            <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-100 dark:border-slate-800/50">
               <div class="text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-widest">Status</div>
               <div class="flex items-center gap-2">
                 <div :class="status.is_exceeded ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'" class="w-2.5 h-2.5 rounded-full shadow-lg"></div>
@@ -224,7 +224,7 @@ onMounted(fetchQuota)
               </div>
             </div>
 
-            <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-2xl border border-slate-100 dark:border-slate-800/50">
+            <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-100 dark:border-slate-800/50">
               <div class="text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-widest">Resets</div>
               <div class="text-sm font-black text-slate-700 dark:text-slate-300 truncate">
                  {{ formatDate(status.next_reset_at) }}
@@ -296,7 +296,7 @@ onMounted(fetchQuota)
               <InputText 
                 v-model.number="form.limit_mb" 
                 type="number" 
-                class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-2xl px-5 py-3 text-sm font-black focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/50 transition-all dark:text-white"
+                class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3 text-sm font-black focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/50 transition-all dark:text-white"
                 placeholder="e.g. 500"
               />
               <div class="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-black text-slate-400">MB</div>
@@ -312,7 +312,7 @@ onMounted(fetchQuota)
               optionValue="value"
               class="w-full text-sm"
               :pt="{
-                root: { class: 'h-[46px] px-5 bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-2xl flex items-center justify-between text-sm font-black outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/50' }
+                root: { class: 'h-[46px] px-5 bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-lg flex items-center justify-between text-sm font-black outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/50' }
               }"
             />
           </div>
@@ -331,7 +331,7 @@ onMounted(fetchQuota)
           <button 
             @click="saveQuota"
             :disabled="saving"
-            class="flex items-center gap-3 px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-2xl font-black uppercase tracking-widest text-[11px] transition-all shadow-xl shadow-indigo-500/20"
+            class="flex items-center gap-3 px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg font-black uppercase tracking-widest text-[11px] transition-all shadow-xl shadow-indigo-500/20"
           >
             <Save v-if="!saving" class="w-4 h-4" />
             <Loader2 v-else class="w-4 h-4 animate-spin" />
@@ -341,7 +341,7 @@ onMounted(fetchQuota)
       </div>
     </div>
     
-    <div v-if="error" class="mt-6 p-5 bg-rose-50 dark:bg-rose-900/20 border border-rose-100 dark:border-rose-800/50 rounded-2xl text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-3">
+    <div v-if="error" class="mt-6 p-5 bg-rose-50 dark:bg-rose-900/20 border border-rose-100 dark:border-rose-800/50 rounded-lg text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-3">
       <div class="p-2 bg-rose-500/20 rounded-lg"><AlertTriangle class="w-4 h-4" /></div>
       {{ error }}
     </div>
