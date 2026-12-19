@@ -34,9 +34,9 @@
 
         <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-sm p-6 relative">
           <div class="mb-5">
-            <h2 class="text-lg font-semibold text-slate-900 dark:text-white tracking-tight">
+            <h1 class="text-lg font-semibold text-slate-900 dark:text-white tracking-tight">
               {{ isFirstRun ? 'Create Administrator' : 'Sign in' }}
-            </h2>
+            </h1>
             <p class="text-slate-500 dark:text-slate-400 text-xs mt-0.5">
               {{ isFirstRun ? 'Set up your administrator credentials' : 'Access your network dashboard' }}
             </p>

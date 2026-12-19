@@ -85,7 +85,7 @@
                             <component :is="resolveIcon(icon.name)" v-else class="h-6 w-6" />
                           </div>
                           <span
-                            class="text-[8px] font-bold truncate w-full text-center px-0.5 opacity-80 group-hover/item:opacity-100">
+                            class="text-[10px] font-bold truncate w-full text-center px-0.5 opacity-80 group-hover/item:opacity-100">
                             {{ icon.label }}
                           </span>
                         </button>
@@ -122,12 +122,14 @@
                       </div>
                     </template>
                   </div>
-                  <div class="flex items-center gap-2">
+                  <div class="flex items-center gap-1.5 group/name max-w-md">
+                    <h1 class="sr-only">{{ form.display_name || device.ip }}</h1>
                     <InputText v-model="form.display_name" type="text"
                       @change="updateFields({ display_name: form.display_name }, 'Name updated')"
                       @keyup.enter="$event.target.blur()" placeholder="Untagged Device"
                       aria-label="Device display name"
-                      class="w-full bg-transparent border-none outline-none text-lg font-bold tracking-tight text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-0 p-0" />
+                      class="w-full bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-800 rounded px-1.5 -ml-1.5 py-0.5 outline-none text-lg font-bold tracking-tight text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 transition-colors" />
+                    <Pencil class="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover/name:opacity-100 shrink-0 pointer-events-none transition-opacity" />
                   </div>
                   <!-- Inline Action Badge & Controls -->
                   <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
@@ -162,7 +164,7 @@
                         <span>Manual Block</span>
                       </div>
                       <div v-if="device.is_scheduled_block"
-                        class="flex items-center gap-1.5 px-2.5 py-1 bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20 rounded-lg text-[9px] font-black uppercase tracking-wider"
+                        class="flex items-center gap-1.5 px-2.5 py-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 rounded-lg text-[9px] font-black uppercase tracking-wider"
                         v-tooltip="'Blocked by active internet schedule'">
                         <Clock class="w-3 h-3" />
                         <span>Schedule Block</span>
@@ -1006,7 +1008,7 @@
                                     {{ log.domain }}
                                   </span>
                                   <span v-if="log.category"
-                                    class="text-[8px] text-slate-400 font-bold uppercase tracking-tighter">{{
+                                    class="text-[10px] text-slate-400 font-bold uppercase tracking-tighter">{{
                                       log.category
                                     }}</span>
                                 </div>
@@ -1029,7 +1031,7 @@
                               </td>
                               <td class="py-2.5 px-4 text-right">
                                 <span class="text-xs font-mono font-bold text-slate-500">{{ log.response_time }}<span
-                                    class="text-[8px] opacity-70">ms</span></span>
+                                    class="text-[10px] opacity-70">ms</span></span>
                               </td>
                             </tr>
                           </tbody>
@@ -1075,7 +1077,7 @@
                     MANUAL BLOCK
                   </span>
                   <span v-if="accessStatus.is_scheduled_block" class="px-2 py-1 rounded font-black text-[9px]"
-                        :class="accessStatus.is_manual_unblock ? 'bg-slate-500/10 text-slate-500 dark:text-slate-400 line-through' : 'bg-rose-500/10 text-rose-600 dark:text-rose-400'">
+                        :class="accessStatus.is_manual_unblock ? 'bg-slate-500/10 text-slate-500 dark:text-slate-400 line-through' : 'bg-red-500/10 text-red-600 dark:text-red-400'">
                     SCHEDULED DOWNTIME
                   </span>
                 </div>
@@ -1202,7 +1204,7 @@ import {
   Wifi, WifiOff, Pencil, Info, X, Fingerprint, Globe, Calendar, Cpu, Copy, Check, Ban, Radio, Network, Clock, RefreshCw,
   AlertTriangle, Zap
 } from 'lucide-vue-next'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api'
 import { useSystemStore } from '@/stores/system'
 import { getIcon as resolveIcon } from '@/utils/icons'
@@ -1217,7 +1219,19 @@ import InternetSchedules from '@/components/InternetSchedules.vue'
 import DeviceQuotaManager from '@/components/DeviceQuotaManager.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 
-const activeTab = ref('overview')
+const route = useRoute()
+const router = useRouter()
+const activeTab = ref(typeof route.query.tab === 'string' && route.query.tab ? route.query.tab : 'overview')
+watch(activeTab, (tab) => {
+  if (route.query.tab !== tab) {
+    router.replace({ query: { ...route.query, tab } })
+  }
+})
+watch(() => route.query.tab, (tab) => {
+  if (typeof tab === 'string' && tab && activeTab.value !== tab) {
+    activeTab.value = tab
+  }
+})
 const tabs = [
   { id: 'overview', name: 'Overview', icon: Info },
   { id: 'network', name: 'Network & Security', icon: ShieldCheck },
@@ -1229,7 +1243,6 @@ const deviceTypes = computed(() => systemStore.deviceTypes)
 const availableIcons = computed(() => systemStore.availableIcons)
 const getIcon = (type) => resolveIcon(systemStore.getIcon(type))
 
-const route = useRoute()
 const device = ref(null)
 const showTerminal = ref(false)
 const sshPort = ref(22)
@@ -1373,7 +1386,7 @@ const getRssiClass = (rssi) => {
   const val = Number(rssi)
   if (val >= -60) return 'text-emerald-500'
   if (val >= -75) return 'text-amber-500'
-  return 'text-rose-500'
+  return 'text-red-500'
 }
 
 const getRssiBadgeClass = (rssi) => {
@@ -1381,7 +1394,7 @@ const getRssiBadgeClass = (rssi) => {
   const val = Number(rssi)
   if (val >= -60) return 'bg-emerald-100 dark:bg-emerald-950/30 text-emerald-600 dark:text-emerald-400'
   if (val >= -75) return 'bg-amber-100 dark:bg-amber-950/30 text-amber-600 dark:text-amber-400'
-  return 'bg-rose-100 dark:bg-rose-950/30 text-rose-600 dark:text-rose-400'
+  return 'bg-red-100 dark:bg-red-950/30 text-red-600 dark:text-red-400'
 }
 
 const getRssiLabel = (rssi) => {

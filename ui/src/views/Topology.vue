@@ -12,14 +12,15 @@
                 
                 <!-- 1. Searchable Port Dropdown -->
                 <div class="relative h-9 w-full sm:w-36 lg:w-40" @click.stop>
-                    <div class="h-full flex items-center hover:bg-white dark:hover:bg-slate-700 rounded-lg px-3 gap-2 cursor-pointer transition-all"
+                    <button type="button" class="w-full h-full flex items-center hover:bg-white dark:hover:bg-slate-700 rounded-lg px-3 gap-2 cursor-pointer transition-all text-left"
+                         aria-label="Filter by port"
                          @click="togglePortPopover($event)">
                         <Filter class="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                        <span class="text-[10px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300 truncate select-none">
+                        <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate select-none">
                             {{ selectedPortFilter ? selectedPortFilter : 'All Ports' }}
                         </span>
                         <ChevronDown class="w-3.5 h-3.5 text-slate-400 shrink-0 ml-auto" />
-                    </div>
+                    </button>
 
                     <!-- Dropdown List -->
                     <Popover ref="portPopover" :pt="{ content: 'p-0 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl overflow-hidden z-[100] max-h-60 overflow-y-auto w-[180px]' }">
@@ -29,25 +30,25 @@
                                 <InputText 
                                     v-model="portSearchQuery"
                                     placeholder="Search Port"
-                                    class="bg-transparent border-none outline-none text-[10px] font-black uppercase tracking-widest text-slate-700 dark:text-slate-200 w-full p-0 focus:ring-0"
+                                    class="bg-transparent border-none outline-none text-xs font-medium text-slate-700 dark:text-slate-200 w-full p-0 focus:ring-0"
                                 />
                             </div>
                         </div>
-                        <div 
+                        <button type="button"
                             @click="selectPort(null)"
-                            class="px-4 py-2.5 text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer transition-colors border-b border-slate-100 dark:border-slate-700/50"
+                            class="w-full text-left px-4 py-2 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer transition-colors border-b border-slate-100 dark:border-slate-700/50"
                             :class="{ 'text-blue-500 bg-blue-50/30 dark:bg-blue-900/10': selectedPortFilter === null }"
                         >
                             All Ports
-                        </div>
-                        <div 
+                        </button>
+                        <button type="button"
                             v-for="port in filteredPorts" :key="port"
                             @click="selectPort(port)"
-                            class="px-4 py-2.5 text-[10px] font-black uppercase tracking-widest hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer transition-colors"
+                            class="w-full text-left px-4 py-2 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer transition-colors"
                             :class="{ 'text-blue-500 bg-blue-50/30 dark:bg-blue-900/10': selectedPortFilter === port }"
                         >
                             {{ port }}
-                        </div>
+                        </button>
                     </Popover>
                 </div>
 
@@ -55,14 +56,15 @@
 
                 <!-- 2. Searchable Device Dropdown -->
                 <div class="relative h-9 w-full sm:w-48 lg:w-60" @click.stop>
-                    <div class="h-full flex items-center hover:bg-white dark:hover:bg-slate-700 rounded-lg px-3 gap-2 cursor-pointer transition-all"
+                    <button type="button" class="w-full h-full flex items-center hover:bg-white dark:hover:bg-slate-700 rounded-lg px-3 gap-2 cursor-pointer transition-all text-left"
+                         aria-label="Filter by device"
                          @click="toggleDevicePopover($event)">
                         <Search class="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0" />
-                        <span class="text-[11px] font-bold text-slate-600 dark:text-slate-300 truncate select-none">
+                        <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate select-none">
                             {{ selectedDeviceName }}
                         </span>
                         <ChevronDown class="w-3.5 h-3.5 text-slate-400 shrink-0 ml-auto" />
-                    </div>
+                    </button>
 
                     <!-- Dropdown List -->
                     <Popover ref="devicePopover" :pt="{ content: 'p-0 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl overflow-hidden z-[100] max-h-80 overflow-y-auto w-[320px]' }">
@@ -72,21 +74,21 @@
                                 <InputText 
                                     v-model="deviceSearchQuery"
                                     placeholder="Search Device..."
-                                    class="bg-transparent border-none outline-none text-[11px] font-medium text-slate-700 dark:text-slate-200 w-full p-0 focus:ring-0"
+                                    class="bg-transparent border-none outline-none text-xs font-medium text-slate-700 dark:text-slate-200 w-full p-0 focus:ring-0"
                                 />
                             </div>
                         </div>
-                        <div 
+                        <button type="button"
                             @click="selectDevice(null)"
-                            class="px-4 py-3 text-[11px] font-bold hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer transition-colors border-b border-slate-100 dark:border-slate-700/50"
+                            class="w-full text-left px-4 py-2.5 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer transition-colors border-b border-slate-100 dark:border-slate-700/50"
                             :class="{ 'text-blue-500 bg-blue-50/30 dark:bg-blue-900/10': !searchQuery }"
                         >
                             All Devices
-                        </div>
-                        <div 
+                        </button>
+                        <button type="button"
                             v-for="node in filteredNodesForDropdown" :key="node.id"
                             @click="selectDevice(node)"
-                            class="px-4 py-3 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer transition-colors"
+                            class="w-full text-left px-4 py-2.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer transition-colors"
                             :class="{ 'text-blue-500 bg-blue-50/30 dark:bg-blue-900/10': searchQuery === node.name || searchQuery === node.ip }"
                         >
                             <div class="flex items-center gap-3">
@@ -94,25 +96,25 @@
                                     <component :is="getIcon(node.icon)" class="w-3.5 h-3.5" />
                                 </div>
                                 <div class="flex flex-col min-w-0">
-                                    <span class="text-[11px] font-bold truncate max-w-[120px] sm:max-w-[160px]">{{ node.name }}</span>
-                                    <span class="text-[9px] font-mono text-slate-400">{{ node.ip }}</span>
+                                    <span class="text-xs font-semibold truncate max-w-[120px] sm:max-w-[160px]">{{ node.name }}</span>
+                                    <span class="text-[11px] font-mono text-slate-400">{{ node.ip }}</span>
                                 </div>
                             </div>
                             <div class="flex flex-col items-end gap-1 shrink-0">
-                                <span class="text-[8px] font-black uppercase tracking-tighter px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 text-slate-500">{{ node.type }}</span>
+                                <span class="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-900 text-slate-500">{{ node.type }}</span>
                                 <div v-if="node.open_ports?.length" class="flex gap-1">
                                     <div v-for="p in node.open_ports.slice(0, 3)" :key="p.port" class="w-1.5 h-1.5 rounded-full" :style="{ backgroundColor: getPortColor(p.port, p.service) }"></div>
                                 </div>
                             </div>
-                        </div>
+                        </button>
                     </Popover>
                 </div>
 
                 <div class="hidden sm:block w-px h-5 bg-slate-200 dark:bg-slate-700/60 mx-0.5"></div>
 
                 <!-- Show Ports Toggle -->
-                <div class="flex items-center gap-3 px-3 h-9 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition-all shrink-0">
-                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-500 select-none">Show Ports</span>
+                <div class="flex items-center gap-2.5 px-3 h-9 rounded-lg hover:bg-white dark:hover:bg-slate-700 transition-all shrink-0">
+                    <span class="text-xs font-semibold text-slate-600 dark:text-slate-300 select-none">Show Ports</span>
                     <ToggleSwitch v-model="showPorts" />
                 </div>
 

@@ -191,7 +191,7 @@ onMounted(fetchQuota)
             <button 
               type="button"
               @click.stop="isDeleteModalOpen = true"
-              class="p-2 bg-rose-50 dark:bg-rose-900/20 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-600 dark:text-rose-400 rounded-lg transition-all"
+              class="p-2 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 rounded-lg transition-all"
               title="Remove Policy"
             >
               <Trash2 class="w-4 h-4" />
@@ -217,7 +217,7 @@ onMounted(fetchQuota)
             <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-100 dark:border-slate-800/50">
               <div class="text-[10px] font-black uppercase text-slate-400 mb-1.5 tracking-widest">Status</div>
               <div class="flex items-center gap-2">
-                <div :class="status.is_exceeded ? 'bg-rose-500 animate-pulse' : 'bg-emerald-500'" class="w-2.5 h-2.5 rounded-full shadow-lg"></div>
+                <div :class="status.is_exceeded ? 'bg-red-500 animate-pulse' : 'bg-emerald-500'" class="w-2.5 h-2.5 rounded-full shadow-lg"></div>
                 <div class="text-sm font-black text-slate-900 dark:text-white uppercase">
                   {{ status.is_exceeded ? 'Quota Exceeded' : 'Under Limit' }}
                 </div>
@@ -236,7 +236,7 @@ onMounted(fetchQuota)
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <h3 class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Consumption Percentage</h3>
-              <span class="text-xl font-black" :class="status.is_exceeded ? 'text-rose-500' : 'text-indigo-500'">
+              <span class="text-xl font-black" :class="status.is_exceeded ? 'text-red-500' : 'text-indigo-500'">
                 {{ Math.round(status.percent_used) }}%
               </span>
             </div>
@@ -245,7 +245,7 @@ onMounted(fetchQuota)
               <div 
                 class="h-full rounded-full transition-all duration-1000 ease-out shadow-sm relative overflow-hidden"
                 :class="[
-                  status.is_exceeded ? 'bg-gradient-to-r from-rose-600 to-rose-400' : (status.percent_used > 85 ? 'bg-gradient-to-r from-amber-500 to-amber-300' : 'bg-gradient-to-r from-indigo-600 to-cyan-400')
+                  status.is_exceeded ? 'bg-gradient-to-r from-red-600 to-red-400' : (status.percent_used > 85 ? 'bg-gradient-to-r from-amber-500 to-amber-300' : 'bg-gradient-to-r from-indigo-600 to-cyan-400')
                 ]"
                 :style="{ width: Math.min(status.percent_used, 100) + '%' }"
               >
@@ -341,8 +341,8 @@ onMounted(fetchQuota)
       </div>
     </div>
     
-    <div v-if="error" class="mt-6 p-5 bg-rose-50 dark:bg-rose-900/20 border border-rose-100 dark:border-rose-800/50 rounded-lg text-rose-600 dark:text-rose-400 text-xs font-bold flex items-center gap-3">
-      <div class="p-2 bg-rose-500/20 rounded-lg"><AlertTriangle class="w-4 h-4" /></div>
+    <div v-if="error" class="mt-6 p-5 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800/50 rounded-lg text-red-600 dark:text-red-400 text-xs font-bold flex items-center gap-3">
+      <div class="p-2 bg-red-500/20 rounded-lg"><AlertTriangle class="w-4 h-4" /></div>
       {{ error }}
     </div>
   </div>

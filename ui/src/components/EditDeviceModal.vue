@@ -43,7 +43,7 @@
                                     <img v-if="icon.name.startsWith('/static/')" :src="icon.name" class="h-6 w-6 object-contain" />
                                     <component v-else :is="getIcon(icon.name)" class="h-6 w-6" />
                                 </div>
-                                <span class="text-[8px] font-bold truncate w-full text-center px-0.5 opacity-80 group-hover/item:opacity-100">
+                                <span class="text-[10px] font-bold truncate w-full text-center px-0.5 opacity-80 group-hover/item:opacity-100">
                                     {{ icon.label }}
                                 </span>
                             </button>
@@ -158,7 +158,7 @@
                     <div class="flex items-center gap-3">
                         <div class="w-6 h-6 rounded-lg bg-white flex items-center justify-center border border-slate-100 overflow-hidden shrink-0">
                             <img v-if="form.brand_icon" :src="form.brand_icon" class="w-full h-full object-contain" />
-                            <div v-else class="text-[8px] font-bold text-slate-300">N/A</div>
+                            <div v-else class="text-[10px] font-bold text-slate-300">N/A</div>
                         </div>
                         <span class="text-sm font-medium">{{ form.brand || 'Select or type brand...' }}</span>
                     </div>

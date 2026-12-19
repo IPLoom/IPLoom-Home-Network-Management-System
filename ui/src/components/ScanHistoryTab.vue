@@ -13,7 +13,7 @@
                     </div>
                     <div v-if="stat.change" class="badge-pill">
                         <span
-                            :class="[stat.changeType === 'down' ? 'text-rose-500' : 'text-emerald-600', 'text-[10px] font-bold']">
+                            :class="[stat.changeType === 'down' ? 'text-red-500' : 'text-emerald-600', 'text-[10px] font-bold']">
                             {{ stat.change }}
                         </span>
                     </div>

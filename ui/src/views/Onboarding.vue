@@ -114,7 +114,7 @@
         <div v-if="currentStep === 3" class="animate-in">
           <div class="flex items-center justify-between mb-8">
             <div class="flex items-center gap-4">
-              <div class="w-11 h-11 rounded-lg bg-green-50 dark:bg-emerald-900/30 flex items-center justify-center overflow-hidden p-2">
+              <div class="w-11 h-11 rounded-lg bg-emerald-50 dark:bg-emerald-900/30 flex items-center justify-center overflow-hidden p-2">
                 <img src="/brand/adguard.png" alt="AdGuard" class="w-full h-full object-contain" />
               </div>
               <div>

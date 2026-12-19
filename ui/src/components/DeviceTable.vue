@@ -135,7 +135,7 @@
                     </span>
 
                     <span v-if="device.has_schedule"
-                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 inline-flex items-center gap-1"
+                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 inline-flex items-center gap-1"
                           v-tooltip="device.is_scheduled_block ? (device.is_manual_unblock ? 'Scheduled block is bypassed by manual override' : 'Currently blocked by schedule') : 'Has recurring schedules defined'">
                       <component :is="Clock" class="h-3 w-3" />
                       {{ device.is_scheduled_block ? (device.is_manual_unblock ? 'Bypassed' : 'Scheduled') : 'Schedule' }}
@@ -460,7 +460,7 @@ const menuItems = computed(() => {
     icon: Ban,
     class: menuTargetDevice.value.is_blocked 
       ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/20' 
-      : 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20',
+      : 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20',
     command: () => {
       emit('block-toggle', menuTargetDevice.value)
     }
@@ -483,7 +483,7 @@ const menuItems = computed(() => {
   items.push({
     label: 'Delete Device',
     icon: Trash2,
-    class: 'text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/20',
+    class: 'text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20',
     command: () => {
       emit('delete', menuTargetDevice.value)
     }

@@ -1,9 +1,9 @@
 <template>
   <div class="space-y-6">
     <!-- Header Card -->
-    <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md rounded-lg p-6 border border-slate-200/50 dark:border-slate-700/50 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="card-base !p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div>
-        <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+        <h2 class="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
           <span>AdGuard Home DNS Blocker</span>
           <span :class="[
             'px-2 py-0.5 text-xs font-semibold rounded-full uppercase tracking-wider',
@@ -85,12 +85,12 @@
         <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Blocked Queries (24h)</span>
-            <div class="p-2 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400">
+            <div class="p-2 rounded-lg bg-red-50 dark:bg-red-500/10 text-red-600 dark:text-red-400">
               <ShieldAlert class="h-5 w-5" />
             </div>
           </div>
           <div class="mt-2">
-            <div class="text-2xl font-bold text-rose-600 dark:text-rose-400">{{ stats.blocked_queries_24h.toLocaleString() }}</div>
+            <div class="text-2xl font-bold text-red-600 dark:text-red-400">{{ stats.blocked_queries_24h.toLocaleString() }}</div>
             <p class="text-xs text-slate-400 mt-1">Threats & trackers filtered</p>
           </div>
         </div>
@@ -127,7 +127,7 @@
       <!-- Recent Blocked Log -->
       <div class="space-y-4">
         <h3 class="text-lg font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-          <Ban class="h-5 w-5 text-rose-500" />
+          <Ban class="h-5 w-5 text-red-500" />
           <span>Recently Blocked Queries</span>
         </h3>
 

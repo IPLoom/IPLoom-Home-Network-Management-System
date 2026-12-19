@@ -2,19 +2,19 @@
   <div class="space-y-6">
     <!-- Header/Summary Card -->
     <div class="card-base overflow-hidden relative">
-      <div class="absolute -top-12 -right-12 w-64 h-64 bg-rose-500/10 dark:bg-rose-400/5 rounded-full blur-3xl"></div>
+      <div class="absolute -top-12 -right-12 w-64 h-64 bg-red-500/10 dark:bg-red-400/5 rounded-full blur-3xl"></div>
       
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
         <div>
           <h2 class="text-xl font-black text-slate-900 dark:text-white flex items-center gap-3">
-            <div class="w-1.5 h-8 bg-rose-500 rounded-full"></div>
+            <div class="w-1.5 h-8 bg-red-500 rounded-full"></div>
             Internet Access Schedule
           </h2>
           <p class="text-sm text-slate-500 mt-1 font-medium">Automatically block internet access during specific time windows.</p>
         </div>
         
         <button @click="openAddModal" 
-          class="flex items-center gap-2 px-6 py-3 bg-rose-600 hover:bg-rose-700 text-white rounded-lg shadow-xl shadow-rose-500/20 transition-all font-black uppercase tracking-widest text-[11px]">
+          class="flex items-center gap-2 px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-xl shadow-red-500/20 transition-all font-black uppercase tracking-widest text-[11px]">
           <Plus class="w-4 h-4" />
           <span>Add New Window</span>
         </button>
@@ -26,10 +26,10 @@
           <div class="text-[10px] font-black uppercase text-slate-400 mb-1">Active Schedules</div>
           <div class="text-2xl font-black text-slate-900 dark:text-white">{{ activeSchedulesCount }}</div>
         </div>
-        <div class="p-4 bg-rose-50 dark:bg-rose-900/20 rounded-lg border border-rose-100 dark:border-rose-800/30">
-          <div class="text-[10px] font-black uppercase text-rose-600 dark:text-rose-400 mb-1">Current Status</div>
+        <div class="p-4 bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-100 dark:border-red-800/30">
+          <div class="text-[10px] font-black uppercase text-red-600 dark:text-red-400 mb-1">Current Status</div>
           <div class="flex items-center gap-2">
-            <div :class="(device.is_blocked || (isCurrentlyBlockedBySchedule && !device.is_manual_unblock)) ? 'bg-rose-500' : 'bg-emerald-500'" class="w-2.5 h-2.5 rounded-full"></div>
+            <div :class="(device.is_blocked || (isCurrentlyBlockedBySchedule && !device.is_manual_unblock)) ? 'bg-red-500' : 'bg-emerald-500'" class="w-2.5 h-2.5 rounded-full"></div>
             <div class="text-lg font-bold text-slate-900 dark:text-white">
               <span v-if="device.is_manual_unblock">Allowed (Override)</span>
               <span v-else-if="device.is_manual_block">Manually Blocked</span>
@@ -57,7 +57,7 @@
             <span class="text-[10px] font-bold text-slate-400">Allowed</span>
           </div>
           <div class="flex items-center gap-1.5">
-            <div class="w-3 h-3 bg-rose-500 rounded"></div>
+            <div class="w-3 h-3 bg-red-500 rounded"></div>
             <span class="text-[10px] font-bold text-slate-400">Blocked</span>
           </div>
         </div>
@@ -68,7 +68,7 @@
           <!-- Time Header (00:00 - 23:00) -->
           <div class="grid grid-cols-[80px_repeat(24,1fr)] mb-3">
             <div></div>
-            <div v-for="h in 24" :key="h-1" class="text-[8px] font-black text-slate-400 text-center uppercase">
+            <div v-for="h in 24" :key="h-1" class="text-[10px] font-black text-slate-400 text-center uppercase">
               {{ String(h-1).padStart(2, '0') }}
             </div>
           </div>
@@ -80,7 +80,7 @@
                 class="h-8 border-[0.5px] border-slate-100 dark:border-slate-800/50 transition-all cursor-crosshair relative"
                 :class="[
                   getHourStatusClass(day-1, hour-1),
-                  isInSelection(day-1, hour-1) ? '!bg-rose-600/40 !border-rose-400 z-20 shadow-lg' : ''
+                  isInSelection(day-1, hour-1) ? '!bg-red-600/40 !border-red-400 z-20 shadow-lg' : ''
                 ]"
                 @mousedown="startSelection(day-1, hour-1)"
                 @mouseenter="updateSelection(day-1, hour-1)"
@@ -107,10 +107,10 @@
 
       <div v-else class="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div v-for="s in schedules" :key="s.id" 
-          class="card-base group hover:border-rose-500/30 transition-all !p-5">
+          class="card-base group hover:border-red-500/30 transition-all !p-5">
           <div class="flex items-start justify-between mb-4">
             <div class="flex items-center gap-3">
-              <div class="p-2 bg-rose-500/10 text-rose-600 dark:text-rose-400 rounded-lg">
+              <div class="p-2 bg-red-500/10 text-red-600 dark:text-red-400 rounded-lg">
                 <Clock class="w-4 h-4" />
               </div>
               <div>
@@ -136,7 +136,7 @@
             <div v-for="day in 7" :key="day-1" 
               class="w-7 h-7 flex items-center justify-center rounded-lg text-[10px] font-black border transition-all"
               :class="s.days.split(',').includes(String(day-1)) 
-                ? 'bg-rose-500 text-white border-rose-500 shadow-sm' 
+                ? 'bg-red-500 text-white border-red-500 shadow-sm' 
                 : 'bg-slate-50 dark:bg-slate-900/50 text-slate-400 border-slate-100 dark:border-slate-800'">
               {{ dayNamesShort[day-1] }}
             </div>
@@ -174,7 +174,7 @@
       }"
     >
       <div class="text-lg font-black text-slate-900 dark:text-white flex items-center gap-3 mb-6">
-        <div class="p-2 bg-rose-500/10 text-rose-500 rounded-lg">
+        <div class="p-2 bg-red-500/10 text-red-500 rounded-lg">
           <Clock class="w-5 h-5" />
         </div>
         {{ editingSchedule ? 'Edit Schedule Window' : 'New Schedule Window' }}
@@ -185,7 +185,7 @@
         <div class="space-y-2">
           <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Schedule Name</label>
           <InputText v-model="form.name" type="text" placeholder="e.g. Night Time Block"
-            class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-bold focus:ring-4 focus:ring-rose-500/10 focus:border-rose-500/50 transition-all dark:text-white" />
+            class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-bold focus:ring-4 focus:ring-red-500/10 focus:border-red-500/50 transition-all dark:text-white" />
         </div>
 
         <!-- Time Range -->
@@ -193,12 +193,12 @@
           <div class="space-y-2">
             <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Start Time</label>
             <input v-model="form.start_time" type="time"
-              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-black focus:ring-4 focus:ring-rose-500/10 focus:border-rose-500/50 transition-all dark:text-white" />
+              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-black focus:ring-4 focus:ring-red-500/10 focus:border-red-500/50 transition-all dark:text-white" />
           </div>
           <div class="space-y-2">
             <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">End Time</label>
             <input v-model="form.end_time" type="time"
-              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-black focus:ring-4 focus:ring-rose-500/10 focus:border-rose-500/50 transition-all dark:text-white" />
+              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-black focus:ring-4 focus:ring-red-500/10 focus:border-red-500/50 transition-all dark:text-white" />
           </div>
         </div>
 
@@ -211,7 +211,7 @@
               @click="toggleDay(day-1)"
               class="w-10 h-10 flex items-center justify-center rounded-lg text-[10px] font-black border transition-all cursor-pointer bg-transparent"
               :class="form.days.includes(day-1) 
-                ? 'bg-rose-500 text-white border-rose-500 shadow-lg shadow-rose-500/20' 
+                ? 'bg-red-500 text-white border-red-500 shadow-lg shadow-red-500/20' 
                 : 'bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-100 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'">
               {{ dayNamesShort[day-1] }}
             </button>
@@ -224,7 +224,7 @@
           :pt="{ root: 'flex-1 px-6 py-3.5 rounded-lg text-sm font-bold text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all border-none bg-transparent cursor-pointer' }" />
         <Button @click="saveSchedule" :disabled="isSaving" :loading="isSaving"
           :label="editingSchedule ? 'Update Schedule' : 'Create Schedule'"
-          :pt="{ root: 'flex-2 px-8 py-3.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg shadow-xl shadow-rose-500/20 transition-all font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 border-none cursor-pointer' }"
+          :pt="{ root: 'flex-2 px-8 py-3.5 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-xl shadow-red-500/20 transition-all font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 border-none cursor-pointer' }"
         >
           <template #icon>
             <Loader2 v-if="isSaving" class="w-4 h-4 animate-spin" />
@@ -519,7 +519,7 @@ const getHourStatusClass = (day, hour) => {
   })
   
   return isBlocked 
-    ? '!bg-rose-500 hover:!bg-rose-600 shadow-[inset_0_0_10px_rgba(0,0,0,0.1)]' 
+    ? '!bg-red-500 hover:!bg-red-600 shadow-[inset_0_0_10px_rgba(0,0,0,0.1)]' 
     : '!bg-emerald-500/10 dark:!bg-emerald-500/5 hover:!bg-emerald-500/20'
 }
 

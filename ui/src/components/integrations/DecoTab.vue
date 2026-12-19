@@ -1,9 +1,9 @@
 <template>
   <div class="space-y-6">
     <!-- Header Summary Card -->
-    <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md rounded-lg p-6 border border-slate-200/50 dark:border-slate-700/50 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="card-base !p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div>
-        <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+        <h2 class="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
           <span>TP-Link Deco Mesh System</span>
           <span :class="[
             'px-2 py-0.5 text-xs font-semibold rounded-full uppercase tracking-wider',
@@ -85,7 +85,7 @@
               </div>
               <span :class="[
                 'px-2 py-0.5 text-[10px] font-bold rounded-full uppercase tracking-wider',
-                node.status === 'online' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400' : 'bg-rose-100 text-rose-800 dark:bg-rose-500/10 dark:text-rose-400'
+                node.status === 'online' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/10 dark:text-emerald-400' : 'bg-red-100 text-red-800 dark:bg-red-500/10 dark:text-red-400'
               ]">
                 {{ node.status }}
               </span>
@@ -437,7 +437,7 @@ const getSignalColorClass = (rssi) => {
   if (val >= -55) return 'bg-emerald-500'
   if (val >= -67) return 'bg-teal-500'
   if (val >= -78) return 'bg-amber-500'
-  return 'bg-rose-500'
+  return 'bg-red-500'
 }
 
 const getSignalTextClass = (rssi) => {
@@ -446,7 +446,7 @@ const getSignalTextClass = (rssi) => {
   if (val >= -55) return 'text-emerald-600 dark:text-emerald-400'
   if (val >= -67) return 'text-teal-600 dark:text-teal-400'
   if (val >= -78) return 'text-amber-600 dark:text-amber-400'
-  return 'text-rose-600 dark:text-rose-400'
+  return 'text-red-600 dark:text-red-400'
 }
 
 const filteredClients = computed(() => {

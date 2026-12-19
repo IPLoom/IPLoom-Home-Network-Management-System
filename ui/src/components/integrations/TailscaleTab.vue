@@ -1,9 +1,9 @@
 <template>
   <div class="space-y-6">
     <!-- Header Card -->
-    <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md rounded-lg p-6 border border-slate-200/50 dark:border-slate-700/50 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="card-base !p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div>
-        <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
+        <h2 class="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
           <span>Tailscale VPN Integration</span>
           <span :class="[
             'px-2 py-0.5 text-xs font-semibold rounded-full uppercase tracking-wider',

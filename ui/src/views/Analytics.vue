@@ -549,7 +549,7 @@
                                         <div class="text-xs text-slate-500 dark:text-slate-400 font-mono">{{ dev.ip }} • {{ dev.mac }}</div>
                                     </div>
                                 </div>
-                                <button @click="triggerApprove(dev.id)" class="px-3 py-1.5 bg-green-500 hover:bg-green-600 text-white text-xs font-bold rounded-lg transition-colors shadow-sm flex items-center gap-1.5">
+                                <button @click="triggerApprove(dev.id)" class="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-lg transition-colors shadow-sm flex items-center gap-1.5">
                                     <CheckCircle class="w-3.5 h-3.5" /> Approve
                                 </button>
                             </div>
@@ -704,6 +704,7 @@
 </template>
 
 <script setup>
+import { useRoute, useRouter } from 'vue-router'
 import { ref, reactive, onMounted, watch, computed } from 'vue'
 import api from '@/utils/api'
 import { DateTime } from 'luxon'
@@ -726,7 +727,20 @@ const configStatus = reactive({
     openwrt: { enabled: true, verified: true, error: null },
     adguard: { enabled: true, verified: true, error: null }
 })
-const currentView = ref('traffic') // 'traffic' or 'dns'
+const route = useRoute()
+const router = useRouter()
+const validAnalyticsViews = ['traffic', 'dns', 'security']
+const currentView = ref(validAnalyticsViews.includes(route.query.tab) ? route.query.tab : 'traffic')
+watch(currentView, (tab) => {
+    if (route.query.tab !== tab) {
+        router.replace({ query: { ...route.query, tab } })
+    }
+})
+watch(() => route.query.tab, (tab) => {
+    if (validAnalyticsViews.includes(tab) && currentView.value !== tab) {
+        currentView.value = tab
+    }
+})
 const timeRange = ref('7d')
 
 const trafficTotals = ref({ download: 0, upload: 0, active_devices: 0 })

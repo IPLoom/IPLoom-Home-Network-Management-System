@@ -29,13 +29,12 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import DecoTab from '@/components/integrations/DecoTab.vue'
 import AdguardTab from '@/components/integrations/AdguardTab.vue'
 import OpenWrtTab from '@/components/integrations/OpenWrtTab.vue'
 import TailscaleTab from '@/components/integrations/TailscaleTab.vue'
-
-// PrimeVue components
 
 import {
   Wifi,
@@ -44,7 +43,21 @@ import {
   Cloud
 } from 'lucide-vue-next'
 
-const activeTab = ref('deco')
+const route = useRoute()
+const router = useRouter()
+const validTabs = ['deco', 'adguard', 'openwrt', 'tailscale']
+const activeTab = ref(validTabs.includes(route.query.tab) ? route.query.tab : 'deco')
+
+watch(activeTab, (tab) => {
+  if (route.query.tab !== tab) {
+    router.replace({ query: { ...route.query, tab } })
+  }
+})
+watch(() => route.query.tab, (tab) => {
+  if (validTabs.includes(tab) && activeTab.value !== tab) {
+    activeTab.value = tab
+  }
+})
 
 const activeTabComponent = computed(() => {
   switch (activeTab.value) {
