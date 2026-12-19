@@ -1,12 +1,14 @@
 import { ref } from 'vue'
 
 const notifications = ref([])
+let nextId = 0
 
 export function useNotifications() {
-  const notify = (message, type = 'info', duration = 3000) => {
-    const id = Date.now()
+  const notify = (message, type = 'info', duration = 3000, title = null) => {
+    const id = `${Date.now()}-${++nextId}`
     notifications.value.push({
       id,
+      title,
       message,
       type,
       duration

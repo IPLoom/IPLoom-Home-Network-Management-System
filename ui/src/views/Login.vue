@@ -12,7 +12,7 @@
         <!-- Feature Pills (Compact) -->
         <div class="flex flex-wrap justify-center gap-1.5 mt-6">
           <span v-for="tag in ['Real-time Scanning', 'Device Trust', 'DNS Protection', 'Traffic Analytics']" :key="tag"
-                class="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md text-[11px] font-medium text-slate-600 dark:text-slate-300">
+                class="px-2.5 py-1 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-[11px] font-medium text-slate-600 dark:text-slate-300">
             {{ tag }}
           </span>
         </div>
@@ -32,7 +32,7 @@
            <AppLogo size="xl" />
         </div>
 
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm p-6 relative">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg shadow-sm p-6 relative">
           <div class="mb-5">
             <h2 class="text-lg font-semibold text-slate-900 dark:text-white tracking-tight">
               {{ isFirstRun ? 'Create Administrator' : 'Sign in' }}
@@ -204,9 +204,10 @@ const form = ref({
 
 const isFirstRun = computed(() => !authStore.setupStatus.user_exists)
 
-// Clear local error when form changes
+// Clear local and store errors when form changes
 watch(form, () => {
   localError.value = ''
+  if (authStore.error) authStore.error = null
 }, { deep: true })
 
 onMounted(async () => {
@@ -214,7 +215,7 @@ onMounted(async () => {
     await authStore.checkSetupStatus()
   }
   if (authStore.isAuthenticated) {
-    router.push('/')
+    router.push(authStore.setupStatus.needs_setup ? '/onboarding' : '/')
   }
 })
 

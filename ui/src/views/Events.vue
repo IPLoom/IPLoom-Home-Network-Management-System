@@ -135,7 +135,7 @@
                   <div class="flex items-center gap-3">
                     <!-- Status dot + icon -->
                     <div class="relative flex-shrink-0">
-                      <div class="w-10 h-10 rounded-xl flex items-center justify-center transition-colors"
+                      <div class="w-10 h-10 rounded-lg flex items-center justify-center transition-colors"
                         :class="event.status === 'online'
                           ? 'bg-emerald-500/10 group-hover:bg-emerald-500/15'
                           : 'bg-red-500/10 group-hover:bg-red-500/15'">
@@ -241,7 +241,7 @@
             <tr v-if="events.length === 0 && !loading" class="hover-row">
               <td colspan="5" class="py-20 text-center">
                 <div class="flex flex-col items-center gap-3 text-slate-400">
-                  <div class="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
+                  <div class="w-16 h-16 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center">
                     <Inbox class="h-8 w-8 text-slate-300 dark:text-slate-600" />
                   </div>
                   <p class="text-sm font-semibold">No events match your criteria</p>
@@ -284,7 +284,7 @@
           <div class="absolute inset-0 bg-slate-950/70 backdrop-blur-md"></div>
 
           <!-- Modal -->
-          <div class="relative bg-white dark:bg-slate-900 rounded-3xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col border border-slate-200 dark:border-slate-700/50 overflow-hidden">
+          <div class="relative bg-white dark:bg-slate-900 rounded-lg shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col border border-slate-200 dark:border-slate-700/50 overflow-hidden">
             <!-- Top shimmer border -->
             <div class="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-blue-400/60 to-transparent z-10"></div>
 
@@ -293,7 +293,7 @@
               <div class="flex items-center gap-4">
                 <!-- Icon with gradient bg -->
                 <div class="relative flex-shrink-0">
-                  <div class="w-14 h-14 rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
+                  <div class="w-14 h-14 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
                     <component :is="getIcon(selectedDevice.icon || selectedDevice.device_type)" class="h-7 w-7 text-white" />
                   </div>
                   <div :class="selectedDevice.status === 'online' ? 'bg-emerald-500' : 'bg-red-500'"
@@ -315,14 +315,14 @@
                 </div>
               </div>
               <button @click="closeModal"
-                class="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all hover:rotate-90 duration-300">
+                class="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-all hover:rotate-90 duration-300">
                 <X class="h-5 w-5" />
               </button>
             </div>
 
             <!-- Mini Chart -->
             <div class="px-6 pt-5 flex-shrink-0">
-              <div class="bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-100 dark:border-slate-700/50 p-4">
+              <div class="bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-100 dark:border-slate-700/50 p-4">
                 <div class="flex items-center justify-between mb-3">
                   <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Connectivity Timeline</h4>
                   <div class="flex items-center gap-4 text-[10px] font-bold">
@@ -356,12 +356,12 @@
 
               <div class="space-y-2">
                 <div v-for="h in deviceHistory" :key="h.id"
-                  class="flex items-center justify-between p-3.5 rounded-xl border transition-all hover:shadow-sm"
+                  class="flex items-center justify-between p-3.5 rounded-lg border transition-all hover:shadow-sm"
                   :class="h.status === 'online'
                     ? 'bg-emerald-50/50 dark:bg-emerald-900/10 border-emerald-100 dark:border-emerald-900/30 hover:border-emerald-200 dark:hover:border-emerald-800/50'
                     : 'bg-red-50/50 dark:bg-red-900/10 border-red-100 dark:border-red-900/30 hover:border-red-200 dark:hover:border-red-800/50'">
                   <div class="flex items-center gap-3">
-                    <div class="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0"
+                    <div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0"
                       :class="h.status === 'online' ? 'bg-emerald-500 text-white' : 'bg-red-500 text-white'">
                       <component :is="h.status === 'online' ? Wifi : WifiOff" class="h-4 w-4" />
                     </div>
@@ -385,7 +385,7 @@
               <!-- Load More -->
               <div v-if="deviceHistory.length < historyTotal" class="pt-4">
                 <button @click="loadMoreHistory" :disabled="loadingHistory"
-                  class="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-black uppercase tracking-widest text-slate-500 hover:border-blue-500/50 hover:text-blue-600 transition-all">
+                  class="w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-black uppercase tracking-widest text-slate-500 hover:border-blue-500/50 hover:text-blue-600 transition-all">
                   <Loader2 v-if="loadingHistory" class="h-3.5 w-3.5 animate-spin text-blue-500" />
                   <span v-else>Load Older Events</span>
                 </button>
@@ -408,6 +408,8 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import api from '@/utils/api'
 import { formatRelativeTime, formatDate, parseUTC, DateTime } from '@/utils/date'
+import { useTheme } from '@/composables/useTheme'
+const { isDark } = useTheme()
 import {
   RefreshCw, Search, Activity, ArrowRightCircle, X, Loader2, ZapOff, Inbox,
   ChevronDown, ChevronUp, Wifi, WifiOff,
@@ -611,7 +613,7 @@ const chartOptions = computed(() => ({
     labels: { style: { colors: '#94a3b8', fontSize: '9px', fontWeight: 600 } }
   },
   grid: { borderColor: 'rgba(148, 163, 184, 0.1)', strokeDashArray: 6, padding: { left: 10, right: 10 } },
-  tooltip: { theme: 'dark', x: { format: 'HH:mm' } },
+  tooltip: { theme: isDark.value ? 'dark' : 'light', x: { format: 'HH:mm' } },
   dataLabels: { enabled: false },
   legend: {
     position: 'top',
@@ -653,7 +655,7 @@ const deviceChartOptions = computed(() => ({
   },
   yaxis: { labels: { show: false }, min: 0, max: 1.2 },
   grid: { show: false, padding: { left: -10, right: -10, top: 0, bottom: 0 } },
-  tooltip: { theme: 'dark', x: { format: 'MMM d HH:mm' } },
+  tooltip: { theme: isDark.value ? 'dark' : 'light', x: { format: 'MMM d HH:mm' } },
   colors: ['#3b82f6'],
   stroke: { curve: 'stepline', width: 2.5 },
   markers: {

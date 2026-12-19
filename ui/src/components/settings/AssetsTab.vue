@@ -25,7 +25,7 @@
           v-for="f in assetFilterOptions"
           :key="f.value"
           @click="assetFilter = f.value"
-          class="px-2.5 py-1 rounded-md text-xs font-medium transition-colors flex items-center gap-1.5"
+          class="px-2.5 py-1 rounded text-xs font-medium transition-colors flex items-center gap-1.5"
           :class="assetFilter === f.value
             ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900'
             : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'"
@@ -49,12 +49,12 @@
       </div>
       <div v-else-if="filteredAssets.length > 0" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-5 gap-3">
         <div v-for="asset in filteredAssets" :key="asset.id"
-          class="group relative bg-white dark:bg-slate-900/60 rounded-xl border border-slate-200 dark:border-slate-700/80 hover:border-slate-400 dark:hover:border-slate-500 transition-colors overflow-hidden flex flex-col">
+          class="group relative bg-white dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-700/80 hover:border-slate-400 dark:hover:border-slate-500 transition-colors overflow-hidden flex flex-col">
           <!-- Preview Stage -->
           <div class="relative h-20 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-center p-3 border-b border-slate-100 dark:border-slate-800">
             <img :src="asset.path" class="max-w-full max-h-full object-contain" :alt="asset.name" />
-            <button @click="pendingDelete = asset"
-              class="absolute top-1.5 right-1.5 p-1 bg-white/90 dark:bg-slate-900/90 hover:bg-red-600 text-slate-400 hover:text-white rounded-md border border-slate-200 dark:border-slate-700 opacity-0 group-hover:opacity-100 transition-opacity"
+            <button @click="pendingDelete = asset" aria-label="Delete asset"
+              class="absolute top-1.5 right-1.5 p-1 bg-white/90 dark:bg-slate-900/90 hover:bg-red-600 text-slate-400 hover:text-white rounded border border-slate-200 dark:border-slate-700 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity"
               v-tooltip="'Delete Asset'">
               <Trash2 class="w-3.5 h-3.5" />
             </button>
@@ -71,7 +71,7 @@
           </div>
         </div>
       </div>
-      <div v-else class="text-center py-12 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
+      <div v-else class="text-center py-12 border border-dashed border-slate-200 dark:border-slate-700 rounded-lg">
         <Tag class="w-6 h-6 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
         <p class="text-xs font-medium text-slate-600 dark:text-slate-300">
           {{ assetSearch || assetFilter !== 'all' ? 'No matching assets' : 'No custom assets yet' }}

@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
     <!-- Header Card -->
-    <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md rounded-2xl p-6 border border-slate-200/50 dark:border-slate-700/50 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md rounded-lg p-6 border border-slate-200/50 dark:border-slate-700/50 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div>
         <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           <span>AdGuard Home DNS Blocker</span>
@@ -11,7 +11,7 @@
               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400'
               : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400'
           ]">
-            {{ isConfigured && isVerified ? 'Active' : 'Not Configured' }}
+            {{ isConfigured && isVerified ? 'Connected' : (isConfigured ? 'Not Verified' : 'Not Configured') }}
           </span>
         </h2>
         <p v-if="url" class="text-xs font-mono text-slate-400 dark:text-slate-500 mt-1 truncate max-w-sm sm:max-w-md">
@@ -21,9 +21,9 @@
 
       <div class="flex items-center gap-3">
         <button v-if="isConfigured && isVerified"
-          @click="toggleProtection"
+          @click="handleProtectionClick"
           :disabled="togglingProtection"
-          :class="['!px-4 !py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm flex items-center gap-2 border-none', protectionEnabled ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'bg-emerald-500 hover:bg-emerald-600 text-white']"
+          :class="['!px-4 !py-2.5 rounded-lg text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm flex items-center gap-2 border-none', protectionEnabled ? 'bg-amber-500 hover:bg-amber-600 text-white' : 'bg-emerald-500 hover:bg-emerald-600 text-white']"
         >
           <ShieldAlert v-if="protectionEnabled" class="h-4 w-4" />
           <ShieldCheck v-else class="h-4 w-4" />
@@ -32,7 +32,7 @@
         <button 
           @click="syncAdguard" 
           :disabled="syncing || !isConfigured"
-          class="btn-primary !px-4 !py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm flex items-center gap-2 border-none"
+          class="btn-primary !px-4 !py-2.5 rounded-lg text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm flex items-center gap-2 border-none"
         >
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': syncing }" />
           <span>{{ syncing ? 'Syncing...' : 'Sync Now' }}</span>
@@ -41,7 +41,7 @@
     </div>
 
     <!-- Protection Disabled Warning -->
-    <div v-if="isConfigured && isVerified && !protectionEnabled && !loading" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-2xl p-4 text-red-700 dark:text-red-400 text-sm flex items-start gap-3 shadow-sm">
+    <div v-if="isConfigured && isVerified && !protectionEnabled && !loading" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-4 text-red-700 dark:text-red-400 text-sm flex items-start gap-3 shadow-sm">
       <ShieldAlert class="h-5 w-5 mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
       <div>
         <h4 class="font-bold text-base">Protection Disabled</h4>
@@ -52,8 +52,8 @@
     </div>
 
     <!-- Error State -->
-    <div v-if="error" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-2xl p-4 text-red-700 dark:text-red-400 text-sm flex items-start gap-3">
-      <ShieldAlert class="h-5 w-5 mt-0.5 shrink-0 text-red-650 dark:text-red-450" />
+    <div v-if="error" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-4 text-red-700 dark:text-red-400 text-sm flex items-start gap-3">
+      <ShieldAlert class="h-5 w-5 mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
       <div>
         <h4 class="font-semibold">Integration Error</h4>
         <p class="mt-0.5">{{ error }}</p>
@@ -61,14 +61,14 @@
     </div>
 
     <div v-if="loading" class="grid grid-cols-1 md:grid-cols-4 gap-4">
-      <div v-for="i in 4" :key="i" class="bg-white dark:bg-slate-800 rounded-2xl p-6 border border-slate-200 dark:border-slate-700 animate-pulse h-28"></div>
+      <div v-for="i in 4" :key="i" class="bg-white dark:bg-slate-800 rounded-lg p-6 border border-slate-200 dark:border-slate-700 animate-pulse h-28"></div>
     </div>
 
     <template v-else-if="isConfigured && isVerified">
       <!-- 24h DNS Stats Overview -->
       <div v-if="stats" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <!-- Total Queries -->
-        <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm">
+        <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Total Queries (24h)</span>
             <div class="p-2 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -82,7 +82,7 @@
         </div>
 
         <!-- Blocked Queries -->
-        <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm">
+        <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Blocked Queries (24h)</span>
             <div class="p-2 rounded-lg bg-rose-50 dark:bg-rose-500/10 text-rose-600 dark:text-rose-400">
@@ -90,13 +90,13 @@
             </div>
           </div>
           <div class="mt-2">
-            <div class="text-2xl font-bold text-slate-800 dark:text-slate-100 text-rose-600 dark:text-rose-400">{{ stats.blocked_queries_24h.toLocaleString() }}</div>
+            <div class="text-2xl font-bold text-rose-600 dark:text-rose-400">{{ stats.blocked_queries_24h.toLocaleString() }}</div>
             <p class="text-xs text-slate-400 mt-1">Threats & trackers filtered</p>
           </div>
         </div>
 
         <!-- Block Rate -->
-        <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm">
+        <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Blocking Ratio</span>
             <div class="p-2 rounded-lg bg-emerald-50 dark:bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -110,7 +110,7 @@
         </div>
 
         <!-- Latency -->
-        <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm">
+        <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm">
           <div class="flex items-center justify-between">
             <span class="text-sm font-medium text-slate-500 dark:text-slate-400">Avg Resolution Latency</span>
             <div class="p-2 rounded-lg bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400">
@@ -131,7 +131,7 @@
           <span>Recently Blocked Queries</span>
         </h3>
 
-        <div class="bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/60 rounded-2xl overflow-hidden shadow-sm">
+        <div class="bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/60 rounded-lg overflow-hidden shadow-sm">
           <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-slate-100 dark:divide-slate-800/70">
               <thead class="bg-transparent">
@@ -181,24 +181,24 @@
         </div>
 
         <!-- Pagination -->
-        <div v-if="totalPages > 1" class="flex justify-end items-center gap-2 p-4 border-t border-slate-100 dark:border-slate-700/50 bg-slate-50/50 dark:bg-slate-900/30 rounded-b-2xl">
-          <button @click="changePage(currentPage - 1)" :disabled="currentPage <= 1" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 disabled:opacity-50 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
+        <div v-if="totalPages > 1" class="flex justify-end items-center gap-2 p-4 border-t border-slate-100 dark:border-slate-700/50 bg-slate-50/50 dark:bg-slate-900/30 rounded-b-lg">
+          <button @click="changePage(currentPage - 1)" :disabled="currentPage <= 1" class="pagination-btn">
             Previous
           </button>
-          <div class="px-4 py-1.5 bg-slate-900 dark:bg-white rounded-lg text-sm font-medium text-white dark:text-slate-900">
+          <div class="px-3 py-1 bg-slate-900 dark:bg-white rounded-lg text-xs font-semibold text-white dark:text-slate-900 tabular-nums">
             {{ currentPage }} / {{ totalPages }}
           </div>
-          <button @click="changePage(currentPage + 1)" :disabled="currentPage >= totalPages" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 disabled:opacity-50 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
+          <button @click="changePage(currentPage + 1)" :disabled="currentPage >= totalPages" class="pagination-btn">
             Next
           </button>
         </div>
       </div>
     </template>
 
-    <div v-else class="bg-white dark:bg-slate-800 rounded-2xl p-8 border border-slate-200/60 dark:border-slate-700/60 text-center shadow-sm">
+    <div v-else class="bg-white dark:bg-slate-800 rounded-lg p-8 border border-slate-200/60 dark:border-slate-700/60 text-center shadow-sm">
       <div class="max-w-md mx-auto space-y-4">
         <div class="w-16 h-16 bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-full flex items-center justify-center mx-auto">
-          <ShieldAlert class="h-8 w-8 text-amber-600 dark:text-amber-450" />
+          <ShieldAlert class="h-8 w-8 text-amber-600 dark:text-amber-400" />
         </div>
         <div>
           <h3 class="text-lg font-bold text-slate-800 dark:text-slate-100">AdGuard Home integration is inactive</h3>
@@ -208,14 +208,25 @@
         </div>
         <div>
           <router-link 
-            to="/settings" 
-            class="btn-primary !px-4 !py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95 shadow-sm inline-flex items-center justify-center cursor-pointer border-none"
+            to="/settings?tab=integrations&provider=adguard" 
+            class="btn-primary !px-4 !py-2.5 rounded-lg text-sm font-semibold transition-all active:scale-95 shadow-sm inline-flex items-center justify-center cursor-pointer border-none"
           >
             Go to Settings
           </router-link>
         </div>
       </div>
     </div>
+
+    <ConfirmationModal
+      :is-open="showDisableConfirm"
+      title="Disable AdGuard Protection?"
+      message="This will turn off network-wide DNS ad and malware blocking for all devices until re-enabled."
+      confirm-text="Disable Protection"
+      type="danger"
+      :loading="togglingProtection"
+      @close="showDisableConfirm = false"
+      @confirm="confirmDisableProtection"
+    />
   </div>
 </template>
 
@@ -223,9 +234,8 @@
 import { ref, onMounted, computed } from 'vue'
 import api from '@/utils/api'
 import { useNotifications } from '@/composables/useNotifications'
-
-// PrimeVue components
-import Button from 'primevue/button'
+import { formatDate as formatDateUtil } from '@/utils/date'
+import ConfirmationModal from '@/components/ConfirmationModal.vue'
 
 import {
   RefreshCw,
@@ -299,6 +309,21 @@ const syncAdguard = async () => {
   }
 }
 
+const showDisableConfirm = ref(false)
+
+const handleProtectionClick = () => {
+  if (protectionEnabled.value) {
+    showDisableConfirm.value = true
+  } else {
+    toggleProtection()
+  }
+}
+
+const confirmDisableProtection = async () => {
+  await toggleProtection()
+  showDisableConfirm.value = false
+}
+
 const toggleProtection = async () => {
   togglingProtection.value = true
   try {
@@ -314,10 +339,7 @@ const toggleProtection = async () => {
   }
 }
 
-const formatDate = (val) => {
-  if (!val) return ''
-  return new Date(val).toLocaleTimeString()
-}
+const formatDate = (val) => formatDateUtil(val)
 
 onMounted(() => {
   fetchAdguardData()

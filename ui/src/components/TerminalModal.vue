@@ -1,6 +1,6 @@
 <template>
     <Dialog v-model:visible="visible" modal :draggable="false" :pt="{
-        root: 'rounded-2xl border border-slate-800/80 bg-slate-950/95 backdrop-blur-md shadow-2xl p-0 overflow-hidden max-w-[95vw] w-[850px] h-[580px] flex flex-col outline-none focus:outline-none',
+        root: 'rounded-lg border border-slate-800/80 bg-slate-950/95 backdrop-blur-md shadow-2xl p-0 overflow-hidden max-w-[95vw] w-[850px] h-[580px] flex flex-col outline-none focus:outline-none',
         header: 'flex items-center justify-between px-6 py-4 bg-slate-950 border-b border-slate-900 shrink-0',
         content: 'flex-1 p-0 bg-slate-950 flex flex-col min-h-0 outline-none focus:outline-none'
     }">
@@ -46,9 +46,9 @@
         <!-- Auth Form -->
         <div v-if="!connected && !terminalActive"
             class="flex-1 flex items-center justify-center p-6 min-h-0 bg-slate-950/40 backdrop-blur-md">
-            <div class="w-full max-w-sm p-6 rounded-2xl border border-slate-900 bg-slate-900/50 shadow-2xl space-y-5">
+            <div class="w-full max-w-sm p-6 rounded-lg border border-slate-900 bg-slate-900/50 shadow-2xl space-y-5">
                 <div class="text-center space-y-1.5">
-                    <div class="inline-flex p-3 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-400 mb-2">
+                    <div class="inline-flex p-3 rounded-lg bg-sky-500/10 border border-sky-500/20 text-sky-400 mb-2">
                         <TerminalIcon class="w-6 h-6 animate-pulse" />
                     </div>
                     <h3 class="text-white text-lg font-bold font-mono tracking-tight">Establish SSH Session</h3>
@@ -63,7 +63,7 @@
                                 <User class="w-4 h-4" />
                             </span>
                             <input v-model="username" type="text"
-                                class="w-full bg-slate-950/80 border border-slate-800 hover:border-slate-700 focus:border-blue-500 rounded-xl py-2.5 pl-10 pr-4 text-xs text-white placeholder-slate-600 outline-none transition-all font-mono"
+                                class="w-full bg-slate-950/80 border border-slate-800 hover:border-slate-700 focus:border-blue-500 rounded-lg py-2.5 pl-10 pr-4 text-xs text-white placeholder-slate-600 outline-none transition-all font-mono"
                                 placeholder="e.g. root or pi" />
                         </div>
                     </div>
@@ -75,18 +75,18 @@
                                 <Lock class="w-4 h-4" />
                             </span>
                             <input v-model="password" type="password"
-                                class="w-full bg-slate-950/80 border border-slate-800 hover:border-slate-700 focus:border-blue-500 rounded-xl py-2.5 pl-10 pr-4 text-xs text-white placeholder-slate-600 outline-none transition-all font-mono"
+                                class="w-full bg-slate-950/80 border border-slate-800 hover:border-slate-700 focus:border-blue-500 rounded-lg py-2.5 pl-10 pr-4 text-xs text-white placeholder-slate-600 outline-none transition-all font-mono"
                                 placeholder="••••••••" />
                         </div>
                     </div>
                 </div>
 
-                <div v-if="error" class="p-3 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center gap-2">
+                <div v-if="error" class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center gap-2">
                     <span class="text-rose-400 font-medium text-xs font-mono">{{ error }}</span>
                 </div>
 
                 <button @click="connect" :disabled="connecting"
-                    class="w-full bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 disabled:opacity-50 text-white text-xs font-bold font-mono uppercase tracking-wider py-3 rounded-xl shadow-lg shadow-sky-500/15 border-none flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]">
+                    class="w-full bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 disabled:opacity-50 text-white text-xs font-bold font-mono uppercase tracking-wider py-3 rounded-lg shadow-lg shadow-sky-500/15 border-none flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-[0.98]">
                     <Loader2 v-if="connecting" class="w-4 h-4 animate-spin" />
                     <span>{{ connecting ? 'Connecting...' : 'Connect Session' }}</span>
                     <ChevronRight v-if="!connecting" class="w-4 h-4" />
@@ -309,12 +309,6 @@ onUnmounted(() => {
 </script>
 
 <style>
-/* Force dark border on the PrimeVue Dialog component in dark mode */
-.dark .p-dialog,
-.p-dialog {
-    border: 1px solid rgba(30, 41, 59, 0.8) !important; /* slate-800 */
-}
-
 .custom-terminal .xterm-viewport::-webkit-scrollbar {
     width: 8px;
     height: 8px;

@@ -62,7 +62,7 @@
                                 <Search class="h-4 w-4" />
                             </InputIcon>
                             <InputText v-model="search" @input="debounceSearch" type="text" :placeholder="currentTab === 'dns' ? 'Search domains...' : 'Search logs...'"
-                                class="w-full !pl-10 h-10 border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-800 rounded-xl text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none" />
+                                class="w-full !pl-10 h-10 border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-800 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none" />
                         </IconField>
                     </div>
                     <div class="flex flex-col sm:flex-row items-center gap-2 w-full md:w-auto">
@@ -76,7 +76,7 @@
                             placeholder="All Types"
                             class="w-full md:w-56"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-xl flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
                             }"
                         />
 
@@ -90,7 +90,7 @@
                             placeholder="All Queries"
                             class="w-full md:w-44"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-xl flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
                             }"
                         />
 
@@ -104,7 +104,7 @@
                             placeholder="All Levels"
                             class="w-full md:w-44"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-xl flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
                             }"
                         />
 
@@ -116,7 +116,7 @@
                             placeholder="Limit"
                             class="w-full md:w-28"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-xl flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
                             }"
                         />
 
@@ -269,8 +269,9 @@
 
                                         <!-- Task Duration Badge -->
                                         <span v-if="log.duration_ms"
-                                            class="ml-2 inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                                            ⏱ {{ log.duration_ms }}ms
+                                            class="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                            <Clock class="w-3 h-3" />
+                                            <span>{{ log.duration_ms }}ms</span>
                                         </span>
 
                                         <!-- Task Details JSON -->
@@ -319,7 +320,7 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, computed, onUnmounted } from 'vue'
 import api from '@/utils/api'
-import { RefreshCw, Search, Filter, ChevronDown, Activity, Trash2, Cog, ShieldCheck, Router, Network, Radar, X } from 'lucide-vue-next'
+import { RefreshCw, Search, Activity, Trash2, Cog, ShieldCheck, Router, Network, Radar, X, Clock } from 'lucide-vue-next'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import ScanHistoryTab from '@/components/ScanHistoryTab.vue'
 import { useNotifications } from '@/composables/useNotifications'

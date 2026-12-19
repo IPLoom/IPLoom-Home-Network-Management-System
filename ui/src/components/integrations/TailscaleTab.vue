@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
     <!-- Header Card -->
-    <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md rounded-2xl p-6 border border-slate-200/50 dark:border-slate-700/50 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md rounded-lg p-6 border border-slate-200/50 dark:border-slate-700/50 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div>
         <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           <span>Tailscale VPN Integration</span>
@@ -23,7 +23,7 @@
         <button 
           @click="syncTailscale" 
           :disabled="syncing || !isConfigured"
-          class="btn-primary !px-4 !py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm flex items-center gap-2 border-none"
+          class="btn-primary !px-4 !py-2.5 rounded-lg text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm flex items-center gap-2 border-none"
         >
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': syncing }" />
           <span>{{ syncing ? 'Syncing...' : 'Sync Now' }}</span>
@@ -32,15 +32,15 @@
     </div>
 
     <!-- Error State -->
-    <div v-if="error" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-2xl p-4 text-red-700 dark:text-red-400 text-sm flex items-start gap-3">
-      <AlertTriangle class="h-5 w-5 mt-0.5 shrink-0 text-red-650 dark:text-red-450" />
+    <div v-if="error" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-4 text-red-700 dark:text-red-400 text-sm flex items-start gap-3">
+      <AlertTriangle class="h-5 w-5 mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
       <div>
         <h4 class="font-semibold">Integration Error</h4>
         <p class="mt-0.5">{{ error }}</p>
       </div>
     </div>
 
-    <div v-if="loading" class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700 animate-pulse h-64"></div>
+    <div v-if="loading" class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 animate-pulse h-64"></div>
 
     <template v-else-if="isConfigured">
       <!-- Synced Devices Table -->
@@ -118,10 +118,10 @@
       </div>
     </template>
 
-    <div v-else class="bg-white dark:bg-slate-800 rounded-2xl p-8 border border-slate-200/60 dark:border-slate-700/60 text-center shadow-sm">
+    <div v-else class="bg-white dark:bg-slate-800 rounded-lg p-8 border border-slate-200/60 dark:border-slate-700/60 text-center shadow-sm">
       <div class="max-w-md mx-auto space-y-4">
         <div class="w-16 h-16 bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-full flex items-center justify-center mx-auto">
-          <AlertTriangle class="h-8 w-8 text-amber-600 dark:text-amber-450" />
+          <AlertTriangle class="h-8 w-8 text-amber-600 dark:text-amber-400" />
         </div>
         <div>
           <h3 class="text-lg font-bold text-slate-800 dark:text-slate-100">Tailscale integration is inactive</h3>
@@ -131,8 +131,8 @@
         </div>
         <div>
           <router-link 
-            to="/settings" 
-            class="btn-primary !px-4 !py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95 shadow-sm inline-flex items-center justify-center cursor-pointer border-none"
+            to="/settings?tab=integrations&provider=tailscale" 
+            class="btn-primary !px-4 !py-2.5 rounded-lg text-sm font-semibold transition-all active:scale-95 shadow-sm inline-flex items-center justify-center cursor-pointer border-none"
           >
             Go to Settings
           </router-link>
@@ -151,7 +151,6 @@ import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import EditDeviceModal from '@/components/EditDeviceModal.vue'
 
 // PrimeVue components
-import Button from 'primevue/button'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'

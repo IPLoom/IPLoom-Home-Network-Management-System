@@ -45,7 +45,7 @@
                             <th class="table-header-cell text-right">Actions</th>
                         </tr>
                     </thead>
-                    <tbody class="divide-y divide-slate-200 dark:border-slate-700">
+                    <tbody class="divide-y divide-slate-200 dark:divide-slate-700">
                         <template v-for="scan in scans" :key="scan.id">
                             <tr class="hover-row">
                                 <td class="px-6 py-4">
@@ -161,37 +161,15 @@
             </button>
         </div>
 
-        <!-- Confirmation Modal -->
-        <div v-if="confirmModal.isOpen" class="fixed inset-0 z-[100] overflow-y-auto" @click.self="closeConfirmation">
-            <div class="flex min-h-screen items-center justify-center p-4">
-                <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" @click="closeConfirmation">
-                </div>
-                <div class="modal-feedback-card max-w-sm w-full relative z-10">
-                    <div class="flex flex-col items-center text-center">
-                        <div class="h-12 w-12 rounded-full flex items-center justify-center mb-4"
-                            :class="confirmModal.type === 'delete' ? 'bg-red-100 dark:bg-red-900/30' : 'bg-blue-100 dark:bg-blue-900/30'">
-                            <component :is="confirmModal.type === 'delete' ? Trash2 : AlertTriangle" class="h-6 w-6"
-                                :class="confirmModal.type === 'delete' ? 'text-red-600 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'" />
-                        </div>
-                        <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-2">{{ confirmModal.title }}</h3>
-                        <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-                            {{ confirmModal.message }}
-                        </p>
-                        <div class="flex flex-col sm:flex-row gap-2 w-full">
-                            <button @click="confirmAction"
-                                class="flex-1 px-4 py-2.5 text-white rounded-lg text-sm font-bold shadow-lg transition-all active:scale-95"
-                                :class="confirmModal.confirmClass">
-                                {{ confirmModal.confirmText }}
-                            </button>
-                            <button @click="closeConfirmation"
-                                class="flex-1 px-4 py-2.5 bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 rounded-lg text-sm font-bold hover:bg-slate-200 dark:hover:bg-slate-600 transition-all active:scale-95">
-                                Cancel
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
+        <ConfirmationModal
+            :is-open="confirmModal.isOpen"
+            :title="confirmModal.title"
+            :message="confirmModal.message"
+            :confirm-text="confirmModal.confirmText"
+            :type="confirmModal.type === 'delete' || confirmModal.type === 'clear_queue' ? 'danger' : 'primary'"
+            @close="closeConfirmation"
+            @confirm="confirmAction"
+        />
     </div>
 </template>
 
@@ -199,8 +177,9 @@
 import { ref, onMounted, onUnmounted, reactive, computed, defineExpose } from 'vue'
 import api from '@/utils/api'
 import Sparkline from '@/components/Sparkline.vue'
+import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import { Trash2, RefreshCw, CheckCircle, AlertTriangle, Clock, ChevronDown, ChevronUp, Activity, Smartphone, Server as ServerIcon, Scan, X, Search } from 'lucide-vue-next'
-import { formatDate, formatRelativeTime, parseUTC } from '@/utils/date'
+import { formatDate, parseUTC } from '@/utils/date'
 import { useNotifications } from '@/composables/useNotifications'
 
 const { notifySuccess, notifyError } = useNotifications()

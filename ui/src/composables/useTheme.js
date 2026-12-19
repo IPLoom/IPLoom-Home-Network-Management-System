@@ -1,4 +1,4 @@
-import { ref, watchEffect } from 'vue'
+import { ref, computed, watchEffect } from 'vue'
 
 const theme = ref(localStorage.getItem('theme') || 'dark') // Default to dark-first design as specified in UI_UX
 
@@ -17,23 +17,18 @@ watchEffect(() => {
   localStorage.setItem('theme', theme.value)
 })
 
-export function useTheme() {
-  const isDark = ref(theme.value === 'dark')
+const isDark = computed(() => theme.value === 'dark')
 
+export function useTheme() {
   const toggleTheme = () => {
     theme.value = theme.value === 'dark' ? 'light' : 'dark'
-    isDark.value = theme.value === 'dark'
   }
 
   const setTheme = (newTheme) => {
     if (newTheme === 'dark' || newTheme === 'light') {
       theme.value = newTheme
-      isDark.value = newTheme === 'dark'
     }
   }
-
-  // Initialize theme class
-  applyTheme(theme.value)
 
   return {
     theme,

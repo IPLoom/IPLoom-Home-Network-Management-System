@@ -102,7 +102,7 @@
 
                   <div class="flex flex-wrap gap-1.5 pt-1">
                     <div v-for="s in subnetList" :key="s"
-                      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-200">
+                      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-200">
                       <span>{{ s }}</span>
                       <button @click="removeSubnet(s)" class="text-slate-400 hover:text-red-500 transition-colors" v-tooltip="'Remove Subnet'">
                         <X class="w-3.5 h-3.5" />
@@ -168,7 +168,7 @@
         <!-- ==================== INTEGRATIONS ==================== -->
         <template v-if="activeSection === 'integrations'">
           <!-- Integration Selector Pills -->
-          <div class="flex flex-wrap items-center gap-1.5 p-1 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-xl">
+          <div class="flex flex-wrap items-center gap-1.5 p-1 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-lg">
             <button
               v-for="tab in integrationTabs"
               :key="tab.id"
@@ -198,7 +198,7 @@
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <span v-if="mqttStatus" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                <span v-if="mqttStatus" class="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-semibold"
                   :class="mqttStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/10 text-red-600 dark:text-red-400'">
                   <span class="w-1.5 h-1.5 rounded-full" :class="mqttStatus === 'online' ? 'bg-emerald-500' : 'bg-red-500'"></span>
                   {{ mqttStatus === 'online' ? 'Online' : 'Offline' }}
@@ -280,7 +280,7 @@
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <span v-if="settings.openwrt_url" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                <span v-if="settings.openwrt_url" class="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-semibold"
                   :class="openWrtStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : (openWrtStatus === 'error' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500')">
                   <span class="w-1.5 h-1.5 rounded-full" :class="openWrtStatus === 'online' ? 'bg-emerald-500' : (openWrtStatus === 'error' ? 'bg-red-500' : 'bg-slate-400')"></span>
                   {{ openWrtStatus === 'online' ? 'Connected' : (openWrtStatus === 'error' ? 'Error' : 'Not Verified') }}
@@ -367,7 +367,7 @@
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <span v-if="settings.adguard_url" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                <span v-if="settings.adguard_url" class="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-semibold"
                   :class="adguardStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : (adguardStatus === 'error' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500')">
                   <span class="w-1.5 h-1.5 rounded-full" :class="adguardStatus === 'online' ? 'bg-emerald-500' : (adguardStatus === 'error' ? 'bg-red-500' : 'bg-slate-400')"></span>
                   {{ adguardStatus === 'online' ? 'Connected' : (adguardStatus === 'error' ? 'Error' : 'Not Verified') }}
@@ -447,7 +447,7 @@
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <span v-if="settings.deco_host" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                <span v-if="settings.deco_host" class="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-semibold"
                   :class="decoStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : (decoStatus === 'error' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500')">
                   <span class="w-1.5 h-1.5 rounded-full" :class="decoStatus === 'online' ? 'bg-emerald-500' : (decoStatus === 'error' ? 'bg-red-500' : 'bg-slate-400')"></span>
                   {{ decoStatus === 'online' ? 'Connected' : (decoStatus === 'error' ? 'Error' : 'Not Verified') }}
@@ -527,7 +527,7 @@
                 </div>
               </div>
               <div class="flex items-center gap-2">
-                <span v-if="settings.tailscale_api_key" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                <span v-if="settings.tailscale_api_key" class="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-semibold"
                   :class="tailscaleStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : (tailscaleStatus === 'error' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500')">
                   <span class="w-1.5 h-1.5 rounded-full" :class="tailscaleStatus === 'online' ? 'bg-emerald-500' : (tailscaleStatus === 'error' ? 'bg-red-500' : 'bg-slate-400')"></span>
                   {{ tailscaleStatus === 'online' ? 'Connected' : (tailscaleStatus === 'error' ? 'Error' : 'Not Verified') }}
@@ -658,7 +658,7 @@
                   <span>Free: <strong class="text-slate-800 dark:text-slate-200">{{ formatStorageBytes(storageStats.free_bytes) }}</strong></span>
                 </div>
                 <div class="flex items-center gap-2 ml-auto">
-                  <button @click="runRetentionCleanup" :disabled="pruningData || compactingDb"
+                  <button @click="openConfirmation('cleanup')" :disabled="pruningData || compactingDb"
                     class="h-8 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors disabled:opacity-50">
                     <Loader2 v-if="pruningData" class="w-3.5 h-3.5 animate-spin" />
                     <Trash2 v-else class="w-3.5 h-3.5" />
@@ -733,43 +733,16 @@
   </div>
 
 
-  <!-- Confirmation Modal -->
-  <div v-if="confirmModal.isOpen" class="fixed inset-0 z-50 overflow-y-auto" @click.self="closeConfirmation">
-    <div class="flex min-h-screen items-center justify-center p-4">
-      <!-- Backdrop -->
-      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" @click="closeConfirmation"></div>
-
-      <!-- Modal Card -->
-      <div class="modal-container-sm">
-        <div class="flex flex-col items-center text-center">
-          <div class="h-12 w-12 rounded-full flex items-center justify-center mb-4"
-            :class="confirmModal.type === 'delete' ? 'bg-red-100 dark:bg-red-900/30' : 'bg-blue-100 dark:bg-blue-900/30'">
-            <component :is="confirmModal.type === 'delete' ? Trash2 : AlertTriangle" class="h-6 w-6"
-              :class="confirmModal.type === 'delete' ? 'text-red-600 dark:text-red-400' : 'text-blue-600 dark:text-blue-400'" />
-          </div>
-
-          <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-2">{{ confirmModal.title }}</h3>
-
-          <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-            {{ confirmModal.message }}
-          </p>
-
-          <div class="flex gap-3 w-full">
-            <button @click="closeConfirmation"
-              class="flex-1 px-4 py-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors border border-slate-200 dark:border-slate-600">
-              Cancel
-            </button>
-            <button @click="confirmAction" :disabled="loading"
-              class="flex-1 px-4 py-2.5 text-white rounded-lg text-sm font-semibold shadow-lg transition-all focus:outline-none focus:ring-2 focus:ring-offset-2 dark:focus:ring-offset-slate-800 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              :class="confirmModal.confirmClass">
-              <Loader2 v-if="loading" class="w-4 h-4 animate-spin" />
-              {{ loading ? 'Processing...' : confirmModal.confirmText }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
+  <ConfirmationModal
+    :is-open="confirmModal.isOpen"
+    :title="confirmModal.title"
+    :message="confirmModal.message"
+    :confirm-text="confirmModal.confirmText"
+    :type="confirmModal.type === 'delete' || confirmModal.type === 'restore' || confirmModal.type === 'cleanup' ? 'danger' : 'primary'"
+    :loading="loading"
+    @close="closeConfirmation"
+    @confirm="confirmAction"
+  />
 
   <!-- Maintenance Progress Modal -->
   <div v-if="isRestoring || isDownloading" class="fixed inset-0 z-[100] overflow-y-auto">
@@ -814,7 +787,7 @@
     <div class="flex min-h-screen items-center justify-center p-4">
       <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity" @click="isMqttDetailsOpen = false"></div>
 
-      <div class="modal-container-sm !max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 relative z-10">
+      <div class="modal-container-sm !max-w-lg bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl p-5 relative z-10">
         <!-- Modal Header -->
         <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
           <div class="flex items-center gap-2.5">
@@ -848,7 +821,7 @@
               </p>
             </div>
             <span :class="[
-              'px-2 py-0.5 text-[11px] font-semibold rounded-md',
+              'px-2 py-0.5 text-[11px] font-semibold rounded',
               mqttDetails.reachable
                 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
                 : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
@@ -869,7 +842,7 @@
           <!-- Detailed Grid -->
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <!-- Technical Specs -->
-            <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 p-4 space-y-3">
+            <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200/60 dark:border-slate-700/60 p-4 space-y-3">
               <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Specifications</h4>
               <div class="space-y-2.5 text-xs">
                 <div class="flex justify-between py-1 border-b border-slate-50 dark:border-slate-700/40 font-semibold text-slate-700 dark:text-slate-300">
@@ -890,7 +863,7 @@
             </div>
 
             <!-- Topics -->
-            <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 p-4 space-y-3">
+            <div class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200/60 dark:border-slate-700/60 p-4 space-y-3">
               <h4 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Subscribed Topics</h4>
               <div class="space-y-1.5">
                 <div v-for="topic in ['device/status', 'device/telemetry', 'network/events']" :key="topic" class="flex items-center justify-between text-[11px] py-1 px-2 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-100 dark:border-slate-800">
@@ -903,7 +876,7 @@
 
         <!-- Close Action -->
         <div class="mt-6 flex justify-end">
-          <button @click="isMqttDetailsOpen = false" class="px-5 py-2 text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-xl hover:opacity-90 transition-all shadow-md active:scale-95">
+          <button @click="isMqttDetailsOpen = false" class="px-5 py-2 text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg hover:opacity-90 transition-all shadow-md active:scale-95">
             Close
           </button>
         </div>
@@ -1026,13 +999,12 @@ import { useNotifications } from '@/composables/useNotifications'
 import { formatDate } from '@/utils/date'
 import AssetsTab from '@/components/settings/AssetsTab.vue'
 import LookupRulesTab from '@/components/settings/LookupRulesTab.vue'
+import ConfirmationModal from '@/components/ConfirmationModal.vue'
 
 // PrimeVue components
-import Card from 'primevue/card'
 import Select from 'primevue/select'
 import InputText from 'primevue/inputtext'
 import ToggleSwitch from 'primevue/toggleswitch'
-import Button from 'primevue/button'
 
 const scanIntervalOptions = [
   { value: '300', label: 'Every 5 minutes' },
@@ -1649,10 +1621,10 @@ const openConfirmation = (type) => {
     confirmModal.message = 'This will replace your current database with the selected backup. The application will restart and current unsaved progress will be lost.'
     confirmModal.confirmText = 'Yes, Restore and Restart'
     confirmModal.confirmClass = 'bg-amber-600 hover:bg-amber-700 focus:ring-amber-500'
-  } else if (type === 'delete_asset') {
-    confirmModal.title = 'Delete Asset?'
-    confirmModal.message = 'Are you sure you want to permanently delete this custom asset? This icon will no longer be visible on associated devices.'
-    confirmModal.confirmText = 'Delete Asset'
+  } else if (type === 'cleanup') {
+    confirmModal.title = 'Run Retention Cleanup?'
+    confirmModal.message = 'This will save your current retention periods and permanently prune older records from the database.'
+    confirmModal.confirmText = 'Run Cleanup'
     confirmModal.confirmClass = 'bg-red-600 hover:bg-red-700 focus:ring-red-500'
   }
 }
@@ -1723,12 +1695,8 @@ const confirmAction = async () => {
         // Reset file input so user can try again
         if (restoreFileInput.value) restoreFileInput.value.value = ''
       }
-    } else if (confirmModal.type === 'delete_asset') {
-      if (!assetToDelete.value) return
-      await api.delete(`/assets/${assetToDelete.value}`)
-      notifySuccess('Asset deleted')
-      fetchAssets()
-      assetToDelete.value = null
+    } else if (confirmModal.type === 'cleanup') {
+      await runRetentionCleanup()
     }
   } catch (e) {
     console.error(e)

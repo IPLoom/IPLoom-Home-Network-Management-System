@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
     <!-- Header Summary Card -->
-    <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md rounded-2xl p-6 border border-slate-200/50 dark:border-slate-700/50 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+    <div class="bg-white/80 dark:bg-slate-800/80 backdrop-blur-md rounded-lg p-6 border border-slate-200/50 dark:border-slate-700/50 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
       <div>
         <h2 class="text-xl font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2">
           <span>TP-Link Deco Mesh System</span>
@@ -11,7 +11,7 @@
               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400'
               : 'bg-amber-100 text-amber-800 dark:bg-amber-500/20 dark:text-amber-400'
           ]">
-            {{ isConfigured && isVerified ? 'Connected' : 'Not Configured' }}
+            {{ isConfigured && isVerified ? 'Connected' : (isConfigured ? 'Not Verified' : 'Not Configured') }}
           </span>
         </h2>
         <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
@@ -23,7 +23,7 @@
         <button 
           @click="syncDeco" 
           :disabled="syncing || !isConfigured"
-          class="btn-primary !px-4 !py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm flex items-center gap-2 border-none"
+          class="btn-primary !px-4 !py-2.5 rounded-lg text-sm font-semibold transition-all active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer shadow-sm flex items-center gap-2 border-none"
         >
           <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': syncing }" />
           <span>{{ syncing ? 'Syncing...' : 'Sync Now' }}</span>
@@ -32,8 +32,8 @@
     </div>
 
     <!-- Error State -->
-    <div v-if="error" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-2xl p-4 text-red-700 dark:text-red-400 text-sm flex items-start gap-3">
-      <AlertTriangle class="h-5 w-5 mt-0.5 shrink-0 text-red-600 dark:text-red-450" />
+    <div v-if="error" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-4 text-red-700 dark:text-red-400 text-sm flex items-start gap-3">
+      <AlertTriangle class="h-5 w-5 mt-0.5 shrink-0 text-red-600 dark:text-red-400" />
       <div>
         <h4 class="font-semibold">Integration Error</h4>
         <p class="mt-0.5">{{ error }}</p>
@@ -41,10 +41,10 @@
     </div>
 
     <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <div v-for="i in 2" :key="i" class="bg-white dark:bg-slate-800 rounded-2xl p-6 border border-slate-200 dark:border-slate-700 animate-pulse space-y-4">
-        <div class="h-6 w-1/3 bg-slate-200 dark:bg-slate-700 rounded-md"></div>
-        <div class="h-4 w-2/3 bg-slate-100 dark:bg-slate-700/50 rounded-md"></div>
-        <div class="h-24 bg-slate-50 dark:bg-slate-900 rounded-xl"></div>
+      <div v-for="i in 2" :key="i" class="bg-white dark:bg-slate-800 rounded-lg p-6 border border-slate-200 dark:border-slate-700 animate-pulse space-y-4">
+        <div class="h-6 w-1/3 bg-slate-200 dark:bg-slate-700 rounded"></div>
+        <div class="h-4 w-2/3 bg-slate-100 dark:bg-slate-700/50 rounded"></div>
+        <div class="h-24 bg-slate-50 dark:bg-slate-900 rounded-lg"></div>
       </div>
     </div>
 
@@ -57,7 +57,7 @@
         </h3>
 
         <!-- Only 1 Node Warning Notice -->
-        <div v-if="nodes.length === 1" class="p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-2xl flex items-start gap-3">
+        <div v-if="nodes.length === 1" class="p-4 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-lg flex items-start gap-3">
           <AlertTriangle class="h-5 w-5 text-amber-600 dark:text-amber-500 shrink-0 mt-0.5" />
           <div class="text-sm text-amber-800 dark:text-amber-300 leading-normal">
             <strong class="font-semibold">Only 1 Deco Node showing?</strong>
@@ -69,11 +69,11 @@
           <div 
             v-for="node in nodes" 
             :key="node.id"
-            class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm hover:shadow-md transition-all group hover:-translate-y-0.5"
+            class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200/60 dark:border-slate-700/60 p-5 shadow-sm hover:shadow-md transition-all group hover:-translate-y-0.5"
           >
             <div class="flex items-start justify-between">
               <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-110 transition-transform overflow-hidden">
+                <div class="w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-500/10 flex items-center justify-center text-blue-600 dark:text-blue-400 group-hover:scale-110 transition-transform overflow-hidden">
                   <img v-if="node.icon && node.icon.startsWith('/static/')" :src="node.icon" class="h-6 w-6 object-contain" />
                   <component :is="getIcon(node.icon)" v-else-if="node.icon" class="h-6 w-6" />
                   <Wifi v-else class="w-6 h-6" />
@@ -173,7 +173,7 @@
                       v-for="bar in 4" 
                       :key="bar"
                       :class="[
-                        'w-1 rounded-sm transition-all',
+                        'w-1 rounded transition-all',
                         getSignalBars(client.attributes.rssi) >= bar 
                           ? getSignalColorClass(client.attributes.rssi) 
                           : 'bg-slate-200 dark:bg-slate-700'
@@ -240,10 +240,10 @@
       />
     </template>
 
-    <div v-else class="bg-white dark:bg-slate-800 rounded-2xl p-8 border border-slate-200/60 dark:border-slate-700/60 text-center shadow-sm">
+    <div v-else class="bg-white dark:bg-slate-800 rounded-lg p-8 border border-slate-200/60 dark:border-slate-700/60 text-center shadow-sm">
       <div class="max-w-md mx-auto space-y-4">
         <div class="w-16 h-16 bg-amber-50 dark:bg-amber-500/10 text-amber-600 dark:text-amber-400 rounded-full flex items-center justify-center mx-auto">
-          <AlertTriangle class="h-8 w-8 text-amber-600 dark:text-amber-450" />
+          <AlertTriangle class="h-8 w-8 text-amber-600 dark:text-amber-400" />
         </div>
         <div>
           <h3 class="text-lg font-bold text-slate-800 dark:text-slate-100">TP-Link Deco integration is inactive</h3>
@@ -253,8 +253,8 @@
         </div>
         <div>
           <router-link 
-            to="/settings" 
-            class="btn-primary !px-4 !py-2.5 rounded-xl text-sm font-semibold transition-all active:scale-95 shadow-sm inline-flex items-center justify-center cursor-pointer border-none"
+            to="/settings?tab=integrations&provider=deco" 
+            class="btn-primary !px-4 !py-2.5 rounded-lg text-sm font-semibold transition-all active:scale-95 shadow-sm inline-flex items-center justify-center cursor-pointer border-none"
           >
             Go to Settings
           </router-link>
@@ -274,7 +274,6 @@ import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import EditDeviceModal from '@/components/EditDeviceModal.vue'
 
 // PrimeVue components
-import Button from 'primevue/button'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import InputText from 'primevue/inputtext'

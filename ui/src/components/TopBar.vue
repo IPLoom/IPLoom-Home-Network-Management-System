@@ -1,11 +1,11 @@
 <template>
     <header class="sticky top-0 z-30 w-full bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
         <div class="px-3 sm:px-5">
-            <div class="flex h-12 items-center justify-between gap-3">
+            <div class="flex min-h-12 flex-wrap md:flex-nowrap items-center justify-between gap-2 md:gap-3 py-1.5 md:py-0">
                 <!-- Left: Branding -->
                 <div class="flex items-center gap-3">
                     <div class="flex items-center md:hidden">
-                        <button @click="$emit('toggle-mobile-menu')"
+                        <button @click="$emit('toggle-mobile-menu')" aria-label="Toggle navigation menu"
                             class="p-1.5 -ml-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors">
                             <MenuIcon class="h-5 w-5" />
                         </button>
@@ -14,7 +14,7 @@
                 </div>
 
                 <!-- Center: Search Bar -->
-                <div class="flex-1 max-w-md relative group order-last md:order-none w-full md:w-auto"
+                <div class="flex-1 md:max-w-md relative group order-last md:order-none basis-full md:basis-auto"
                     v-click-outside="closeResults">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
                         <SearchIcon class="h-3.5 w-3.5 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
@@ -30,8 +30,8 @@
                         </kbd>
                     </div>
 
-                    <div v-if="searchStore.searchQuery" class="absolute inset-y-0 right-10 pr-1.5 flex items-center">
-                        <button @click="clearSearch" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5">
+                    <div v-if="searchStore.searchQuery" class="absolute inset-y-0 right-2 sm:right-10 pr-1.5 flex items-center">
+                        <button @click="clearSearch" aria-label="Clear search" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5">
                             <XIcon class="h-3.5 w-3.5" />
                         </button>
                     </div>
@@ -43,7 +43,7 @@
                         leave-from-class="transform scale-100 opacity-100"
                         leave-to-class="transform scale-95 opacity-0">
                         <div v-if="showResults && (searchStore.results.length > 0 || searchStore.isLoading || (searchStore.searchQuery.length >= 2 && !searchStore.isLoading))"
-                            class="absolute mt-2 w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden z-50">
+                            class="absolute mt-2 w-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl overflow-hidden z-50">
                             <div v-if="searchStore.isLoading" class="p-6 flex items-center justify-center">
                                 <Loader2Icon class="h-5 w-5 text-blue-500 animate-spin" />
                             </div>
@@ -52,7 +52,7 @@
                                     @click="goToDevice(device)"
                                     class="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left group/item">
                                     <div class="relative">
-                                        <div class="p-2 bg-slate-100 dark:bg-slate-700 rounded-xl group-hover/item:bg-blue-100 dark:group-hover/item:bg-blue-900/40 transition-colors">
+                                        <div class="p-2 bg-slate-100 dark:bg-slate-700 rounded-lg group-hover/item:bg-blue-100 dark:group-hover/item:bg-blue-900/40 transition-colors">
                                             <component :is="getIcon(device.icon || 'help-circle')" class="h-4 w-4 text-slate-600 dark:text-slate-400 group-hover/item:text-blue-600 dark:group-hover/item:text-blue-400" />
                                         </div>
                                         <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-slate-800" :class="device.status === 'online' ? 'bg-emerald-500' : 'bg-slate-400'"></span>
@@ -63,7 +63,7 @@
                                     </div>
                                 </button>
                                 <div class="px-2 pt-2 mt-1 border-t border-slate-100 dark:border-slate-700/50">
-                                    <button @click="goToDevices" class="w-full py-2 px-4 text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-xl transition-all flex items-center justify-between">
+                                    <button @click="goToDevices" class="w-full py-2 px-4 text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-all flex items-center justify-between">
                                         <span>Show all results</span>
                                         <ArrowRightIcon class="h-3 w-3" />
                                     </button>
@@ -109,7 +109,7 @@
                             </button>
 
                             <!-- PrimeVue Popover for Newly Discovered Devices -->
-                            <Popover ref="newDevicesPopover" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl bg-white dark:bg-slate-800' }">
+                            <Popover ref="newDevicesPopover" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl bg-white dark:bg-slate-800' }">
                                 <div class="w-72">
                                     <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-700/50 flex items-center justify-between bg-emerald-50/50 dark:bg-emerald-900/10">
                                         <h3 class="text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Newly Discovered</h3>
@@ -119,7 +119,7 @@
                                         <div v-if="deviceStore.newDevices.length === 0" class="p-8 text-center text-slate-500 text-[10px] font-medium">Loading devices...</div>
                                         <button v-for="device in deviceStore.newDevices" :key="device.id" @click="goToDevice(device)" 
                                             class="w-full flex items-center gap-3 px-4 py-3 hover:bg-emerald-50 dark:hover:bg-emerald-500/5 transition-colors text-left border-b border-slate-50 dark:border-slate-700/30 last:border-0 group/new">
-                                            <div class="p-2 bg-slate-100 dark:bg-slate-700 rounded-xl group-hover/new:bg-emerald-100 dark:group-hover/new:bg-emerald-900/30 transition-colors">
+                                            <div class="p-2 bg-slate-100 dark:bg-slate-700 rounded-lg group-hover/new:bg-emerald-100 dark:group-hover/new:bg-emerald-900/30 transition-colors">
                                                 <component :is="getIcon(device.icon || 'help-circle')" class="h-4 w-4 text-slate-600 dark:text-emerald-500" />
                                             </div>
                                             <div class="flex-1 min-w-0">
@@ -130,7 +130,7 @@
                                         </button>
                                     </div>
                                     <div class="p-2 border-t border-slate-100 dark:border-slate-700/50">
-                                        <router-link to="/devices" @click="newDevicesPopover.hide()" class="w-full py-2 px-4 text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-xl transition-all flex items-center justify-between">
+                                        <router-link to="/devices" @click="newDevicesPopover.hide()" class="w-full py-2 px-4 text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-lg transition-all flex items-center justify-between">
                                             <span>Manage all devices</span>
                                             <ArrowRightIcon class="h-3 w-3" />
                                         </router-link>
@@ -148,7 +148,7 @@
 
                         <!-- Notifications Bell (PrimeVue Popover) -->
                         <div class="relative">
-                            <button @click="toggleNotifications($event)"
+                            <button @click="toggleNotifications($event)" aria-label="Notifications"
                                 class="h-8 w-8 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors relative">
                                 <BellIcon class="h-4 w-4" />
                                 <span v-if="notificationStore.unreadCount > 0" class="absolute top-1.5 right-1.5 flex h-2 w-2">
@@ -157,7 +157,7 @@
                             </button>
 
                             <!-- PrimeVue Popover for Notifications -->
-                            <Popover ref="notificationsPopover" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl bg-white dark:bg-slate-800' }">
+                            <Popover ref="notificationsPopover" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl bg-white dark:bg-slate-800' }">
                                 <div class="w-80">
                                     <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-700/50 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
                                         <h3 class="text-xs font-black uppercase tracking-widest text-slate-900 dark:text-white">Recent Activity</h3>
@@ -167,7 +167,7 @@
                                         <div v-if="notificationStore.events.length === 0" class="p-10 text-center text-slate-500 text-[10px] font-medium">All caught up!</div>
                                         <button v-for="event in notificationStore.events" :key="event.id" @click="goToEvent(event)" class="notif-item group/notif">
                                             <div v-if="!event.read_at" class="notif-indicator"></div>
-                                            <div class="p-2 rounded-xl" :class="getEventColor(event.level)"><component :is="getEventIcon(event)" class="h-4 w-4" /></div>
+                                            <div class="p-2 rounded-lg" :class="getEventColor(event.level)"><component :is="getEventIcon(event)" class="h-4 w-4" /></div>
                                             <div class="flex-1 min-w-0">
                                                 <div class="flex items-center justify-between gap-2">
                                                     <span class="text-[10px] font-black uppercase tracking-tighter text-slate-400">{{ event.task_type?.replace('_', ' ') || 'System' }}</span>
@@ -178,7 +178,7 @@
                                         </button>
                                     </div>
                                     <div class="p-2 border-t border-slate-100 dark:border-slate-700/50">
-                                        <router-link to="/logs" @click="notificationsPopover.hide()" class="w-full py-2 px-4 text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-xl transition-all flex items-center justify-between">
+                                        <router-link to="/events" @click="notificationsPopover.hide()" class="w-full py-2 px-4 text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-all flex items-center justify-between">
                                             <span>View all events</span>
                                             <ArrowRightIcon class="h-3 w-3" />
                                         </router-link>
@@ -189,7 +189,7 @@
                     </div>
 
                     <!-- Theme Switcher -->
-                    <button @click="toggleTheme"
+                    <button @click="toggleTheme" aria-label="Toggle theme"
                         class="h-8 w-8 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
                         v-tooltip="'Toggle Theme'">
                         <component :is="isDark ? SunIcon : MoonIcon" class="h-4 w-4" />
@@ -198,7 +198,7 @@
                     <!-- User Profile -->
                     <div class="relative">
                         <button @click="toggleUserMenu($event)" class="flex items-center gap-2 h-8 pl-1 pr-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors relative group">
-                            <div class="w-6 h-6 rounded-md bg-slate-900 dark:bg-white flex items-center justify-center text-white dark:text-slate-900 text-[11px] font-semibold">
+                            <div class="w-6 h-6 rounded bg-slate-900 dark:bg-white flex items-center justify-center text-white dark:text-slate-900 text-[11px] font-semibold">
                                 {{ authStore.user?.username?.charAt(0).toUpperCase() || 'U' }}
                             </div>
                             <span class="hidden sm:block text-xs font-medium text-slate-700 dark:text-slate-300">{{ authStore.user?.username || 'User' }}</span>
@@ -206,18 +206,18 @@
                         </button>
                         
                         <!-- PrimeVue Popover for User Profile Options -->
-                        <Popover ref="userMenuPopover" @show="userMenuOpen = true" @hide="userMenuOpen = false" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl bg-white dark:bg-slate-800' }">
+                        <Popover ref="userMenuPopover" @show="userMenuOpen = true" @hide="userMenuOpen = false" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl bg-white dark:bg-slate-800' }">
                             <div class="w-56">
                                 <div class="px-4 py-4 bg-slate-50 dark:bg-slate-800/30 border-b border-slate-100 dark:border-slate-700/50">
                                     <p class="text-xs font-black uppercase tracking-tight text-slate-900 dark:text-white">{{ authStore.user?.full_name || authStore.user?.username }}</p>
                                     <p class="text-[10px] text-slate-500 truncate mt-0.5">System Administrator</p>
                                 </div>
                                 <div class="p-1.5 flex flex-col">
-                                    <router-link to="/settings" @click="userMenuPopover.hide()" class="user-menu-item rounded-xl">
+                                    <router-link to="/settings" @click="userMenuPopover.hide()" class="user-menu-item rounded-lg">
                                         <UserIcon class="h-4 w-4" />
                                         <span>Profile Settings</span>
                                     </router-link>
-                                    <button @click="handleLogout" class="user-menu-item rounded-xl text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 w-full text-left mt-1">
+                                    <button @click="handleLogout" class="user-menu-item rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 w-full text-left mt-1">
                                         <LogOutIcon class="h-4 w-4" />
                                         <span>Sign Out</span>
                                     </button>
@@ -245,7 +245,6 @@ import {
     Laptop,
     Monitor,
     Server,
-    Router,
     Network,
     Wifi,
     WifiOff,
@@ -278,7 +277,7 @@ import { useIntegrationStore } from '@/stores/integrations'
 import { useAuthStore } from '@/stores/authStore'
 import { useDeviceStore } from '@/stores/devices'
 import { useRouter } from 'vue-router'
-import { formatRelativeTime, parseUTC } from '@/utils/date'
+import { formatRelativeTime } from '@/utils/date'
 import { useWebSockets } from '@/composables/useWebSockets'
 import { useTheme } from '@/composables/useTheme'
 
@@ -478,7 +477,7 @@ const getIcon = (name) => {
         'laptop': Laptop,
         'monitor': Monitor,
         'server': Server,
-        'router': Router,
+        'router': RouterIcon,
         'network': Network,
         'tv': Tv,
         'printer': Printer,

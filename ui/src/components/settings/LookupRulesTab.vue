@@ -29,12 +29,12 @@
         <Loader2 class="w-5 h-5 animate-spin text-slate-400" />
         <span class="text-xs text-slate-500">Loading lookup rules...</span>
       </div>
-      <div v-else-if="filteredRules.length === 0" class="text-center py-10 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
+      <div v-else-if="filteredRules.length === 0" class="text-center py-10 border border-dashed border-slate-200 dark:border-slate-700 rounded-lg">
         <Search class="w-6 h-6 text-slate-300 dark:text-slate-600 mx-auto mb-2" />
         <p class="text-xs font-medium text-slate-600 dark:text-slate-300">{{ ruleSearch ? 'No matching rules' : 'No rules configured' }}</p>
         <p class="text-[11px] text-slate-400 mt-0.5">{{ ruleSearch ? 'Try a different search term.' : 'Add a rule to classify devices automatically.' }}</p>
       </div>
-      <div v-else class="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200/80 dark:border-slate-700/80 rounded-xl overflow-hidden">
+      <div v-else class="divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200/80 dark:border-slate-700/80 rounded-lg overflow-hidden">
         <div v-for="rule in filteredRules" :key="rule.id"
           class="px-3.5 py-2.5 bg-white dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
@@ -67,12 +67,12 @@
             </div>
           </div>
           <div class="flex items-center gap-1 shrink-0">
-            <button @click="editRule(rule)"
+            <button @click="editRule(rule)" aria-label="Edit rule"
               class="p-1.5 text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
               v-tooltip="'Edit Rule'">
               <Pencil class="w-3.5 h-3.5" />
             </button>
-            <button v-if="!rule.is_builtin" @click="deleteRule(rule.id)"
+            <button v-if="!rule.is_builtin" @click="requestDeleteRule(rule)" aria-label="Delete rule"
               class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-500/10 rounded-lg transition-colors"
               v-tooltip="'Delete Rule'">
               <Trash class="w-3.5 h-3.5" />
@@ -86,7 +86,7 @@
     <div v-if="isRuleFormOpen" class="fixed inset-0 z-[60] overflow-y-auto" @click.self="isRuleFormOpen = false">
       <div class="flex min-h-screen items-center justify-center p-4">
         <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity" @click="isRuleFormOpen = false"></div>
-        <div class="relative bg-white dark:bg-slate-900 rounded-xl shadow-2xl max-w-lg w-full p-5 border border-slate-200 dark:border-slate-800">
+        <div class="relative bg-white dark:bg-slate-900 rounded-lg shadow-2xl max-w-lg w-full p-5 border border-slate-200 dark:border-slate-800">
           <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
             <h3 class="text-base font-semibold text-slate-900 dark:text-white">{{ editingRule ? 'Edit' : 'Create' }} Classification Rule</h3>
             <button @click="isRuleFormOpen = false" class="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">
@@ -139,15 +139,29 @@
             </div>
 
             <div class="flex gap-2 pt-2">
-              <button @click="isRuleFormOpen = false"
-                class="flex-1 h-9 px-4 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Cancel</button>
-              <button @click="saveRule"
-                class="flex-1 h-9 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 rounded-lg text-xs font-semibold transition-colors">Save Rule</button>
+              <button @click="isRuleFormOpen = false" :disabled="savingRule"
+                class="flex-1 h-9 px-4 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50">Cancel</button>
+              <button @click="saveRule" :disabled="savingRule"
+                class="flex-1 h-9 px-4 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 rounded-lg text-xs font-semibold transition-colors disabled:opacity-50 flex items-center justify-center gap-1.5">
+                <Loader2 v-if="savingRule" class="w-3.5 h-3.5 animate-spin" />
+                <span>{{ savingRule ? 'Saving...' : 'Save Rule' }}</span>
+              </button>
             </div>
           </div>
         </div>
       </div>
     </div>
+
+    <ConfirmationModal
+      :is-open="!!ruleToDelete"
+      title="Delete Classification Rule"
+      :message="`Delete rule '${ruleToDelete?.name || ''}'? Devices will no longer match this custom rule.`"
+      confirm-text="Delete Rule"
+      type="danger"
+      :loading="deletingRule"
+      @close="ruleToDelete = null"
+      @confirm="confirmDeleteRule"
+    />
   </div>
 </template>
 
@@ -156,6 +170,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import api from '@/utils/api'
 import { getIcon as getIconComponent } from '@/utils/icons'
 import { useNotifications } from '@/composables/useNotifications'
+import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import { Fingerprint, Search, Plus, Loader2, Pencil, Trash, X } from 'lucide-vue-next'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
@@ -240,13 +255,30 @@ const editRule = (rule) => {
   isRuleFormOpen.value = true
 }
 
+const savingRule = ref(false)
+const deletingRule = ref(false)
+const ruleToDelete = ref(null)
+
 const saveRule = async () => {
+  if (!ruleForm.name?.trim()) {
+    notifyError('Rule name is required')
+    return
+  }
+  for (const [label, pat] of [['Hostname pattern', ruleForm.pattern_hostname], ['Vendor pattern', ruleForm.pattern_vendor]]) {
+    if (pat) {
+      try { new RegExp(pat) } catch {
+        notifyError(`${label} is not a valid regex`)
+        return
+      }
+    }
+  }
   const ports = portInput.value
     .split(',')
     .map(p => parseInt(p.trim(), 10))
     .filter(p => !isNaN(p) && p > 0)
 
-  const payload = { ...ruleForm, ports }
+  const payload = { ...ruleForm, name: ruleForm.name.trim(), ports }
+  savingRule.value = true
   try {
     if (editingRule.value) {
       await api.put(`/classification/${editingRule.value.id}`, payload)
@@ -259,16 +291,27 @@ const saveRule = async () => {
     await fetchRules()
   } catch (e) {
     notifyError('Failed to save rule')
+  } finally {
+    savingRule.value = false
   }
 }
 
-const deleteRule = async (id) => {
+const requestDeleteRule = (rule) => {
+  ruleToDelete.value = rule
+}
+
+const confirmDeleteRule = async () => {
+  if (!ruleToDelete.value) return
+  deletingRule.value = true
   try {
-    await api.delete(`/classification/${id}`)
+    await api.delete(`/classification/${ruleToDelete.value.id}`)
     notifySuccess('Rule deleted')
+    ruleToDelete.value = null
     await fetchRules()
   } catch (e) {
     notifyError('Failed to delete rule')
+  } finally {
+    deletingRule.value = false
   }
 }
 

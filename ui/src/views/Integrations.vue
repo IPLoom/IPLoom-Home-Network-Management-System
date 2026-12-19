@@ -10,8 +10,9 @@
       </div>
 
       <!-- Tab Switcher (Monochrome Standard) -->
-      <div class="seg-tabs shrink-0">
+      <div class="seg-tabs shrink-0" role="tablist">
         <button v-for="tab in tabs" :key="tab.id" @click="activeTab = tab.id"
+            role="tab" :aria-selected="activeTab === tab.id"
             class="seg-tab"
             :class="{ 'seg-tab-active': activeTab === tab.id }">
             <component :is="tab.icon" class="w-3.5 h-3.5" />
@@ -39,7 +40,7 @@ import TailscaleTab from '@/components/integrations/TailscaleTab.vue'
 import {
   Wifi,
   ShieldCheck,
-  Cpu,
+  Router,
   Cloud
 } from 'lucide-vue-next'
 
@@ -63,7 +64,7 @@ const activeTabComponent = computed(() => {
 const tabs = [
   { id: 'deco', name: 'TP-Link Deco', icon: Wifi },
   { id: 'adguard', name: 'AdGuard Home', icon: ShieldCheck },
-  { id: 'openwrt', name: 'OpenWrt Router', icon: Cpu },
+  { id: 'openwrt', name: 'OpenWrt Router', icon: Router },
   { id: 'tailscale', name: 'Tailscale VPN', icon: Cloud }
 ]
 </script>
