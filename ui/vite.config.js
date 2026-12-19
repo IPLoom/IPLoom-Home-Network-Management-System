@@ -5,10 +5,27 @@ import path from 'path'
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [vue()],
+  test: {
+    environment: 'happy-dom',
+    globals: true
+  },
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
     },
+  },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          'vendor-charts': ['apexcharts', 'vue3-apexcharts'],
+          'vendor-primevue': ['primevue', '@primevue/themes'],
+          'vendor-graph': ['v-network-graph', 'd3-force'],
+          'vendor-terminal': ['@xterm/xterm', '@xterm/addon-fit'],
+          'vendor-icons': ['lucide-vue-next']
+        }
+      }
+    }
   },
   server: {
     proxy: {
