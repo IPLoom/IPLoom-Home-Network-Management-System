@@ -1,5 +1,7 @@
 import asyncio
+import ipaddress
 import logging
+import re
 import subprocess
 import shutil
 import xml.etree.ElementTree as ET
@@ -7,6 +9,25 @@ from typing import List, Dict, Any, Optional
 from .base import BaseScanner
 
 logger = logging.getLogger(__name__)
+
+_SAFE_HOSTNAME_RE = re.compile(r"^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*$")
+_NMAP_TIMEOUT_SECONDS = 300
+
+
+def _is_valid_scan_target(target: str) -> bool:
+    if not target or target.startswith("-"):
+        return False
+    try:
+        ipaddress.ip_address(target)
+        return True
+    except ValueError:
+        pass
+    try:
+        ipaddress.ip_network(target, strict=False)
+        return True
+    except ValueError:
+        pass
+    return bool(_SAFE_HOSTNAME_RE.match(target))
 
 class AuditScanner(BaseScanner):
     @property
@@ -20,6 +41,9 @@ class AuditScanner(BaseScanner):
         """
         Target should be an IP or hostname.
         """
+        if not _is_valid_scan_target(target):
+            logger.warning(f"Rejected invalid scan target: {target!r}")
+            return []
         if self.is_nmap_available():
             return await self._run_nmap_scan(target)
         else:
@@ -27,13 +51,13 @@ class AuditScanner(BaseScanner):
             return await self._run_socket_scan(target)
 
     async def _run_nmap_scan(self, target: str) -> List[Dict[str, Any]]:
+        process = None
         try:
             # -sV: Service/Version detection
             # -T4: Aggressive timing
             # -oX -: Output to XML to stdout
-            # -p-: Scan all ports (or top 1000 if preferred)
-            # For "Audit", we'll do top 1000 ports by default
-            cmd = ["nmap", "-sV", "-T4", "-oX", "-", target]
+            # --: End of options to prevent argument injection
+            cmd = ["nmap", "-sV", "-T4", "-oX", "-", "--", target]
             
             logger.info(f"Running Nmap scan for {target}...")
             process = await asyncio.create_subprocess_exec(
@@ -41,13 +65,19 @@ class AuditScanner(BaseScanner):
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE
             )
-            stdout, stderr = await process.communicate()
+            try:
+                stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=_NMAP_TIMEOUT_SECONDS)
+            except asyncio.TimeoutError:
+                process.kill()
+                await process.wait()
+                logger.error(f"Nmap scan timed out after {_NMAP_TIMEOUT_SECONDS}s for {target}")
+                return []
             
             if process.returncode != 0:
-                logger.error(f"Nmap failed: {stderr.decode()}")
+                logger.error(f"Nmap failed: {stderr.decode(errors='replace')}")
                 return []
 
-            return self._parse_nmap_xml(stdout.decode())
+            return self._parse_nmap_xml(stdout.decode(errors="replace"))
         except Exception as e:
             logger.error(f"Error during Nmap scan: {e}")
             return []
@@ -57,10 +87,14 @@ class AuditScanner(BaseScanner):
         try:
             root = ET.fromstring(xml_data)
             for host in root.findall("host"):
-                ip = host.find("address[@addrtype='ipv4']").get("addr")
+                addr_elem = host.find("address[@addrtype='ipv4']") or host.find("address[@addrtype='ipv6']")
+                if addr_elem is None:
+                    continue
+                ip = addr_elem.get("addr")
                 ports = []
                 for port_elem in host.findall("ports/port"):
-                    state = port_elem.find("state").get("state")
+                    state_elem = port_elem.find("state")
+                    state = state_elem.get("state") if state_elem is not None else None
                     if state == "open":
                         port_id = int(port_elem.get("portid"))
                         protocol = port_elem.get("protocol")

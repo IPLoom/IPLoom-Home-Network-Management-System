@@ -12,6 +12,10 @@ settings = get_settings()
 
 UPLOAD_DIR = Path(settings.assets_dir)
 
+MAX_ASSET_BYTES = 2 * 1024 * 1024  # 2MB
+ALLOWED_ASSET_EXTS = {'.png', '.jpg', '.jpeg', '.webp'}
+
+
 @router.post("/upload")
 async def upload_asset(
     name: str = Form(...),
@@ -21,10 +25,25 @@ async def upload_asset(
     if type not in ['brand', 'device']:
         raise HTTPException(status_code=400, detail="Invalid asset type. Must be 'brand' or 'device'.")
 
-    # Validate file extension
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Filename is required.")
+
+    # Validate file extension (SVG disallowed to prevent stored XSS on same origin)
     ext = Path(file.filename).suffix.lower()
-    if ext not in ['.svg', '.png', '.jpg', '.jpeg']:
-        raise HTTPException(status_code=400, detail="Invalid file type. Supported: SVG, PNG, JPG.")
+    if ext not in ALLOWED_ASSET_EXTS:
+        raise HTTPException(status_code=400, detail="Invalid file type. Supported: PNG, JPG, WEBP.")
+
+    # Read with size limit
+    chunks = []
+    total_size = 0
+    while True:
+        chunk = await file.read(65536)
+        if not chunk:
+            break
+        total_size += len(chunk)
+        if total_size > MAX_ASSET_BYTES:
+            raise HTTPException(status_code=413, detail="File too large. Maximum size is 2MB.")
+        chunks.append(chunk)
 
     # Save file
     target_dir = UPLOAD_DIR / f"{type}_icons"
@@ -34,7 +53,8 @@ async def upload_asset(
     file_path = target_dir / f"{file_id}{ext}"
     
     with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
+        for chunk in chunks:
+            buffer.write(chunk)
 
     # Relative path for serving
     asset_path = f"/static/{type}_icons/{file_id}{ext}"

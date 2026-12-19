@@ -13,6 +13,21 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 public_router = APIRouter()
 
+MASKED_SECRET = "******"
+_SENSITIVE_KEY_TOKENS = ("password", "secret", "api_key", "token")
+
+
+def _is_sensitive_key(key: str) -> bool:
+    lowered = key.lower()
+    return any(tok in lowered for tok in _SENSITIVE_KEY_TOKENS)
+
+
+def _mask_if_sensitive(key: str, value: str) -> str:
+    if value and _is_sensitive_key(key):
+        return MASKED_SECRET
+    return value
+
+
 @public_router.get("/discover")
 async def discover_network():
     """Attempt to auto-detect local network configuration and services (cached)."""
@@ -24,7 +39,7 @@ async def list_config():
         conn = get_connection()
         try:
             rows = conn.execute("SELECT key, value FROM config").fetchall()
-            return [ConfigItem(key=r[0], value=r[1] or "") for r in rows]
+            return [ConfigItem(key=r[0], value=_mask_if_sensitive(r[0], r[1] or "")) for r in rows]
         finally:
             conn.close()
     return await asyncio.to_thread(query)
@@ -37,7 +52,7 @@ async def get_config_item(key: str):
             row = conn.execute("SELECT key, value FROM config WHERE key = ?", [key]).fetchone()
             if not row:
                 return ConfigItem(key=key, value="")
-            return ConfigItem(key=row[0], value=row[1] or "")
+            return ConfigItem(key=row[0], value=_mask_if_sensitive(row[0], row[1] or ""))
         finally:
             conn.close()
     return await asyncio.to_thread(query)
@@ -47,6 +62,8 @@ async def upsert_config_item(key: str, payload: ConfigUpdate):
     def update():
         conn = get_connection()
         try:
+            if _is_sensitive_key(key) and payload.value == MASKED_SECRET:
+                return
             conn.execute(
                 """
                 INSERT OR REPLACE INTO config (key, value, updated_at)
@@ -55,11 +72,12 @@ async def upsert_config_item(key: str, payload: ConfigUpdate):
                 [key, payload.value],
             )
             conn.commit()
-            logger.info(f"Updated config {key} to {payload.value}")
+            logged_val = MASKED_SECRET if _is_sensitive_key(key) else payload.value
+            logger.info(f"Updated config {key} to {logged_val}")
         finally:
             conn.close()
     await asyncio.to_thread(update)
-    return ConfigItem(key=key, value=payload.value)
+    return ConfigItem(key=key, value=_mask_if_sensitive(key, payload.value))
 
 @router.post("/", response_model=list[ConfigItem])
 async def bulk_update_config(payload: dict[str, Any]):
@@ -76,7 +94,11 @@ async def bulk_update_config(payload: dict[str, Any]):
                     val_str = json.dumps(value)
                 else:
                     val_str = value
-                    
+
+                if _is_sensitive_key(key) and val_str == MASKED_SECRET:
+                    results.append(ConfigItem(key=key, value=MASKED_SECRET))
+                    continue
+
                 conn.execute(
                     """
                     INSERT OR REPLACE INTO config (key, value, updated_at)
@@ -84,7 +106,7 @@ async def bulk_update_config(payload: dict[str, Any]):
                     """,
                     [key, val_str],
                 )
-                results.append(ConfigItem(key=key, value=val_str))
+                results.append(ConfigItem(key=key, value=_mask_if_sensitive(key, val_str)))
             conn.commit()
             logger.info(f"Bulk updated {len(payload)} config items")
             return results, mqtt_changed

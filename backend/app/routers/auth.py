@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from collections import defaultdict
+import time
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from app.core.auth import verify_password, get_password_hash, create_access_token, get_current_user
 from app.core.db import get_connection
@@ -8,26 +10,63 @@ import asyncio
 
 router = APIRouter()
 
+# ponytail: in-memory sliding-window login rate limiter; single-worker process only, upgrade to Redis for multi-worker
+_LOGIN_WINDOW_SECONDS = 60
+_LOGIN_MAX_ATTEMPTS = 10
+_login_attempts: dict[str, list[float]] = defaultdict(list)
+
+
+def _check_login_rate_limit(key: str) -> None:
+    now = time.monotonic()
+    cutoff = now - _LOGIN_WINDOW_SECONDS
+    recent = [ts for ts in _login_attempts[key] if ts > cutoff]
+    _login_attempts[key] = recent
+    if len(recent) >= _LOGIN_MAX_ATTEMPTS:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many failed login attempts. Try again later.",
+        )
+
+
+def _record_failed_login(key: str) -> None:
+    _login_attempts[key].append(time.monotonic())
+
+
 @router.post("/login", response_model=Token)
-async def login(form_data: OAuth2PasswordRequestForm = Depends()):
+async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends()):
+    client_ip = request.client.host if request.client else "unknown"
+    rate_key = f"{client_ip}:{form_data.username}"
+    _check_login_rate_limit(rate_key)
+
     def query():
         conn = get_connection()
         try:
-            row = conn.execute("SELECT username, hashed_password FROM users WHERE username = ?", [form_data.username]).fetchone()
+            row = conn.execute(
+                "SELECT username, hashed_password, is_active FROM users WHERE username = ?",
+                [form_data.username],
+            ).fetchone()
             if not row:
                 return None
-            return {"username": row[0], "hashed_password": row[1]}
+            return {"username": row[0], "hashed_password": row[1], "is_active": bool(row[2])}
         finally:
             conn.close()
             
     user = await asyncio.to_thread(query)
     if not user or not verify_password(form_data.password, user["hashed_password"]):
+        _record_failed_login(rate_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
-    
+
+    if not user["is_active"]:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Inactive user account",
+        )
+
+    _login_attempts.pop(rate_key, None)
     access_token = create_access_token(data={"sub": user["username"]})
     return {"access_token": access_token, "token_type": "bearer"}
 
