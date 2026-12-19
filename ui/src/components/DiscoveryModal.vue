@@ -31,7 +31,7 @@
             <div class="absolute inset-0 rounded-full border-4 border-blue-500/10"></div>
             <div class="absolute inset-0 rounded-full border-t-4 border-blue-500 animate-spin"></div>
             <div class="absolute inset-4 rounded-full bg-blue-500/5 flex items-center justify-center">
-              <div class="text-2xl font-black text-blue-500">{{ progress }}%</div>
+              <div class="text-2xl font-bold text-blue-500">{{ progress }}%</div>
             </div>
           </div>
           <div class="space-y-2">
@@ -45,16 +45,16 @@
           <!-- Stats Summary -->
           <div class="px-8 py-4 bg-blue-50/50 dark:bg-blue-900/10 border-b border-blue-100 dark:border-blue-900/30 flex items-center gap-6">
              <div class="flex items-center gap-2">
-                <span class="text-lg font-black text-blue-600 dark:text-blue-400">{{ results.filter(r => r.is_new).length }}</span>
-                <span class="text-[10px] font-black uppercase tracking-widest text-slate-500">New Devices</span>
+                <span class="text-lg font-bold text-blue-600 dark:text-blue-400">{{ results.filter(r => r.is_new).length }}</span>
+                <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500">New Devices</span>
              </div>
              <div class="flex items-center gap-2">
-                <span class="text-lg font-black text-slate-900 dark:text-white">{{ results.filter(r => r.status === 'MOVED').length }}</span>
-                <span class="text-[10px] font-black uppercase tracking-widest text-slate-500">Moved IP</span>
+                <span class="text-lg font-bold text-slate-900 dark:text-white">{{ results.filter(r => r.status === 'MOVED').length }}</span>
+                <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Moved IP</span>
              </div>
              <div class="flex items-center gap-2">
-                <span class="text-lg font-black text-slate-400">{{ results.filter(r => r.status === 'KNOWN').length }}</span>
-                <span class="text-[10px] font-black uppercase tracking-widest text-slate-500">Known</span>
+                <span class="text-lg font-bold text-slate-400">{{ results.filter(r => r.status === 'KNOWN').length }}</span>
+                <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500">Known</span>
              </div>
           </div>
 
@@ -78,11 +78,11 @@
                 <div>
                   <div class="flex items-center gap-2">
                     <img v-if="device.brand_icon" :src="device.brand_icon" class="w-4 h-4 object-contain" />
-                    <h4 class="text-sm font-black text-slate-900 dark:text-white truncate max-w-[200px]">
+                    <h4 class="text-sm font-bold text-slate-900 dark:text-white truncate max-w-[200px]">
                       {{ device.hostname || 'Unknown Device' }}
                     </h4>
-                    <span v-if="device.status === 'NEW'" class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400 text-[10px] font-black uppercase tracking-widest rounded">New Found</span>
-                    <span v-if="device.status === 'MOVED'" class="px-2 py-0.5 bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 text-[10px] font-black uppercase tracking-widest rounded">IP Moved</span>
+                    <span v-if="device.status === 'NEW'" class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400 text-[10px] font-bold uppercase tracking-widest rounded">New Found</span>
+                    <span v-if="device.status === 'MOVED'" class="px-2 py-0.5 bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 text-[10px] font-bold uppercase tracking-widest rounded">IP Moved</span>
                   </div>
                   <div class="flex items-center gap-3 mt-1">
                     <span class="text-[10px] font-mono text-slate-500">{{ device.ip }}</span>
@@ -97,7 +97,7 @@
                         class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5">
                   <Plus class="w-3.5 h-3.5" /> Add to Map
                 </button>
-                <div v-else class="text-[9px] font-black uppercase tracking-widest text-slate-400 px-4">
+                <div v-else class="text-[10px] font-bold uppercase tracking-widest text-slate-400 px-4">
                   Already in Registry
                 </div>
               </div>
@@ -131,7 +131,7 @@
 </template>
 
 <script setup>
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, onUnmounted } from 'vue'
 import Dialog from 'primevue/dialog'
 import { Radar, X, Loader2, RefreshCw, Plus, Monitor, CheckCircle2 } from 'lucide-vue-next'
 import api from '@/utils/api'
@@ -158,18 +158,31 @@ const results = ref([])
 const scanTime = ref(0)
 const scanError = ref('')
 let abortController = null
+let progressInterval = null
 
-const close = () => {
+const cleanupScan = () => {
+  if (progressInterval) {
+    clearInterval(progressInterval)
+    progressInterval = null
+  }
   if (abortController) {
     abortController.abort()
     abortController = null
   }
+}
+
+const close = () => {
+  cleanupScan()
   scanning.value = false
   emit('close')
 }
 
+onUnmounted(() => {
+  cleanupScan()
+})
+
 const startScan = async () => {
-  if (abortController) abortController.abort()
+  cleanupScan()
   abortController = new AbortController()
   scanning.value = true
   scanError.value = ''
@@ -178,7 +191,7 @@ const startScan = async () => {
   const startTime = Date.now()
 
   // Progress feedback while scanning
-  const interval = setInterval(() => {
+  progressInterval = setInterval(() => {
     if (progress.value < 90) progress.value = Math.min(90, progress.value + Math.floor(Math.random() * 12) + 3)
   }, 600)
 
@@ -193,7 +206,10 @@ const startScan = async () => {
     scanError.value = detail
     notifyError(detail)
   } finally {
-    clearInterval(interval)
+    if (progressInterval) {
+      clearInterval(progressInterval)
+      progressInterval = null
+    }
     abortController = null
     scanning.value = false
   }

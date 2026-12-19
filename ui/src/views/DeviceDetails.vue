@@ -36,7 +36,7 @@
                   :pt="{ content: 'p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl w-[320px] overflow-hidden focus:outline-none' }">
                   <div class="mb-3">
                     <div class="space-y-2">
-                      <label class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 ml-1">Device
+                      <label class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 ml-1">Device
                         Type</label>
                       <div class="relative">
                         <button type="button" @click="toggleCategoryInnerPopover($event)"
@@ -44,7 +44,7 @@
                           class="w-full flex items-center justify-between px-5 py-4 bg-slate-100 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-bold text-slate-900 dark:text-white hover:border-blue-500/50 transition-all group outline-none cursor-pointer">
                           <div class="flex items-center gap-3">
                             <component :is="resolveIcon(form.device_type)" class="w-5 h-5 text-blue-500" />
-                            <span class="text-xs font-black uppercase tracking-widest">{{ form.device_type || 'Select Type' }}</span>
+                            <span class="text-xs font-bold uppercase tracking-widest">{{ form.device_type || 'Select Type' }}</span>
                           </div>
                           <ChevronDown class="w-4 h-4 text-slate-400 group-hover:text-blue-500 transition-all" />
                         </button>
@@ -72,7 +72,7 @@
                   </div>
                   <div class="max-h-[360px] overflow-y-auto overflow-x-hidden pr-1 custom-scrollbar">
                     <div v-for="(icons, category) in groupedIcons" :key="category" class="mb-5">
-                      <h4 class="text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 mb-2.5 px-1">{{
+                      <h4 class="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400 mb-2.5 px-1">{{
                         category }}</h4>
                       <div class="grid grid-cols-4 gap-2">
                         <button v-for="icon in icons" :key="icon.name" type="button"
@@ -98,15 +98,15 @@
               <div class="flex-1 min-w-0">
                 <div class="flex flex-col">
                   <div class="flex items-center gap-2 mb-1">
-                    <span class="text-[9px] font-black uppercase tracking-[0.2em] text-slate-400">Network
+                    <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Network
                       Resource</span>
                     <div class="w-1 h-1 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
-                    <span class="text-[9px] font-black uppercase tracking-[0.2em] text-blue-500">{{ device.ip }}</span>
+                    <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-500">{{ device.ip }}</span>
 
                     <template v-if="device.attributes?.connection_type === 'wireless'">
                       <div class="w-1 h-1 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
                       <div
-                        class="flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.2em] text-blue-500"
+                        class="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.2em] text-blue-500"
                         v-tooltip="device.attributes.wlan_ssid ? `Connected to ${device.attributes.wlan_ssid} (${device.attributes.wlan_rssi} dBm)` : 'Connected via Wi-Fi Wireless'">
                         <Wifi class="w-3 h-3" />
                         <span>WiFi</span>
@@ -115,7 +115,7 @@
                     <template v-else-if="device.attributes?.connection_type === 'wired'">
                       <div class="w-1 h-1 bg-slate-300 dark:bg-slate-700 rounded-full"></div>
                       <div
-                        class="flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.2em] text-emerald-500"
+                        class="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-500"
                         v-tooltip="'Connected via Ethernet LAN'">
                         <Network class="w-3 h-3" />
                         <span>LAN</span>
@@ -149,7 +149,7 @@
 
                     <!-- Block / Unblock Toggle -->
                     <button @click="toggleBlock"
-                      class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[9px] font-black uppercase tracking-wider transition-all border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:border-red-500 hover:text-red-500 cursor-pointer"
+                      class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:border-red-500 hover:text-red-500 cursor-pointer"
                       v-tooltip="device.is_blocked ? 'Unblock Device Access' : 'Block Device Access'">
                       <Ban class="w-3.5 h-3.5" :class="{ 'text-red-500': device.is_blocked }" />
                       <span>{{ device.is_blocked ? 'Blocked' : 'Block' }}</span>
@@ -158,19 +158,19 @@
                     <!-- Block Status Badges -->
                     <template v-if="device.is_blocked">
                       <div v-if="device.is_manual_block"
-                        class="flex items-center gap-1.5 px-2.5 py-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 rounded-lg text-[9px] font-black uppercase tracking-wider"
+                        class="flex items-center gap-1.5 px-2.5 py-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 rounded-lg text-[10px] font-bold uppercase tracking-wider"
                         v-tooltip="'Manually Blocked by Admin'">
                         <Ban class="w-3 h-3" />
                         <span>Manual Block</span>
                       </div>
                       <div v-if="device.is_scheduled_block"
-                        class="flex items-center gap-1.5 px-2.5 py-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 rounded-lg text-[9px] font-black uppercase tracking-wider"
+                        class="flex items-center gap-1.5 px-2.5 py-1 bg-red-500/10 text-red-600 dark:text-red-400 border border-red-500/20 rounded-lg text-[10px] font-bold uppercase tracking-wider"
                         v-tooltip="'Blocked by active internet schedule'">
                         <Clock class="w-3 h-3" />
                         <span>Schedule Block</span>
                       </div>
                       <div v-if="device.is_quota_exceeded"
-                        class="flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 rounded-lg text-[9px] font-black uppercase tracking-wider"
+                        class="flex items-center gap-1.5 px-2.5 py-1 bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 rounded-lg text-[10px] font-bold uppercase tracking-wider"
                         v-tooltip="'Blocked because daily/weekly data limit was exceeded'">
                         <Zap class="w-3 h-3" />
                         <span>Quota Exceeded</span>
@@ -178,7 +178,7 @@
                     </template>
                     <template v-else-if="device.is_manual_unblock && (device.is_scheduled_block || device.is_quota_exceeded)">
                       <div
-                        class="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-lg text-[9px] font-black uppercase tracking-wider"
+                        class="flex items-center gap-1.5 px-2.5 py-1 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded-lg text-[10px] font-bold uppercase tracking-wider"
                         v-tooltip="'Schedules and Quotas are currently bypassed via admin override'">
                         <ShieldCheck class="w-3 h-3" />
                         <span>Override Active</span>
@@ -193,7 +193,7 @@
                           class="w-3.5 h-3.5 object-contain rounded" />
                         <component :is="resolveIcon('shield-question')" v-else class="w-3.5 h-3.5 text-slate-400" />
                         <span
-                          class="text-[9px] font-black uppercase tracking-wider text-slate-500 dark:text-slate-400">{{
+                          class="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">{{
                             form.brand ||
                             'Set Brand' }}</span>
                       </button>
@@ -201,7 +201,7 @@
                       <Popover ref="brandPopover"
                         :pt="{ content: 'p-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl w-[280px] focus:outline-none' }">
                         <div class="mb-3 px-1">
-                          <p class="text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 mb-2 px-1">Identity
+                          <p class="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400 mb-2 px-1">Identity
                             Provider</p>
                           <div class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 dark:bg-slate-900/50 rounded-lg">
                             <Search class="w-3.5 h-3.5 text-slate-400" />
@@ -225,7 +225,7 @@
                               class="flex items-center gap-2 p-2 rounded-lg border transition-all text-left bg-transparent cursor-pointer"
                               :class="form.brand === brand.name ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-900/50'">
                               <img :src="brand.path" class="w-8 h-8 object-contain rounded-lg bg-white p-1" />
-                              <span class="text-[10px] font-black truncate text-slate-700 dark:text-slate-200">{{
+                              <span class="text-[10px] font-bold truncate text-slate-700 dark:text-slate-200">{{
                                 brand.name }}</span>
                             </button>
                           </div>
@@ -343,7 +343,7 @@
                           class="w-full h-9 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 focus:border-blue-500 transition-colors rounded-lg px-3 pr-14 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200" />
                         <div class="absolute right-2.5 top-1/2 -translate-y-1/2">
                           <div
-                            class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[9px] font-semibold uppercase tracking-wider text-slate-500">
+                            class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
                             Local</div>
                         </div>
                       </div>
@@ -449,7 +449,7 @@
                         <Cpu class="w-4 h-4" />
                       </div>
                       <div class="min-w-0">
-                        <div class="text-[9px] font-black uppercase tracking-widest text-slate-400">Vendor</div>
+                        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Vendor</div>
                         <div class="text-xs font-bold text-slate-900 dark:text-white truncate max-w-[120px]">{{
                           device.vendor
                           || 'Generic' }}</div>
@@ -465,7 +465,7 @@
                       </div>
                       <div class="min-w-0 flex-1">
                         <div class="flex items-center justify-between">
-                          <span class="text-[9px] font-black uppercase tracking-widest text-slate-400">MAC</span>
+                          <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">MAC</span>
                           <div v-if="device.mac" class="flex items-center gap-1">
                             <button @click="lookupVendor"
                               class="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
@@ -492,7 +492,7 @@
                         <Calendar class="w-4 h-4" />
                       </div>
                       <div class="min-w-0">
-                        <div class="text-[9px] font-black uppercase tracking-widest text-slate-400">Age</div>
+                        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Age</div>
                         <div class="text-xs font-bold text-slate-900 dark:text-white truncate">{{
                           formatRelativeTime(device.first_seen) }}</div>
                       </div>
@@ -506,7 +506,7 @@
                         <Globe class="w-4 h-4" />
                       </div>
                       <div class="min-w-0">
-                        <div class="text-[9px] font-black uppercase tracking-widest text-slate-400">Node</div>
+                        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Node</div>
                         <div class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ device.internet_path
                           ||
                           'Local Network' }}</div>
@@ -529,7 +529,7 @@
                           <Wifi class="w-4 h-4" />
                         </div>
                         <div class="min-w-0">
-                          <div class="text-[9px] font-black uppercase tracking-widest text-slate-400">Signal (RSSI)
+                          <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Signal (RSSI)
                           </div>
                           <div class="flex items-center gap-2">
                             <div class="text-xs font-bold text-slate-900 dark:text-white">{{ form.attributes?.wlan_rssi
@@ -555,7 +555,7 @@
                           <Radio class="w-4 h-4" />
                         </div>
                         <div class="min-w-0">
-                          <div class="text-[9px] font-black uppercase tracking-widest text-slate-400">Band</div>
+                          <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Band</div>
                           <div class="text-xs font-bold text-slate-900 dark:text-white">{{ form.attributes?.wlan_band ||
                             'Unknown' }}</div>
                         </div>
@@ -569,7 +569,7 @@
                           <Network class="w-4 h-4" />
                         </div>
                         <div class="min-w-0">
-                          <div class="text-[9px] font-black uppercase tracking-widest text-slate-400">Network (SSID)
+                          <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Network (SSID)
                           </div>
                           <div class="text-xs font-bold text-slate-900 dark:text-white truncate max-w-[120px]">{{
                             form.attributes?.wlan_ssid || 'Unknown' }}</div>
@@ -584,7 +584,7 @@
                           <Activity class="w-4 h-4" />
                         </div>
                         <div class="min-w-0">
-                          <div class="text-[9px] font-black uppercase tracking-widest text-slate-400">Link Rate</div>
+                          <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Link Rate</div>
                           <div class="text-xs font-bold text-slate-900 dark:text-white">
                             <template v-if="form.attributes?.wlan_tx_rate">
                               {{ (form.attributes.wlan_tx_rate / 1000).toFixed(0) }} <span
@@ -610,7 +610,7 @@
                     Wi-Fi Connection History
                   </h2>
                   <span
-                    class="px-2.5 py-1 bg-teal-500/10 text-teal-600 dark:text-teal-400 rounded-full text-[10px] font-black tracking-widest uppercase">
+                    class="px-2.5 py-1 bg-teal-500/10 text-teal-600 dark:text-teal-400 rounded-full text-[10px] font-bold tracking-widest uppercase">
                     Deco Mesh Logs
                   </span>
                 </div>
@@ -619,12 +619,12 @@
                   <table class="w-full text-left border-collapse">
                     <thead>
                       <tr class="border-b border-slate-100 dark:border-slate-800/80">
-                        <th class="py-3 px-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Time</th>
-                        <th class="py-3 px-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Deco Node
+                        <th class="py-3 px-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">Time</th>
+                        <th class="py-3 px-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">Deco Node
                         </th>
-                        <th class="py-3 px-4 text-[10px] font-black uppercase tracking-widest text-slate-400">Band</th>
+                        <th class="py-3 px-4 text-[10px] font-bold uppercase tracking-widest text-slate-400">Band</th>
                         <th
-                          class="py-3 px-4 text-[10px] font-black uppercase tracking-widest text-slate-400 text-right">
+                          class="py-3 px-4 text-[10px] font-bold uppercase tracking-widest text-slate-400 text-right">
                           Signal Strength</th>
                       </tr>
                     </thead>
@@ -643,13 +643,13 @@
                         </td>
                         <td class="py-3 px-4">
                           <span
-                            class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                            class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
                             {{ log.band || 'Unknown' }}
                           </span>
                         </td>
                         <td class="py-3 px-4 text-right">
                           <span class="text-xs font-bold mr-2" :class="getRssiClass(log.rssi)">{{ log.rssi }} dBm</span>
-                          <span class="text-[10px] font-black uppercase px-2 py-0.5 rounded-full"
+                          <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full"
                             :class="getRssiBadgeClass(log.rssi)">
                             {{ getRssiLabel(log.rssi) }}
                           </span>
@@ -668,7 +668,7 @@
                     Network Availability History
                   </h2>
                   <div
-                    class="px-3 py-1 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-full text-[10px] font-black tracking-widest uppercase">
+                    class="px-3 py-1 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-full text-[10px] font-bold tracking-widest uppercase">
                     Full Record
                   </div>
                 </div>
@@ -687,7 +687,7 @@
                 <div class="mt-8 pt-8 border-t border-slate-100 dark:border-slate-700/50">
                   <div class="flex items-center justify-between mb-6">
                     <div class="flex items-center gap-4">
-                      <h3 class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 ml-1">Recent Activity
+                      <h3 class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 ml-1">Recent Activity
                         Log
                       </h3>
                       <span class="text-[10px] font-bold text-slate-400">{{ historyTotal }} Events Recorded</span>
@@ -697,7 +697,7 @@
                         class="p-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
                         <ChevronDown class="w-3 h-3 rotate-90" />
                       </button>
-                      <span class="text-[9px] font-bold text-slate-400">
+                      <span class="text-[10px] font-bold text-slate-400">
                         Page {{ historyPage }} of {{ Math.ceil(historyTotal / historyLimit) || 1 }}
                       </span>
                       <button @click="changeHistoryPage(historyPage + 1)"
@@ -717,7 +717,7 @@
                           <component :is="h.status === 'online' ? Wifi : WifiOff" class="w-3.5 h-3.5" />
                         </div>
                         <div>
-                          <span class="text-[9px] font-black uppercase tracking-widest leading-none"
+                          <span class="text-[10px] font-bold uppercase tracking-widest leading-none"
                             :class="h.status === 'online' ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-500 dark:text-slate-400'">
                             {{ h.status }}
                           </span>
@@ -790,7 +790,7 @@
                     <div class="flex items-center gap-3 min-w-0">
                       <div class="w-11 shrink-0 text-center">
                         <div class="text-xs font-bold font-mono text-blue-600 dark:text-blue-400 tabular-nums">{{ port.port }}</div>
-                        <div class="text-[9px] font-semibold text-slate-400 uppercase">{{ port.protocol || 'TCP' }}</div>
+                        <div class="text-[10px] font-semibold text-slate-400 uppercase">{{ port.protocol || 'TCP' }}</div>
                       </div>
                       <div class="min-w-0">
                         <div class="text-xs font-semibold text-slate-900 dark:text-white truncate">{{ port.service || 'Unknown' }}</div>
@@ -860,7 +860,7 @@
                   v-if="device && device.traffic_history && device.traffic_history.length > 0">
                   <div
                     class="bg-emerald-50 dark:bg-emerald-900/20 rounded-lg p-4 border border-emerald-100 dark:border-emerald-800/30">
-                    <div class="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 mb-1">Total
+                    <div class="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 mb-1">Total
                       Download
                     </div>
                     <div class="text-xl font-bold text-slate-900 dark:text-white">{{ formatBytes(totalTraffic.down) }}
@@ -868,7 +868,7 @@
                   </div>
                   <div
                     class="bg-blue-50 dark:bg-blue-900/20 rounded-lg p-4 border border-blue-100 dark:border-blue-800/30">
-                    <div class="text-[10px] font-black uppercase text-blue-600 dark:text-blue-400 mb-1">Total Upload
+                    <div class="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400 mb-1">Total Upload
                     </div>
                     <div class="text-xl font-bold text-slate-900 dark:text-white">{{ formatBytes(totalTraffic.up) }}
                     </div>
@@ -892,7 +892,7 @@
                   <div class="flex items-center gap-2">
                     <ShieldCheck v-if="dnsDeviceStats && dnsDeviceStats.blocked === 0 && dnsDeviceStats.total > 0"
                       class="w-4 h-4 text-emerald-500"></ShieldCheck>
-                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">Security Audit</span>
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Security Audit</span>
                   </div>
                 </div>
 
@@ -901,19 +901,19 @@
                   <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
                     <div
                       class="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-100 dark:border-slate-800">
-                      <div class="text-[10px] font-black uppercase text-slate-400 mb-1">Total Queries</div>
+                      <div class="text-[10px] font-bold uppercase text-slate-400 mb-1">Total Queries</div>
                       <div class="text-2xl font-bold text-slate-900 dark:text-white">{{ dnsDeviceStats.total }}</div>
                       <div class="text-[10px] text-slate-500 mt-1">Last 24 Hours</div>
                     </div>
                     <div
                       class="p-4 bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-100 dark:border-red-800/30">
-                      <div class="text-[10px] font-black uppercase text-red-600 dark:text-red-400 mb-1">Blocked</div>
+                      <div class="text-[10px] font-bold uppercase text-red-600 dark:text-red-400 mb-1">Blocked</div>
                       <div class="text-2xl font-bold text-red-700 dark:text-red-400">{{ dnsDeviceStats.blocked }}</div>
                       <div class="text-[10px] text-red-500/60 mt-1">Filtered by Policy</div>
                     </div>
                     <div
                       class="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-800/30">
-                      <div class="text-[10px] font-black uppercase text-blue-600 dark:text-blue-400 mb-1">Block Rate
+                      <div class="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400 mb-1">Block Rate
                       </div>
                       <div class="text-2xl font-bold text-slate-900 dark:text-white">{{ dnsDeviceStats.block_rate }}%
                       </div>
@@ -921,7 +921,7 @@
                     </div>
                     <div
                       class="p-4 bg-emerald-50 dark:bg-emerald-900/20 rounded-lg border border-emerald-100 dark:border-emerald-800/30">
-                      <div class="text-[10px] font-black uppercase text-emerald-600 dark:text-emerald-400 mb-1">Avg
+                      <div class="text-[10px] font-bold uppercase text-emerald-600 dark:text-emerald-400 mb-1">Avg
                         Latency
                       </div>
                       <div class="text-2xl font-bold text-slate-900 dark:text-white">{{ dnsDeviceStats.avg_latency
@@ -942,7 +942,7 @@
                           {{ dnsDeviceStats.block_rate < 5 ? 'Excellent' : dnsDeviceStats.block_rate < 15 ? 'Good'
                             : 'Needs Review' }} </span>
                       </div>
-                      <span class="text-xs font-black"
+                      <span class="text-xs font-bold"
                         :class="dnsDeviceStats.blocked > 0 ? 'text-amber-500' : 'text-emerald-500'">
                         {{ Math.max(0, 100 - dnsDeviceStats.block_rate) }}%
                       </span>
@@ -958,7 +958,7 @@
                   <div class="space-y-4">
                     <div class="flex items-center justify-between px-1">
                       <div class="flex items-center gap-4">
-                        <h3 class="text-[10px] font-black uppercase tracking-widest text-slate-400">Live Query Stream
+                        <h3 class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Live Query Stream
                         </h3>
                         <span class="text-[10px] font-bold text-slate-400">{{ dnsTotal }} Queries Recorded</span>
                       </div>
@@ -967,7 +967,7 @@
                           class="p-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
                           <ChevronDown class="w-3 h-3 rotate-90" />
                         </button>
-                        <span class="text-[9px] font-bold text-slate-400">
+                        <span class="text-[10px] font-bold text-slate-400">
                           Page {{ dnsPage }} of {{ Math.ceil(dnsTotal / dnsLimit) || 1 }}
                         </span>
                         <button @click="changeDnsPage(dnsPage + 1)"
@@ -1016,15 +1016,15 @@
                               <td class="py-2.5 px-4">
                                 <div class="flex items-center gap-2">
                                   <span v-if="log.is_blocked"
-                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/50">
+                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-red-100 dark:bg-red-900/30 text-red-600 dark:text-red-400 border border-red-200 dark:border-red-800/50">
                                     Block
                                   </span>
                                   <span v-else-if="log.status === 'Rewrite'"
-                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/50">
+                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/50">
                                     Rewr
                                   </span>
                                   <span v-else
-                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-black uppercase bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50">
+                                    class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800/50">
                                     Allow
                                   </span>
                                 </div>
@@ -1063,20 +1063,20 @@
               <AlertTriangle v-if="accessStatus && !accessStatus.is_manual_unblock && (accessStatus.is_exceeded || accessStatus.is_manual_block || accessStatus.is_scheduled_block)" class="w-5 h-5 text-amber-500 mt-0.5 shrink-0" />
               <ShieldCheck v-else class="w-5 h-5 text-emerald-500 mt-0.5 shrink-0" />
               <div class="text-xs">
-                <span v-if="accessStatus && accessStatus.is_manual_unblock" class="font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mr-3">Access Permitted (Override Active)</span>
-                <span v-else-if="accessStatus && (accessStatus.is_exceeded || accessStatus.is_manual_block || accessStatus.is_scheduled_block)" class="font-black text-amber-600 dark:text-amber-400 uppercase tracking-widest mr-3">Active Blocks:</span>
-                <span v-else class="font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mr-3">Access Permitted</span>
+                <span v-if="accessStatus && accessStatus.is_manual_unblock" class="font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mr-3">Access Permitted (Override Active)</span>
+                <span v-else-if="accessStatus && (accessStatus.is_exceeded || accessStatus.is_manual_block || accessStatus.is_scheduled_block)" class="font-bold text-amber-600 dark:text-amber-400 uppercase tracking-widest mr-3">Active Blocks:</span>
+                <span v-else class="font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mr-3">Access Permitted</span>
                 
                 <div class="flex flex-wrap gap-2 mt-2" v-if="accessStatus && (accessStatus.is_exceeded || accessStatus.is_manual_block || accessStatus.is_scheduled_block)">
-                  <span v-if="accessStatus.is_exceeded" class="px-2 py-1 rounded font-black text-[9px]"
+                  <span v-if="accessStatus.is_exceeded" class="px-2 py-1 rounded font-bold text-[10px]"
                         :class="accessStatus.is_manual_unblock ? 'bg-slate-500/10 text-slate-500 dark:text-slate-400 line-through' : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'">
                     QUOTA EXCEEDED
                   </span>
-                  <span v-if="accessStatus.is_manual_block" class="px-2 py-1 rounded font-black text-[9px]"
+                  <span v-if="accessStatus.is_manual_block" class="px-2 py-1 rounded font-bold text-[10px]"
                         :class="accessStatus.is_manual_unblock ? 'bg-slate-500/10 text-slate-500 dark:text-slate-400 line-through' : 'bg-red-500/10 text-red-600 dark:text-red-400'">
                     MANUAL BLOCK
                   </span>
-                  <span v-if="accessStatus.is_scheduled_block" class="px-2 py-1 rounded font-black text-[9px]"
+                  <span v-if="accessStatus.is_scheduled_block" class="px-2 py-1 rounded font-bold text-[10px]"
                         :class="accessStatus.is_manual_unblock ? 'bg-slate-500/10 text-slate-500 dark:text-slate-400 line-through' : 'bg-red-500/10 text-red-600 dark:text-red-400'">
                     SCHEDULED DOWNTIME
                   </span>
@@ -1091,14 +1091,14 @@
             <button type="button"
               v-if="accessStatus && (accessStatus.is_exceeded || accessStatus.is_scheduled_block) && !accessStatus.is_manual_unblock"
               @click.stop="isManualOverrideModalOpen = true"
-              class="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-all font-black text-[10px] uppercase tracking-wider shadow-lg shadow-emerald-900/20 shrink-0 border-none cursor-pointer">
+              class="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg transition-all font-bold text-[10px] uppercase tracking-wider shadow-lg shadow-emerald-900/20 shrink-0 border-none cursor-pointer">
               <ShieldCheck class="w-4 h-4" />
               <span>Manually Restore Access</span>
             </button>
             <button type="button"
               v-else-if="accessStatus && accessStatus.is_manual_unblock"
               @click.stop="isUndoOverrideModalOpen = true"
-              class="flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg transition-all font-black text-[10px] uppercase tracking-wider shadow-lg shadow-amber-900/20 shrink-0 border-none cursor-pointer">
+              class="flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg transition-all font-bold text-[10px] uppercase tracking-wider shadow-lg shadow-amber-900/20 shrink-0 border-none cursor-pointer">
               <Ban class="w-4 h-4" />
               <span>Undo Override</span>
             </button>
@@ -1113,6 +1113,16 @@
           </div>
         </div>
       </div>
+    </div>
+  </div>
+  <div v-else-if="deviceLoadError" class="card-base !p-12 text-center space-y-3 max-w-md mx-auto mt-8">
+    <div class="mx-auto w-12 h-12 rounded-full bg-red-500/10 text-red-500 flex items-center justify-center">
+      <ShieldAlert class="w-6 h-6" />
+    </div>
+    <h1 class="text-base font-semibold text-slate-900 dark:text-white">Device Not Found</h1>
+    <p class="text-xs text-slate-500 dark:text-slate-400">{{ deviceLoadError }}</p>
+    <div class="pt-2">
+      <router-link to="/devices" class="btn-primary inline-flex">Back to Devices</router-link>
     </div>
   </div>
   <div v-else class="space-y-4 w-full animate-pulse">
@@ -1187,7 +1197,7 @@
       <div class="flex gap-2.5 p-3.5 bg-amber-500/10 border border-amber-500/20 rounded-lg text-[11px] text-amber-700 dark:text-amber-300">
         <Info class="w-4 h-4 shrink-0 text-amber-500 mt-0.5" />
         <div class="space-y-0.5 font-medium leading-relaxed">
-          <div class="font-bold uppercase tracking-wider text-[9px] text-amber-800 dark:text-amber-400">DNS Sanitization Active</div>
+          <div class="font-bold uppercase tracking-wider text-[10px] text-amber-800 dark:text-amber-400">DNS Sanitization Active</div>
           Spaces and special characters were sanitized to comply with RFC 1123 hostnames. This ensures compatibility and prevents DHCP server crashes.
         </div>
       </div>
@@ -1244,6 +1254,7 @@ const availableIcons = computed(() => systemStore.availableIcons)
 const getIcon = (type) => resolveIcon(systemStore.getIcon(type))
 
 const device = ref(null)
+const deviceLoadError = ref('')
 const showTerminal = ref(false)
 const sshPort = ref(22)
 
@@ -2003,6 +2014,7 @@ watch(() => form.device_type, (newType) => {
 
 const fetchDevice = async () => {
   try {
+    deviceLoadError.value = ''
     const response = await api.get(`/devices/${route.params.id}`)
     device.value = response.data
     setBreadcrumbLabel(device.value.display_name || device.value.name || device.value.ip)
@@ -2019,6 +2031,11 @@ const fetchDevice = async () => {
     })
   } catch (error) {
     console.error('Failed to fetch device details', error)
+    if (!device.value) {
+      deviceLoadError.value = error.response?.status === 404
+        ? 'This device may have been removed or the link is invalid.'
+        : (error.response?.data?.detail || 'Failed to load device details.')
+    }
   }
 }
 

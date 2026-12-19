@@ -897,7 +897,7 @@
 <script setup>
 import { ref, reactive, onMounted, watch, onUnmounted, computed } from 'vue'
 import Dialog from 'primevue/dialog'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import api from '@/utils/api'
 import { getIcon as getIconComponent } from '@/utils/icons'
 import {
@@ -989,6 +989,24 @@ const sectionHasDirty = (tabId) => {
   if (tabId === 'storage') return isDirty('retention')
   return false
 }
+
+const hasAnyDirty = computed(() =>
+  ['discovery', 'mqtt', 'openwrt', 'adguard', 'deco', 'tailscale', 'retention'].some(isDirty)
+)
+
+const handleBeforeUnload = (e) => {
+  if (hasAnyDirty.value) {
+    e.preventDefault()
+    e.returnValue = ''
+  }
+}
+
+onBeforeRouteLeave(() => {
+  if (hasAnyDirty.value) {
+    return window.confirm('You have unsaved settings changes. Leave this page and discard them?')
+  }
+  return true
+})
 
 const discardSection = (key) => {
   for (const field of sectionFields[key]) {
@@ -1835,6 +1853,7 @@ const formatLastRun = (dateStr) => {
 }
 
 onMounted(async () => {
+  window.addEventListener('beforeunload', handleBeforeUnload)
   await Promise.all([
     fetchSettings(),
     fetchStorageStats(),
@@ -1847,6 +1866,7 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
+  window.removeEventListener('beforeunload', handleBeforeUnload)
   if (mqttPollTimer) clearInterval(mqttPollTimer)
 })
 </script>

@@ -136,18 +136,18 @@
         <div class="card-base !p-0 flex-1 relative overflow-hidden">
             <!-- Floating Legend -->
             <div class="absolute top-4 left-4 flex flex-col gap-2.5 bg-white/90 dark:bg-slate-800/90 backdrop-blur-md p-3.5 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 z-10 select-none">
-                <div class="text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 dark:text-slate-500 mb-0.5">Node Status</div>
+                <div class="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400 dark:text-slate-500 mb-0.5">Node Status</div>
                 <div class="flex items-center gap-2">
                     <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.4)]"></div>
-                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Active</span>
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Active</span>
                 </div>
                 <div class="flex items-center gap-2">
                     <div class="w-2.5 h-2.5 rounded-full bg-red-500 shadow-[0_0_10px_rgba(239,68,68,0.4)]"></div>
-                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Threat</span>
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Threat</span>
                 </div>
                 <div class="flex items-center gap-2">
                     <div class="w-2.5 h-2.5 rounded-full bg-amber-500 shadow-[0_0_10px_rgba(245,158,11,0.4)]"></div>
-                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Insecure</span>
+                    <span class="text-[10px] font-bold uppercase tracking-widest text-slate-500 dark:text-slate-400">Insecure</span>
                 </div>
             </div>
             <!-- Loading State -->
@@ -189,13 +189,13 @@
                     <g v-if="nodes[nodeId].block_count > 10" :transform="`translate(${nodes[nodeId].isPort ? 10 : 20}, -${nodes[nodeId].isPort ? 10 : 20})`"
                         :class="{ 'opacity-20': isDimmed(nodes[nodeId]) }">
                         <circle r="8" fill="#ef4444" class="filter drop-shadow-sm" />
-                        <text y="3" text-anchor="middle" fill="white" class="text-[9px] font-black pointer-events-none">!</text>
+                        <text y="3" text-anchor="middle" fill="white" class="text-[10px] font-bold pointer-events-none">!</text>
                     </g>
 
                     <g v-if="nodes[nodeId].isPort && isInsecurePort(nodes[nodeId].port)" :transform="`translate(10, -10)`"
                         :class="{ 'opacity-20': isDimmed(nodes[nodeId]) }">
                         <circle r="6" fill="#f59e0b" />
-                        <text y="2.5" text-anchor="middle" fill="white" class="text-[7px] font-black pointer-events-none">?</text>
+                        <text y="2.5" text-anchor="middle" fill="white" class="text-[7px] font-bold pointer-events-none">?</text>
                     </g>
 
                     <!-- Icon -->
@@ -263,7 +263,7 @@
                                 <component v-else :is="getIcon(selectedNode.icon)" class="w-6 h-6" />
                             </div>
                             <div class="min-w-0">
-                                <h3 class="text-base font-black text-slate-900 dark:text-white truncate">
+                                <h3 class="text-base font-bold text-slate-900 dark:text-white truncate">
                                     {{ selectedNode.name }}
                                 </h3>
                                 <p class="text-[10px] font-mono text-slate-500 uppercase tracking-widest">{{ selectedNode.ip }}</p>
@@ -281,7 +281,7 @@
                             <ShieldAlert class="w-4 h-4" />
                         </div>
                         <div class="min-w-0">
-                            <div class="text-[10px] font-black text-amber-600 dark:text-amber-400 uppercase tracking-widest">Insecure Ports</div>
+                            <div class="text-[10px] font-bold text-amber-600 dark:text-amber-400 uppercase tracking-widest">Insecure Ports</div>
                             <div class="text-xs text-amber-900 dark:text-amber-200 font-medium">Unencrypted services detected</div>
                         </div>
                     </div>
@@ -289,13 +289,13 @@
                     <!-- Live Traffic Stats -->
                     <div class="grid grid-cols-2 gap-3 mb-6">
                         <div class="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-3 border border-slate-100 dark:border-slate-700/50">
-                            <div class="flex items-center gap-1.5 text-[9px] font-black text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mb-1">
+                            <div class="flex items-center gap-1.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-widest mb-1">
                                 <ArrowDown class="w-3 h-3" /> Download
                             </div>
                             <div class="text-[11px] font-bold text-slate-900 dark:text-white">{{ formatBytes(selectedNode.down_rate || 0) }}/s</div>
                         </div>
                         <div class="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-3 border border-slate-100 dark:border-slate-700/50">
-                            <div class="flex items-center gap-1.5 text-[9px] font-black text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-1">
+                            <div class="flex items-center gap-1.5 text-[10px] font-bold text-blue-600 dark:text-blue-400 uppercase tracking-widest mb-1">
                                 <ArrowUp class="w-3 h-3" /> Upload
                             </div>
                             <div class="text-[11px] font-bold text-slate-900 dark:text-white">{{ formatBytes(selectedNode.up_rate || 0) }}/s</div>
@@ -303,7 +303,7 @@
                     </div>
 
                     <router-link :to="`/devices/${selectedNodeId}`" 
-                        class="w-full flex items-center justify-center gap-2 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg text-[11px] font-black uppercase tracking-[0.1em] hover:opacity-90 transition-all shadow-lg">
+                        class="w-full flex items-center justify-center gap-2 py-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg text-[11px] font-bold uppercase tracking-[0.1em] hover:opacity-90 transition-all shadow-lg">
                         Manage Device <ExternalLink class="w-3.5 h-3.5" />
                     </router-link>
 
@@ -313,7 +313,7 @@
                             <AlertTriangle class="w-4 h-4" />
                         </div>
                         <div class="min-w-0">
-                            <div class="text-[10px] font-black text-red-600 dark:text-red-400 uppercase tracking-widest">High Risk Activity</div>
+                            <div class="text-[10px] font-bold text-red-600 dark:text-red-400 uppercase tracking-widest">High Risk Activity</div>
                             <div class="text-xs text-red-900 dark:text-red-200 font-medium">{{ selectedNode.block_count }} DNS threats blocked</div>
                         </div>
                     </div>
@@ -336,7 +336,7 @@
 
             <!-- Floating Tooltip -->
             <div v-if="tooltip.visible && !isMobile" 
-                class="fixed pointer-events-none z-[100] px-3 py-1.5 bg-slate-900/90 backdrop-blur-md text-white text-[10px] font-black uppercase tracking-widest rounded-lg shadow-2xl border border-slate-700/50 flex items-center gap-2"
+                class="fixed pointer-events-none z-[100] px-3 py-1.5 bg-slate-900/90 backdrop-blur-md text-white text-[10px] font-bold uppercase tracking-widest rounded-lg shadow-2xl border border-slate-700/50 flex items-center gap-2"
                 :style="{ left: tooltip.x + 15 + 'px', top: tooltip.y + 15 + 'px' }">
                 <div class="w-1 h-1 rounded-full bg-blue-400"></div>
                 {{ tooltip.content }}
@@ -353,6 +353,7 @@ import api from '@/utils/api'
 import { getIcon } from '@/utils/icons'
 import { formatBytes } from '@/utils/format'
 import { parseUTC } from '@/utils/date'
+import { useTheme } from '@/composables/useTheme'
 import { DateTime } from 'luxon'
 import {
     Loader2, Plus, Minus, RefreshCw, X, ArrowDown, ArrowUp, ExternalLink, AlertTriangle, Search, ShieldAlert, Filter, ChevronDown, RotateCcw
@@ -364,6 +365,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
 
+const { isDark } = useTheme()
 const nodes = ref<any>({})
 const edges = ref<any>({})
 const loading = ref(true)
@@ -565,16 +567,16 @@ const configs = reactive(
                 visible: true,
                 fontFamily: "Inter, sans-serif",
                 fontSize: 14,
-                color: "#ffffff",
+                color: isDark.value ? "#f1f5f9" : "#0f172a",
             },
         },
         edge: {
             normal: {
                 width: (edge: any) => edge.isPortEdge ? 1 : 2,
                 color: (edge: any) => {
-                    if (edge.isPortEdge) return "rgba(148, 163, 184, 0.15)"
+                    if (edge.isPortEdge) return isDark.value ? "rgba(148, 163, 184, 0.18)" : "rgba(100, 116, 139, 0.25)"
                     if (edge.connection_type === "wireless") return "#0ea5e9"
-                    return "rgba(148, 163, 184, 0.4)"
+                    return isDark.value ? "rgba(148, 163, 184, 0.4)" : "rgba(100, 116, 139, 0.45)"
                 },
                 dasharray: (edge: any) => {
                     if (edge.isPortEdge) return "2 2"
@@ -593,6 +595,12 @@ const configs = reactive(
         }
     })
 )
+
+watch(isDark, (dark) => {
+    if (configs.node?.label) {
+        configs.node.label.color = dark ? "#f1f5f9" : "#0f172a"
+    }
+})
 
 const eventHandlers: vNG.EventHandlers = {
     "node:click": ({ node }) => {
