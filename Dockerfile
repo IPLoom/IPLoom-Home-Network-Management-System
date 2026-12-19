@@ -5,6 +5,7 @@ WORKDIR /ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci
 COPY ui/ ./
+ARG VITE_APP_VERSION
 RUN npm run build
 
 # --- Stage 2: Final Monolithic Image ---

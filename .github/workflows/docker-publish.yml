@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   packages: write
 
 jobs:
@@ -35,15 +35,7 @@ jobs:
         id: get_version
         run: |
           VERSION=$(tr -d '\r\n' < VERSION)
-          echo "CURRENT_VERSION=$VERSION" >> $GITHUB_OUTPUT
-
-          # Increment patch version
-          BASE=$(echo $VERSION | cut -d. -f1-2)
-          PATCH=$(echo $VERSION | cut -d. -f3)
-          NEW_PATCH=$((PATCH + 1))
-          NEW_VERSION="$BASE.$NEW_PATCH"
-          echo "NEW_VERSION=$NEW_VERSION" >> $GITHUB_OUTPUT
-          echo $NEW_VERSION > VERSION
+          echo "VERSION=$VERSION" >> $GITHUB_OUTPUT
 
       - name: Extract metadata (tags, labels) for Docker
         id: meta
@@ -52,7 +44,7 @@ jobs:
           images: ghcr.io/iploom/iploom
           tags: |
             type=raw,value=latest
-            type=raw,value=${{ steps.get_version.outputs.NEW_VERSION }}
+            type=raw,value=${{ steps.get_version.outputs.VERSION }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
 
@@ -64,13 +56,7 @@ jobs:
           platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VITE_APP_VERSION=v${{ steps.get_version.outputs.VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      - name: Commit and push VERSION update
-        run: |
-          git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add VERSION
-          git commit -m "chore: bump version to ${{ steps.get_version.outputs.NEW_VERSION }} [skip ci]"
-          git push
