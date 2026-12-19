@@ -460,7 +460,7 @@
 <script setup>
 import { ref, onMounted, computed, onUnmounted, watch } from 'vue'
 import api from '@/utils/api'
-import * as LucideIcons from 'lucide-vue-next'
+import { getIcon } from '@/utils/icons'
 import {
   Database, Wifi, WifiOff, ShieldAlert, Activity, RefreshCw,
   Layers, ArrowDown, ArrowUp, Zap, HelpCircle, Lock, ShieldCheck, Search, Globe
@@ -565,12 +565,6 @@ const maxConsumerTotal = computed(() => {
   if (topConsumers.value.length === 0) return 0
   return Math.max(...topConsumers.value.map(d => d.total || 0))
 })
-
-const getIcon = (name) => {
-  if (!name) return HelpCircle
-  const camel = name.split('-').map(p => p.charAt(0).toUpperCase() + p.slice(1)).join('')
-  return LucideIcons[camel] || LucideIcons[name] || HelpCircle
-}
 
 const formatTime = (ts) => formatRelativeTime(ts)
 

@@ -336,30 +336,28 @@ import TrafficSparkline from '@/components/TrafficSparkline.vue'
 import { getIcon } from '@/utils/icons'
 import { formatRelativeTime } from '@/utils/date'
 import { DateTime } from 'luxon'
-import * as LucideIcons from 'lucide-vue-next'
+import {
+  ChevronDown,
+  ChevronRight,
+  ShieldAlert,
+  ShieldCheck,
+  Wifi,
+  Network,
+  Ban,
+  Clock,
+  Zap,
+  Eye,
+  Pencil,
+  Trash2,
+  Loader2,
+  ArrowUpDown,
+  ChevronUp,
+  MoreVertical
+} from 'lucide-vue-next'
 
 // PrimeVue components
 import Button from 'primevue/button'
 import Menu from 'primevue/menu'
-
-const { 
-  ChevronDown, 
-  ChevronRight, 
-  ShieldAlert, 
-  ShieldCheck, 
-  Wifi, 
-  Network, 
-  Ban, 
-  Clock, 
-  Zap, 
-  Eye, 
-  Pencil, 
-  Trash2, 
-  Loader2, 
-  ArrowUpDown, 
-  ChevronUp,
-  MoreVertical
-} = LucideIcons
 
 const props = defineProps({
   devices: {

@@ -429,12 +429,11 @@
 import { ref, onMounted, computed, watch } from 'vue'
 import api from '@/utils/api'
 import { formatRelativeTime, formatDate, parseUTC, DateTime } from '@/utils/date'
-import * as LucideIcons from 'lucide-vue-next'
-const {
+import {
   RefreshCw, Search, Activity, ArrowRightCircle, X, Loader2, ZapOff, Inbox,
   ChevronDown, ChevronUp, Wifi, WifiOff,
   Network, BarChart2
-} = LucideIcons
+} from 'lucide-vue-next'
 import { getIcon } from '@/utils/icons'
 import { useNotifications } from '@/composables/useNotifications'
 import { useWebSockets } from '@/composables/useWebSockets'

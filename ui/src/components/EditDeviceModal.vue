@@ -275,7 +275,11 @@ const systemStore = useSystemStore()
 
 const props = defineProps({
     isOpen: Boolean,
-    device: Object
+    device: Object,
+    apiPrefix: {
+        type: String,
+        default: '/devices'
+    }
 })
 
 const emit = defineEmits(['close', 'save'])
@@ -412,7 +416,7 @@ const saveDevice = async () => {
     if (!props.device) return
     isSaving.value = true
     try {
-        const response = await api.patch(`/devices/${props.device.id}`, form.value)
+        const response = await api.patch(`${props.apiPrefix}/${props.device.id}`, form.value)
         notifySuccess('Device updated successfully')
         emit('save', response.data)
         closeModal()

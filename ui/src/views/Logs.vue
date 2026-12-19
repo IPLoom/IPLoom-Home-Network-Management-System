@@ -327,10 +327,9 @@
 <script setup lang="ts">
 import { ref, onMounted, watch, computed, onUnmounted } from 'vue'
 import api from '@/utils/api'
-import * as LucideIcons from 'lucide-vue-next'
+import { RefreshCw, Search, Filter, ChevronDown, Activity, Trash2, Cog, ShieldCheck, Router, Network, Radar, X } from 'lucide-vue-next'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import ScanHistoryTab from '@/components/ScanHistoryTab.vue'
-const { RefreshCw, Search, Filter, ChevronDown, Activity, Trash2, Cog, ShieldCheck, Router, Network, Radar, X } = LucideIcons
 import { useNotifications } from '@/composables/useNotifications'
 import { useWebSockets } from '@/composables/useWebSockets'
 import { formatDate } from '@/utils/date'

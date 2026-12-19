@@ -1198,7 +1198,7 @@
 <script setup>
 import { ref, reactive, onMounted, watch, onUnmounted, computed } from 'vue'
 import api from '@/utils/api'
-import * as LucideIcons from 'lucide-vue-next'
+import { getIcon as getIconComponent } from '@/utils/icons'
 import { Save, RotateCcw, Trash2, AlertTriangle, Loader2, Plus, Fingerprint, Pencil, Trash, X, Check, Search, ShieldCheck, Tag, Settings2, Layout, ChevronDown, Download, Upload, Database, Wifi, Cloud } from 'lucide-vue-next'
 
 import { useNotifications } from '@/composables/useNotifications'
@@ -1431,13 +1431,6 @@ const availableIcons = [
   'waves', 'speaker', 'play', 'printer', 'hard-drive', 'gamepad-2',
   'play-circle', 'home', 'settings', 'shield-check', 'help-circle'
 ]
-
-const getIconComponent = (name) => {
-  if (!name) return LucideIcons.HelpCircle
-  // Convert kebab to PascalCase (e.g., 'play-circle' -> 'PlayCircle')
-  const camel = name.split('-').map(p => p.charAt(0).toUpperCase() + p.slice(1)).join('')
-  return LucideIcons[camel] || LucideIcons[name] || LucideIcons.HelpCircle
-}
 
 const { notifySuccess, notifyError } = useNotifications()
 

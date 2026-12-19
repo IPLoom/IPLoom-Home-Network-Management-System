@@ -91,6 +91,7 @@
         <EditDeviceModal 
           :isOpen="isEditModalOpen" 
           :device="deviceToEdit" 
+          apiPrefix="/integrations/tailscale/devices"
           @close="isEditModalOpen = false"
           @save="handleDeviceSaved" 
         />

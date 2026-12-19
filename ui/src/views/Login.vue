@@ -24,7 +24,7 @@
 
       <!-- Footer Info -->
       <div class="absolute bottom-8 left-1/2 -translate-x-1/2 text-center w-full">
-        <p class="text-[9px] text-slate-300 uppercase font-black tracking-[0.4em]">Hardware Secured • v0.4.0</p>
+        <p class="text-[9px] text-slate-300 uppercase font-black tracking-[0.4em]">Hardware Secured • {{ appVersion }}</p>
       </div>
     </div>
 
@@ -206,6 +206,7 @@ import { User as UserIcon, Lock as LockIcon, Loader2, ShieldAlert, Eye, EyeOff, 
 
 const router = useRouter()
 const authStore = useAuthStore()
+const appVersion = import.meta.env.VITE_APP_VERSION || 'v1.0.1'
 
 const showPassword = ref(false)
 const showConfirmPassword = ref(false)

@@ -216,7 +216,10 @@ const connect = async () => {
         connecting.value = false
     }
 
-    term.onData(data => {
+    if (term._iploomDataDisposable) {
+        term._iploomDataDisposable.dispose()
+    }
+    term._iploomDataDisposable = term.onData(data => {
         if (ws && ws.readyState === WebSocket.OPEN) {
             ws.send(data)
         }

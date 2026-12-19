@@ -265,8 +265,7 @@ import DiscoveryModal from '@/components/DiscoveryModal.vue'
 import DeviceTable from '@/components/DeviceTable.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import { getIcon } from '@/utils/icons'
-import * as LucideIcons from 'lucide-vue-next'
-const { Download, Upload, RefreshCw, Loader2, Search, ChevronUp, ChevronDown, ChevronRight, ArrowUpDown, Activity, Wifi, Network, Database, ZapOff, Ticket, Filter, Layers, ShieldCheck, ShieldAlert, Radar, Ban, Zap, Clock } = LucideIcons
+import { Download, Upload, RefreshCw, Loader2, Search, ChevronUp, ChevronDown, ChevronRight, ArrowUpDown, Activity, Wifi, Network, Database, ZapOff, Ticket, Filter, Layers, ShieldCheck, ShieldAlert, Radar, Ban, Zap, Clock } from 'lucide-vue-next'
 import { DateTime } from 'luxon'
 import { formatRelativeTime, parseUTC } from '@/utils/date'
 import { useNotifications } from '@/composables/useNotifications'
@@ -404,7 +403,7 @@ const deviceStats = computed(() => {
     {
       label: 'Total Devices',
       value: globalStats.value.total,
-      icon: LucideIcons.Database,
+      icon: Database,
       color: '#3b82f6',
       textColor: 'text-blue-500',
       bgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
@@ -415,7 +414,7 @@ const deviceStats = computed(() => {
     {
       label: 'Online',
       value: globalStats.value.online,
-      icon: LucideIcons.Wifi,
+      icon: Wifi,
       color: '#10b981',
       textColor: 'text-emerald-500',
       bgClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400',
@@ -426,7 +425,7 @@ const deviceStats = computed(() => {
     {
       label: 'Offline',
       value: globalStats.value.offline,
-      icon: LucideIcons.ZapOff,
+      icon: ZapOff,
       color: '#f43f5e',
       textColor: 'text-rose-500',
       bgClass: 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400',
@@ -437,7 +436,7 @@ const deviceStats = computed(() => {
     {
       label: 'Top Vendor',
       value: (globalStats.value.top_vendor && typeof globalStats.value.top_vendor === 'string' && globalStats.value.top_vendor.length > 10) ? globalStats.value.top_vendor.substring(0, 8) + '..' : (globalStats.value.top_vendor || 'None'),
-      icon: LucideIcons.Ticket,
+      icon: Ticket,
       color: '#8b5cf6',
       textColor: 'text-violet-500',
       bgClass: 'bg-violet-100 text-violet-600 dark:bg-violet-900/30 dark:text-violet-400',

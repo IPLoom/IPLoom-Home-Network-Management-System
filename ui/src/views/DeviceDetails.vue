@@ -2080,6 +2080,16 @@ onMounted(async () => {
   }, 10000)
 })
 
+watch(() => route.params.id, async (newId, oldId) => {
+  if (newId && newId !== oldId) {
+    await fetchDevice()
+    fetchHistory()
+    fetchDeviceDns()
+    fetchAccessStatus()
+    await fetchSignalHistory()
+  }
+})
+
 onUnmounted(() => {
   if (pollInterval) clearInterval(pollInterval)
 })

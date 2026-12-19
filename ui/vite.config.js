@@ -12,10 +12,6 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '/api': {
-        target: 'http://localhost:8000',
-        changeOrigin: true,
-      },
       '/api/v1/ssh': {
         target: 'http://localhost:8000',
         changeOrigin: true,
@@ -25,6 +21,10 @@ export default defineConfig({
         target: 'http://localhost:8000',
         changeOrigin: true,
         ws: true,
+      },
+      '/api': {
+        target: 'http://localhost:8000',
+        changeOrigin: true,
       },
       '/static': {
         target: 'http://localhost:8000',

@@ -4,9 +4,21 @@ import axios from 'axios'
 // Set base URL for axios if not already set globally
 const API_BASE = import.meta.env.VITE_API_BASE || '/api/v1'
 
+let _setupStatusPromise = null
+
+function _safeReadStoredUser() {
+  try {
+    const raw = localStorage.getItem('user')
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    localStorage.removeItem('user')
+    return null
+  }
+}
+
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    user: JSON.parse(localStorage.getItem('user')) || null,
+    user: _safeReadStoredUser(),
     token: localStorage.getItem('token') || null,
     setupStatus: {
       needs_setup: false,
@@ -26,18 +38,23 @@ export const useAuthStore = defineStore('auth', {
 
   actions: {
     async checkSetupStatus() {
-      if (this.statusLoading) return
+      if (_setupStatusPromise) return _setupStatusPromise
       this.statusLoading = true
-      try {
-        const res = await axios.get(`${API_BASE}/auth/setup-status`)
-        this.setupStatus = res.data
-        this.initialized = true
-        return res.data
-      } catch (err) {
-        console.error('Failed to check setup status', err)
-      } finally {
-        this.statusLoading = false
-      }
+      _setupStatusPromise = (async () => {
+        try {
+          const res = await axios.get(`${API_BASE}/auth/setup-status`)
+          this.setupStatus = res.data
+          this.initialized = true
+          return res.data
+        } catch (err) {
+          console.error('Failed to check setup status', err)
+          return null
+        } finally {
+          this.statusLoading = false
+          _setupStatusPromise = null
+        }
+      })()
+      return _setupStatusPromise
     },
 
     async login(username, password) {
@@ -87,7 +104,9 @@ export const useAuthStore = defineStore('auth', {
         this.user = res.data
         localStorage.setItem('user', JSON.stringify(this.user))
       } catch (err) {
-        this.logout()
+        if (err.response?.status === 401 || err.response?.status === 403) {
+          this.logout()
+        }
       }
     },
 

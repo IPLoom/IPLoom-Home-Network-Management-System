@@ -83,10 +83,9 @@ const router = createRouter({
 router.beforeEach(async (to, from, next) => {
   const authStore = useAuthStore()
   
-  // Wait for setup status on first load
-  if (!authStore.setupStatus.checked) {
+  // Wait for setup status on first load (deduplicated with authStore.init())
+  if (!authStore.initialized) {
     await authStore.checkSetupStatus()
-    authStore.setupStatus.checked = true
   }
 
   const isAuthenticated = authStore.isAuthenticated

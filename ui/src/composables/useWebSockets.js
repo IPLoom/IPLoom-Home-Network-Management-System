@@ -8,6 +8,8 @@ const socket = ref(null)
 const connected = ref(false)
 const lastNotification = ref(null)
 let reconnectTimer = null
+let intentionalDisconnect = false
+let reconnectAttempts = 0
 
 export function useWebSockets() {
   const { notifySuccess, notifyError, notifyInfo } = useNotifications()
@@ -22,6 +24,7 @@ export function useWebSockets() {
         return
     }
 
+    intentionalDisconnect = false
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
     const host = window.location.host;
     const wsUrl = `${protocol}//${host}/api/v1/notifications/ws?token=${token}`;
@@ -31,6 +34,7 @@ export function useWebSockets() {
     socket.value.onopen = () => {
       console.log('WebSocket Connected')
       connected.value = true
+      reconnectAttempts = 0
       clearTimeout(reconnectTimer)
     }
 
@@ -49,11 +53,16 @@ export function useWebSockets() {
       }
     }
 
-    socket.value.onclose = () => {
+    socket.value.onclose = (event) => {
       console.log('WebSocket Disconnected')
       connected.value = false
-      // Attempt reconnect after 5 seconds
-      reconnectTimer = setTimeout(connect, 5000)
+      // Stop reconnecting on intentional disconnect, auth rejection (1008), or missing token
+      if (intentionalDisconnect || event?.code === 1008 || !localStorage.getItem('token')) {
+        return
+      }
+      const delay = Math.min(30000, 2000 * Math.pow(2, reconnectAttempts))
+      reconnectAttempts += 1
+      reconnectTimer = setTimeout(connect, delay)
     }
 
     socket.value.onerror = (err) => {
@@ -109,11 +118,13 @@ export function useWebSockets() {
   }
 
   const disconnect = () => {
+    intentionalDisconnect = true
+    clearTimeout(reconnectTimer)
     if (socket.value) {
       socket.value.close()
       socket.value = null
     }
-    clearTimeout(reconnectTimer)
+    connected.value = false
   }
 
   return {

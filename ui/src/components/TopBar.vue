@@ -179,7 +179,7 @@
                                             <div class="flex-1 min-w-0">
                                                 <div class="flex items-center justify-between gap-2">
                                                     <span class="text-[10px] font-black uppercase tracking-tighter text-slate-400">{{ event.task_type?.replace('_', ' ') || 'System' }}</span>
-                                                    <span class="text-[9px] text-slate-400">{{ formatRelativeTime(parseUTC(event.created_at)) }}</span>
+                                                    <span class="text-[9px] text-slate-400">{{ formatRelativeTime(event.created_at) }}</span>
                                                 </div>
                                                 <p class="text-xs font-medium text-slate-900 dark:text-slate-100 line-clamp-2 mt-0.5 leading-snug">{{ event.message }}</p>
                                             </div>
@@ -388,23 +388,23 @@ const getEventColor = (level) => {
 }
 
 const toggleNotifications = (event) => {
-    notificationsPopover.value.toggle(event)
-    newDevicesPopover.value.hide()
-    userMenuPopover.value.hide()
+    notificationsPopover.value?.toggle(event)
+    newDevicesPopover.value?.hide()
+    userMenuPopover.value?.hide()
     showResults.value = false
     notificationStore.fetchNotifications(true)
     notificationStore.fetchUnreadCount()
 }
 
 const toggleUserMenu = (event) => {
-    userMenuPopover.value.toggle(event)
-    newDevicesPopover.value.hide()
-    notificationsPopover.value.hide()
+    userMenuPopover.value?.toggle(event)
+    newDevicesPopover.value?.hide()
+    notificationsPopover.value?.hide()
     showResults.value = false
 }
 
 const handleLogout = () => {
-    userMenuPopover.value.hide()
+    userMenuPopover.value?.hide()
     authStore.logout()
     router.push('/login')
 }
@@ -465,7 +465,7 @@ const clearSearch = () => {
 
 const goToDevice = (device) => {
     showResults.value = false
-    newDevicesPopover.value.hide()
+    newDevicesPopover.value?.hide()
     router.push({ name: 'DeviceDetails', params: { id: device.id } })
 }
 
