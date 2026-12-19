@@ -24,54 +24,68 @@ const routes = [
       {
         path: '',
         name: 'Dashboard',
-        component: Dashboard
+        component: Dashboard,
+        meta: { title: 'Dashboard', breadcrumbs: [] }
       },
       {
         path: 'devices',
         name: 'Devices',
-        component: () => import('@/views/DeviceList.vue')
+        component: () => import('@/views/DeviceList.vue'),
+        meta: { title: 'Devices', breadcrumbs: [{ label: 'Devices' }] }
       },
       {
         path: 'devices/:id',
         name: 'DeviceDetails',
-        component: () => import('@/views/DeviceDetails.vue')
+        component: () => import('@/views/DeviceDetails.vue'),
+        meta: { title: 'Device Details', breadcrumbs: [{ label: 'Devices', to: '/devices' }, { label: 'Device Details' }] }
       },
       {
         path: 'occupancy',
         name: 'Occupancy',
-        component: () => import('@/views/Occupancy.vue')
+        component: () => import('@/views/Occupancy.vue'),
+        meta: { title: 'IP Occupancy', breadcrumbs: [{ label: 'IP Occupancy' }] }
       },
       {
         path: 'settings',
         name: 'Settings',
-        component: () => import('@/views/Settings.vue')
+        component: () => import('@/views/Settings.vue'),
+        meta: { title: 'Settings', breadcrumbs: [{ label: 'Settings' }] }
       },
       {
         path: 'events',
         name: 'Events',
-        component: () => import('@/views/Events.vue')
+        component: () => import('@/views/Events.vue'),
+        meta: { title: 'Events', breadcrumbs: [{ label: 'Events' }] }
       },
       {
         path: 'analytics',
         name: 'Analytics',
-        component: () => import('@/views/Analytics.vue')
+        component: () => import('@/views/Analytics.vue'),
+        meta: { title: 'Analytics', breadcrumbs: [{ label: 'Analytics' }] }
       },
       {
         path: 'logs',
         name: 'Logs',
-        component: () => import('@/views/Logs.vue')
+        component: () => import('@/views/Logs.vue'),
+        meta: { title: 'Logs & Activity', breadcrumbs: [{ label: 'Logs & Activity' }] }
       },
       {
         path: 'topology',
         name: 'Topology',
-        component: () => import('@/views/Topology.vue')
+        component: () => import('@/views/Topology.vue'),
+        meta: { title: 'Topology', breadcrumbs: [{ label: 'Topology' }] }
       },
       {
         path: 'integrations',
         name: 'Integrations',
-        component: () => import('@/views/Integrations.vue')
+        component: () => import('@/views/Integrations.vue'),
+        meta: { title: 'Integrations', breadcrumbs: [{ label: 'Integrations' }] }
       }
     ]
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/'
   }
 ]
 
@@ -99,6 +113,11 @@ router.beforeEach(async (to, from, next) => {
   } else {
     next()
   }
+})
+
+router.afterEach((to) => {
+  const title = to.meta?.title
+  document.title = title ? `${title} · IPLoom` : 'IPLoom'
 })
 
 export default router

@@ -41,6 +41,7 @@
             {{ version }}
           </div>
           <button @click="sidebarCollapsed = !sidebarCollapsed"
+            :aria-label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
             class="w-full flex items-center p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
             :class="sidebarCollapsed ? 'justify-center' : 'px-2.5 gap-2.5'"
             v-tooltip:right="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'">
@@ -51,7 +52,7 @@
       </aside>
 
       <!-- Mobile Menu (PrimeVue Drawer) -->
-      <Drawer v-model:visible="mobileMenuOpen" position="left" class="w-72 bg-white dark:bg-slate-800 border-r border-slate-200 dark:border-slate-700/80">
+      <Drawer v-model:visible="mobileMenuOpen" position="left" class="w-72 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800">
         <template #header>
           <AppLogo class="scale-95 origin-left" />
         </template>
@@ -59,10 +60,10 @@
           <nav class="flex-1 overflow-y-auto px-2">
             <ul class="space-y-1">
               <li v-for="item in navItems" :key="item.name">
-                <router-link :to="item.path" @click="mobileMenuOpen = false" class="nav-item flex items-center justify-between !px-4 !py-3.5" :class="[
+                <router-link :to="item.path" @click="mobileMenuOpen = false" class="nav-item flex items-center justify-between !px-4 !py-3" :class="[
                   $route.path === item.path || ($route.path.startsWith(item.path) && item.path !== '/')
-                    ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold border-l-2 border-blue-500'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50'
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-semibold shadow-sm'
+                    : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
                 ]">
                   <div class="flex items-center">
                     <component :is="item.icon" class="h-5 w-5 mr-3 flex-shrink-0" />
@@ -82,6 +83,7 @@
       <!-- Main Content Area -->
       <main class="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950/60">
         <div class="max-w-full mx-auto px-4 sm:px-6 py-4">
+          <Breadcrumbs />
           <router-view />
         </div>
       </main>
@@ -96,6 +98,7 @@
 import { ref, onMounted, watch, computed } from 'vue'
 import AppLogo from './AppLogo.vue'
 import TopBar from './TopBar.vue'
+import Breadcrumbs from './Breadcrumbs.vue'
 import NotificationToast from './NotificationToast.vue'
 import { useWebSockets } from '@/composables/useWebSockets'
 import { useNotifications } from '@/composables/useNotifications'
@@ -126,7 +129,10 @@ import {
   Blocks
 } from 'lucide-vue-next'
 
-const sidebarCollapsed = ref(true)
+const sidebarCollapsed = ref(localStorage.getItem('sidebarCollapsed') !== 'false')
+watch(sidebarCollapsed, (val) => {
+  localStorage.setItem('sidebarCollapsed', String(val))
+})
 const mobileMenuOpen = ref(false)
 const version = import.meta.env.VITE_APP_VERSION || 'v1.0.4'
 
