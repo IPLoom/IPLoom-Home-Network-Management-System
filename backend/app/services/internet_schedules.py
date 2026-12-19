@@ -117,6 +117,21 @@ def is_time_in_range(start: str, end: str, current: str) -> bool:
     else: # Overnight window (e.g. 22:00 to 06:00)
         return current >= start or current < end
 
+
+def is_schedule_active(start: str, end: str, days: str, now: datetime) -> bool:
+    """Check whether a schedule window is active at `now`, handling overnight day rollover."""
+    active_days = {d.strip() for d in days.split(",") if d.strip()}
+    current_time = now.strftime("%H:%M")
+    current_day = str(now.weekday())
+    if start <= end:
+        return current_day in active_days and start <= current_time < end
+    # Overnight window (e.g. 22:00 -> 06:00):
+    # Evening portion belongs to `current_day`; post-midnight portion belongs to previous day.
+    prev_day = str((now.weekday() - 1) % 7)
+    return (current_day in active_days and current_time >= start) or (
+        prev_day in active_days and current_time < end
+    )
+
 async def check_and_apply_schedules():
     from app.core.db import get_connection
     now = datetime.now()
@@ -158,10 +173,9 @@ async def check_and_apply_schedules():
             
             in_window = False
             for start, end, days in schedules:
-                if current_day in days.split(','):
-                    if is_time_in_range(start, end, current_time):
-                        in_window = True
-                        break
+                if is_schedule_active(start, end, days, now):
+                    in_window = True
+                    break
             devices_in_window[device_id] = (in_window, db_is_scheduled, name, mac)
 
         # 3. Process transitions

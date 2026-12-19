@@ -51,7 +51,6 @@ async def set_device_quota(device_id: str, quota: DeviceQuotaCreate, current_use
             INSERT INTO device_quotas (id, device_id, limit_bytes, period_hours, enabled, last_reset_at)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT (device_id) DO UPDATE SET
-            ON CONFLICT (device_id) DO UPDATE SET
                 limit_bytes = excluded.limit_bytes,
                 period_hours = excluded.period_hours,
                 enabled = excluded.enabled

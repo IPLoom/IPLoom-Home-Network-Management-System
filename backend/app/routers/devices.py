@@ -324,6 +324,32 @@ async def import_devices(devices_data: List[DeviceRead]):
     count = await asyncio.to_thread(sync_import)
     return {"status": "success", "imported": count}
 
+@router.delete("/")
+async def delete_all_devices():
+    def sync_delete_all():
+        conn = get_connection()
+        try:
+            for tbl in (
+                "device_ports",
+                "device_status_history",
+                "device_traffic_history",
+                "device_discovery_sources",
+                "device_quotas",
+                "device_block_schedules",
+                "wifi_signal_history",
+                "devices",
+            ):
+                try:
+                    conn.execute(f"DELETE FROM {tbl}")
+                except Exception:
+                    pass
+            from app.core.db import commit
+            commit()
+        finally:
+            conn.close()
+    await asyncio.to_thread(sync_delete_all)
+    return {"status": "success", "message": "All devices deleted"}
+
 @router.delete("/{device_id}")
 async def delete_device(device_id: str):
     def sync_delete():
@@ -349,12 +375,19 @@ async def onboard_discovered_device(data: Dict[str, Any], current_user: Any = De
     Onboard a newly discovered device. 
     Triggers an immediate deep scan.
     """
+    import ipaddress, re
     ip = data.get("ip")
     mac = data.get("mac")
     hostname = data.get("hostname")
     
     if not ip or not mac:
         raise HTTPException(status_code=400, detail="IP and MAC are required")
+    try:
+        ipaddress.ip_address(str(ip))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid IP address")
+    if not re.match(r"^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", str(mac)):
+        raise HTTPException(status_code=400, detail="Invalid MAC address")
     
     from app.services.devices import upsert_device_from_scan
     from app.services.scans import scan_device

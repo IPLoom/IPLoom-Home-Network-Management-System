@@ -1,7 +1,51 @@
-from fastapi import APIRouter
+import asyncio
+import os
+from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi.responses import FileResponse
+from starlette.background import BackgroundTask
 from app.services.classification import TYPE_TO_ICON, ICON_METADATA, get_custom_assets
+from app.services.system import SystemService
 
 router = APIRouter(tags=["System"])
+
+
+def _cleanup_file(path: str) -> None:
+    try:
+        if os.path.exists(path):
+            os.remove(path)
+    except OSError:
+        pass
+
+
+@router.get("/backup")
+async def download_backup():
+    try:
+        backup_path = await asyncio.to_thread(SystemService.create_backup)
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Backup failed: {e}")
+
+    return FileResponse(
+        path=str(backup_path),
+        filename="network_scanner.duckdb",
+        media_type="application/octet-stream",
+        background=BackgroundTask(_cleanup_file, str(backup_path)),
+    )
+
+
+@router.post("/restore")
+async def restore_backup(file: UploadFile = File(...)):
+    if not file.filename or not file.filename.lower().endswith(".duckdb"):
+        raise HTTPException(status_code=400, detail="Invalid backup file. Expected a .duckdb file.")
+    content = await file.read()
+    if not content:
+        raise HTTPException(status_code=400, detail="Uploaded backup file is empty.")
+    try:
+        await SystemService.restore_backup(content)
+        return {"status": "success", "message": "Database restored successfully"}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"Database restore failed: {e}")
 
 @router.get("/constants")
 async def get_constants():
