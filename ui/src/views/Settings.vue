@@ -777,6 +777,71 @@
           </div>
         </div>
 
+        <!-- Data Retention -->
+        <div class="glass-panel">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg text-amber-600 dark:text-amber-400">
+              <Trash2 class="w-5 h-5" />
+            </div>
+            <div>
+              <h2 class="text-base font-semibold text-slate-900 dark:text-white">Data Retention</h2>
+              <p class="text-xs text-slate-500">Runs nightly at 00:00 · Telemetry rolls to hourly after 7d (0 = keep forever)</p>
+            </div>
+          </div>
+
+          <div class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Scan History</label>
+                <input type="number" min="0" v-model.number="settings.retention_scans_days"
+                  class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                  v-tooltip="'Device online/offline status history'">Device Status</label>
+                <input type="number" min="0" v-model.number="settings.retention_status_history_days"
+                  class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                  v-tooltip="'Traffic & Wi-Fi signal history'">Device Telemetry</label>
+                <input type="number" min="0" v-model.number="settings.retention_history_days"
+                  class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">DNS Logs</label>
+                <input type="number" min="0" v-model.number="settings.retention_dns_days"
+                  class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white" />
+              </div>
+              <div class="col-span-2">
+                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Notifications</label>
+                <input type="number" min="0" v-model.number="settings.retention_notifications_days"
+                  class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white" />
+              </div>
+            </div>
+
+            <div v-if="storageStats" class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
+              <span>Main: <strong class="text-slate-700 dark:text-slate-200">{{ formatStorageBytes(storageStats.main_bytes) }}</strong></span>
+              <span v-if="storageStats.dns_bytes > 0">DNS: <strong class="text-slate-700 dark:text-slate-200">{{ formatStorageBytes(storageStats.dns_bytes) }}</strong></span>
+              <span>Free: <strong class="text-slate-700 dark:text-slate-200">{{ formatStorageBytes(storageStats.free_bytes) }}</strong></span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button @click="runRetentionCleanup" :disabled="pruningData || compactingDb" class="btn-outline justify-center">
+                <Loader2 v-if="pruningData" class="w-4 h-4 animate-spin" />
+                <Trash2 v-else class="w-4 h-4" />
+                <span>{{ pruningData ? 'Cleaning...' : 'Run Cleanup' }}</span>
+              </button>
+              <button @click="runCompactDb" :disabled="compactingDb || pruningData" class="btn-outline justify-center"
+                v-tooltip="'Rebuild DuckDB files to reclaim unused disk space'">
+                <Loader2 v-if="compactingDb" class="w-4 h-4 animate-spin" />
+                <Database v-else class="w-4 h-4" />
+                <span>{{ compactingDb ? 'Compacting...' : 'Compact DB' }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
         <!-- Database Management -->
         <div class="glass-panel">
           <div class="flex items-center gap-3 mb-4">
@@ -1273,7 +1338,12 @@ const settings = reactive({
   tailscale_api_key: '',
   tailscale_tailnet: '',
   tailscale_interval: 15,
-  tailscale_enabled: true
+  tailscale_enabled: true,
+  retention_scans_days: 30,
+  retention_status_history_days: 90,
+  retention_history_days: 30,
+  retention_dns_days: 10,
+  retention_notifications_days: 30
 })
 
 const openWrtStatus = ref(null)
@@ -1305,6 +1375,16 @@ const fetchSettings = async () => {
       settings.mqtt_password = mapping.mqtt_password || ''
       settings.mqtt_enabled = mapping.mqtt_enabled !== 'false'
       settings.last_discovery_run_at = mapping.last_discovery_run_at || ''
+      const parseDays = (v, fallback) => {
+        if (v === undefined || v === null || v === '') return fallback
+        const n = parseInt(v, 10)
+        return Number.isNaN(n) ? fallback : Math.max(0, n)
+      }
+      settings.retention_scans_days = parseDays(mapping.retention_scans_days, 30)
+      settings.retention_status_history_days = parseDays(mapping.retention_status_history_days, 90)
+      settings.retention_history_days = parseDays(mapping.retention_history_days, 30)
+      settings.retention_dns_days = parseDays(mapping.retention_dns_days, 10)
+      settings.retention_notifications_days = parseDays(mapping.retention_notifications_days, 30)
 
       try {
         subnetList.value = JSON.parse(settings.scan_subnets)
@@ -1854,6 +1934,11 @@ const confirmAction = async () => {
       settings.mqtt_base_topic = 'network_scanner'
       settings.mqtt_username = ''
       settings.mqtt_password = ''
+      settings.retention_scans_days = 30
+      settings.retention_status_history_days = 90
+      settings.retention_history_days = 30
+      settings.retention_dns_days = 10
+      settings.retention_notifications_days = 30
       subnetList.value = []
 
       // Save these defaults
@@ -1946,6 +2031,65 @@ const downloadBackup = async () => {
   }
 }
 
+const pruningData = ref(false)
+const compactingDb = ref(false)
+const storageStats = ref(null)
+
+const formatStorageBytes = (bytes) => {
+  if (!bytes || bytes <= 0) return '0 KB'
+  if (bytes >= 1073741824) return `${(bytes / 1073741824).toFixed(2)} GB`
+  if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(2)} MB`
+  return `${(bytes / 1024).toFixed(1)} KB`
+}
+
+const fetchStorageStats = async () => {
+  try {
+    const res = await api.get('/system/storage')
+    if (res.data) storageStats.value = res.data
+  } catch (e) {
+    // non-fatal
+  }
+}
+
+const runRetentionCleanup = async () => {
+  pruningData.value = true
+  try {
+    await api.post('/config/', {
+      retention_scans_days: Math.max(0, parseInt(settings.retention_scans_days, 10) || 0),
+      retention_status_history_days: Math.max(0, parseInt(settings.retention_status_history_days, 10) || 0),
+      retention_history_days: Math.max(0, parseInt(settings.retention_history_days, 10) || 0),
+      retention_dns_days: Math.max(0, parseInt(settings.retention_dns_days, 10) || 0),
+      retention_notifications_days: Math.max(0, parseInt(settings.retention_notifications_days, 10) || 0)
+    })
+    const res = await api.post('/system/prune')
+    const total = res.data?.total_deleted ?? 0
+    notifySuccess(total > 0 ? `Cleanup complete: removed ${total} expired records` : 'Cleanup complete: no expired records found')
+    await fetchStorageStats()
+  } catch (e) {
+    const detail = e.response?.data?.detail || e.message
+    notifyError(`Cleanup failed: ${detail}`)
+  } finally {
+    pruningData.value = false
+  }
+}
+
+const runCompactDb = async () => {
+  compactingDb.value = true
+  try {
+    const res = await api.post('/system/compact')
+    const mainReclaimed = res.data?.main?.reclaimed_bytes ?? 0
+    const dnsReclaimed = res.data?.dns?.reclaimed_bytes ?? 0
+    const totalBytes = mainReclaimed + dnsReclaimed
+    notifySuccess(totalBytes > 0 ? `Compaction complete: reclaimed ${formatStorageBytes(totalBytes)}` : 'Compaction complete: databases already compact')
+    await fetchStorageStats()
+  } catch (e) {
+    const detail = e.response?.data?.detail || e.message
+    notifyError(`Compaction failed: ${detail}`)
+  } finally {
+    compactingDb.value = false
+  }
+}
+
 const triggerRestore = () => {
   restoreFileInput.value.click()
 }
@@ -1997,6 +2141,7 @@ const deleteAsset = (id) => {
 onMounted(async () => {
   await Promise.all([
     fetchSettings(),
+    fetchStorageStats(),
     fetchGist(),
     fetchMqttStatus(),
     fetchRules(),
