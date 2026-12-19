@@ -345,10 +345,12 @@ async def delete_all_devices():
                 "device_ports",
                 "device_status_history",
                 "device_traffic_history",
+                "device_traffic_hourly",
                 "device_discovery_sources",
                 "device_quotas",
                 "device_block_schedules",
                 "wifi_signal_history",
+                "wifi_signal_hourly",
                 "devices",
             ):
                 try:
@@ -359,8 +361,32 @@ async def delete_all_devices():
             commit()
         finally:
             conn.close()
+        _cleanup_dns_for_devices(device_id=None)
     await asyncio.to_thread(sync_delete_all)
     return {"status": "success", "message": "All devices deleted"}
+
+def _cleanup_dns_for_devices(device_id: Optional[str]) -> None:
+    """Remove device DNS history from dns_logs.duckdb if that database exists."""
+    from pathlib import Path
+    from app.core.config import get_settings
+    from app.core.dns_db import commit_dns, get_dns_connection
+
+    dns_path = Path(get_settings().db_path).parent / "dns_logs.duckdb"
+    if not dns_path.exists():
+        return
+    conn_dns = get_dns_connection()
+    try:
+        if device_id is None:
+            conn_dns.execute("DELETE FROM dns_logs")
+            conn_dns.execute("DELETE FROM dns_device_hourly")
+        else:
+            conn_dns.execute("DELETE FROM dns_logs WHERE device_id = ?", [device_id])
+            conn_dns.execute("DELETE FROM dns_device_hourly WHERE device_id = ?", [device_id])
+        commit_dns()
+    except Exception:
+        pass
+    finally:
+        conn_dns.close()
 
 @router.delete("/{device_id}")
 async def delete_device(device_id: str):
@@ -371,11 +397,16 @@ async def delete_device(device_id: str):
             if not row: raise HTTPException(status_code=404, detail="Device not found")
             conn.execute("DELETE FROM device_ports WHERE device_id = ?", [device_id])
             conn.execute("DELETE FROM device_status_history WHERE device_id = ?", [device_id])
+            conn.execute("DELETE FROM device_traffic_history WHERE device_id = ?", [device_id])
+            conn.execute("DELETE FROM device_traffic_hourly WHERE device_id = ?", [device_id])
+            conn.execute("DELETE FROM wifi_signal_history WHERE device_id = ?", [device_id])
+            conn.execute("DELETE FROM wifi_signal_hourly WHERE device_id = ?", [device_id])
             conn.execute("DELETE FROM devices WHERE id = ?", [device_id])
             from app.core.db import commit
             commit()
         finally:
             conn.close()
+        _cleanup_dns_for_devices(device_id=device_id)
     try:
         await asyncio.to_thread(sync_delete)
         return {"status": "success", "message": f"Device {device_id} deleted"}

@@ -10,6 +10,19 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+_TRAFFIC_UNION_CTE = """
+    WITH traffic_all AS (
+        SELECT device_id, hour AS timestamp, down_rate, up_rate
+        FROM device_traffic_hourly
+        WHERE hour >= ? AND hour <= ?
+        UNION ALL
+        SELECT device_id, timestamp, down_rate, up_rate
+        FROM device_traffic_history
+        WHERE timestamp >= ? AND timestamp <= ?
+    )
+"""
+
+
 @router.get("/traffic")
 def get_traffic_analytics(range: str = "24h"):
     """
@@ -20,19 +33,20 @@ def get_traffic_analytics(range: str = "24h"):
     try:
         now = utc_now()
         start_time, end_time, bucket_size, trunc_arg = get_date_range(range, now)
+        bounds = [start_time, end_time, start_time, end_time]
 
         sql = f"""
+            {_TRAFFIC_UNION_CTE}
             SELECT 
                 date_trunc('{trunc_arg}', timestamp) as bucket,
                 SUM(down_rate) as download,
                 SUM(up_rate) as upload
-            FROM device_traffic_history
-            WHERE timestamp >= ? AND timestamp <= ?
+            FROM traffic_all
             GROUP BY bucket
             ORDER BY bucket ASC
         """
         
-        rows = conn.execute(sql, [start_time, end_time]).fetchall()
+        rows = conn.execute(sql, bounds).fetchall()
         
         # Format response
         series = []
@@ -44,14 +58,14 @@ def get_traffic_analytics(range: str = "24h"):
             })
             
         # Calculate totals for the period
-        totals_row = conn.execute("""
+        totals_row = conn.execute(f"""
+            {_TRAFFIC_UNION_CTE}
             SELECT 
                 SUM(down_rate), 
                 SUM(up_rate),
                 COUNT(DISTINCT device_id)
-            FROM device_traffic_history
-            WHERE timestamp >= ? AND timestamp <= ?
-        """, [start_time, end_time]).fetchone()
+            FROM traffic_all
+        """, bounds).fetchone()
         
         return {
             "series": series,
@@ -73,21 +87,21 @@ def get_top_devices(range: str = "24h", limit: int = 5):
     try:
         start_time, end_time, _, _ = get_date_range(range)
         
-        sql = """
+        sql = f"""
+            {_TRAFFIC_UNION_CTE}
             SELECT 
                 d.id, d.name, d.display_name, d.ip, d.icon, d.vendor,
                 SUM(h.down_rate) as total_down,
                 SUM(h.up_rate) as total_up,
                 (SUM(h.down_rate) + SUM(h.up_rate)) as total_usage
-            FROM device_traffic_history h
+            FROM traffic_all h
             JOIN devices d ON h.device_id = d.id
-            WHERE h.timestamp >= ? AND h.timestamp <= ?
             GROUP BY d.id, d.name, d.display_name, d.ip, d.icon, d.vendor
             ORDER BY total_usage DESC
             LIMIT ?
         """
         
-        rows = conn.execute(sql, [start_time, end_time, limit]).fetchall()
+        rows = conn.execute(sql, [start_time, end_time, start_time, end_time, limit]).fetchall()
         
         items = []
         for r in rows:
@@ -114,23 +128,24 @@ def get_usage_details(range: str = "24h", page: int = 1, limit: int = 10):
     conn = get_connection()
     try:
         start_time, end_time, _, _ = get_date_range(range)
+        bounds = [start_time, end_time, start_time, end_time]
 
         offset = (page - 1) * limit
 
         # Base Query
         base_query = """
-            FROM device_traffic_history h
+            FROM traffic_all h
             JOIN devices d ON h.device_id = d.id
-            WHERE h.timestamp >= ? AND h.timestamp <= ?
         """
 
         # Total Count
-        count_sql = f"SELECT COUNT(DISTINCT d.id) {base_query}"
-        total_items = conn.execute(count_sql, [start_time, end_time]).fetchone()[0]
+        count_sql = f"{_TRAFFIC_UNION_CTE} SELECT COUNT(DISTINCT d.id) {base_query}"
+        total_items = conn.execute(count_sql, bounds).fetchone()[0]
         total_pages = (total_items + limit - 1) // limit
 
         # Paginated Data
         data_sql = f"""
+            {_TRAFFIC_UNION_CTE}
             SELECT 
                 d.id, d.name, d.display_name, d.ip, d.icon, d.vendor, d.mac,
                 SUM(h.down_rate) as total_down,
@@ -143,7 +158,7 @@ def get_usage_details(range: str = "24h", page: int = 1, limit: int = 10):
             LIMIT ? OFFSET ?
         """
         
-        rows = conn.execute(data_sql, [start_time, end_time, limit, offset]).fetchall()
+        rows = conn.execute(data_sql, [*bounds, limit, offset]).fetchall()
         
         items = []
         for r in rows:
@@ -223,20 +238,21 @@ def get_category_usage(range: str = "24h"):
     try:
         start_time, end_time, _, _ = get_date_range(range)
         
-        sql = """
+        sql = f"""
+            {_TRAFFIC_UNION_CTE}
             SELECT 
                 d.device_type,
                 SUM(h.down_rate) as total_down,
                 SUM(h.up_rate) as total_up,
                 (SUM(h.down_rate) + SUM(h.up_rate)) as total_usage
-            FROM device_traffic_history h
+            FROM traffic_all h
             JOIN devices d ON h.device_id = d.id
-            WHERE h.timestamp >= ? AND h.timestamp <= ? AND d.device_type IS NOT NULL AND d.device_type != ''
+            WHERE d.device_type IS NOT NULL AND d.device_type != ''
             GROUP BY d.device_type
             ORDER BY total_usage DESC
         """
         
-        rows = conn.execute(sql, [start_time, end_time]).fetchall()
+        rows = conn.execute(sql, [start_time, end_time, start_time, end_time]).fetchall()
         
         items = []
         for r in rows:
@@ -263,7 +279,8 @@ def get_traffic_heatmap(time_range: str = Query("24h", alias="range")):
         
         # Optimized Fetch: Group by Dow, Hour, AND Device
         # This lets us calculate totals AND find top contributors in one pass
-        sql = """
+        sql = f"""
+            {_TRAFFIC_UNION_CTE}
             SELECT 
                 extract('isodow' from h.timestamp) as dow,
                 extract('hour' from h.timestamp) as h,
@@ -271,13 +288,12 @@ def get_traffic_heatmap(time_range: str = Query("24h", alias="range")):
                 d.name,
                 d.display_name,
                 SUM(h.down_rate + h.up_rate) as total
-            FROM device_traffic_history h
+            FROM traffic_all h
             LEFT JOIN devices d ON h.device_id = d.id
-            WHERE h.timestamp >= ? AND h.timestamp <= ?
             GROUP BY extract('isodow' from h.timestamp), extract('hour' from h.timestamp), h.device_id, d.name, d.display_name
         """
         
-        rows = conn.execute(sql, [start_time, end_time]).fetchall()
+        rows = conn.execute(sql, [start_time, end_time, start_time, end_time]).fetchall()
         
         # Python Aggregation
         # matrix[d][h] = { total: 0, devices: [] }
@@ -335,21 +351,34 @@ def get_dns_global_stats(range: str = "24h"):
     Returns KPIs: Total Queries, Blocked, Block %, Avg Response Time
     """
     conn = get_dns_connection()
-    # Note: get_dns_connection returns a cursor on a shared connection.
-    # We do NOT close it.
-    
     start_time, end_time, _, _ = get_date_range(range)
     
     try:
-        # Total & Blocked
+        # Total & Blocked (hourly rollups + recent raw; exclude NULL response_time from avg)
         row = conn.execute("""
+            WITH dns_all AS (
+                SELECT
+                    total_queries,
+                    blocked_queries,
+                    CASE WHEN avg_response_ms IS NOT NULL THEN avg_response_ms * total_queries ELSE 0 END AS ms_sum,
+                    CASE WHEN avg_response_ms IS NOT NULL THEN total_queries ELSE 0 END AS ms_count
+                FROM dns_device_hourly
+                WHERE hour >= ? AND hour <= ?
+                UNION ALL
+                SELECT
+                    1 AS total_queries,
+                    CASE WHEN is_blocked = TRUE THEN 1 ELSE 0 END AS blocked_queries,
+                    COALESCE(response_time, 0) AS ms_sum,
+                    CASE WHEN response_time IS NOT NULL THEN 1 ELSE 0 END AS ms_count
+                FROM dns_logs
+                WHERE timestamp >= ? AND timestamp <= ?
+            )
             SELECT 
-                COUNT(*), 
-                COUNT(CASE WHEN is_blocked = TRUE THEN 1 END),
-                AVG(response_time)
-            FROM dns_logs
-            WHERE timestamp >= ? AND timestamp <= ?
-        """, [start_time, end_time]).fetchone()
+                COALESCE(SUM(total_queries), 0), 
+                COALESCE(SUM(blocked_queries), 0),
+                COALESCE(SUM(ms_sum) / NULLIF(SUM(ms_count), 0), 0)
+            FROM dns_all
+        """, [start_time, end_time, start_time, end_time]).fetchone()
         
         total = row[0] or 0
         blocked = row[1] or 0
@@ -366,6 +395,8 @@ def get_dns_global_stats(range: str = "24h"):
     except Exception as e:
         logger.error(f"DNS Stats Error: {e}")
         return {"total_queries": 0, "blocked_queries": 0, "block_percentage": 0, "avg_response_time": 0}
+    finally:
+        conn.close()
 
 @router.get("/dns/traffic")
 def get_dns_traffic_chart(range: str = "24h"):
@@ -377,15 +408,25 @@ def get_dns_traffic_chart(range: str = "24h"):
     
     try:
         rows = conn.execute(f"""
+            WITH dns_all AS (
+                SELECT hour AS timestamp, total_queries, blocked_queries
+                FROM dns_device_hourly
+                WHERE hour >= ? AND hour <= ?
+                UNION ALL
+                SELECT timestamp,
+                       1 AS total_queries,
+                       CASE WHEN is_blocked = TRUE THEN 1 ELSE 0 END AS blocked_queries
+                FROM dns_logs
+                WHERE timestamp >= ? AND timestamp <= ?
+            )
             SELECT 
                 date_trunc('{trunc}', timestamp) as bucket,
-                COUNT(*) as total,
-                COUNT(CASE WHEN is_blocked = TRUE THEN 1 END) as blocked
-            FROM dns_logs
-            WHERE timestamp >= ? AND timestamp <= ?
+                SUM(total_queries) as total,
+                SUM(blocked_queries) as blocked
+            FROM dns_all
             GROUP BY bucket
             ORDER BY bucket ASC
-        """, [start_time, end_time]).fetchall()
+        """, [start_time, end_time, start_time, end_time]).fetchall()
         
         series = []
         for r in rows:
@@ -399,6 +440,8 @@ def get_dns_traffic_chart(range: str = "24h"):
     except Exception as e:
         logger.error(f"DNS Chart Error: {e}")
         return []
+    finally:
+        conn.close()
 
 @router.get("/dns/top-domains")
 def get_dns_top_domains(range: str = "24h", limit: int = 10, offset: int = 0, type: str = "all"):
@@ -733,19 +776,29 @@ def get_dns_risky_devices(range: str = "24h", limit: int = 5):
     conn_main = get_connection()
     start_time, end_time, _, _ = get_date_range(range)
     try:
-        # Get devices with at least 10 queries to avoid noise
+        # Get devices with at least 10 queries to avoid noise (hourly rollups + recent raw)
         rows = conn_dns.execute("""
+            WITH dns_all AS (
+                SELECT device_id, total_queries, blocked_queries
+                FROM dns_device_hourly
+                WHERE hour >= ? AND hour <= ? AND device_id != ''
+                UNION ALL
+                SELECT device_id,
+                       1 AS total_queries,
+                       CASE WHEN is_blocked = TRUE THEN 1 ELSE 0 END AS blocked_queries
+                FROM dns_logs
+                WHERE timestamp >= ? AND timestamp <= ? AND device_id IS NOT NULL
+            )
             SELECT 
                 device_id,
-                COUNT(*) as total,
-                COUNT(CASE WHEN is_blocked = TRUE THEN 1 END) as blocked
-            FROM dns_logs
-            WHERE timestamp >= ? AND timestamp <= ? AND device_id IS NOT NULL
+                SUM(total_queries) as total,
+                SUM(blocked_queries) as blocked
+            FROM dns_all
             GROUP BY device_id
-            HAVING total >= 10
-            ORDER BY (CAST(blocked AS FLOAT) / total) DESC
+            HAVING SUM(total_queries) >= 10
+            ORDER BY (CAST(SUM(blocked_queries) AS FLOAT) / SUM(total_queries)) DESC
             LIMIT ?
-        """, [start_time, end_time, limit]).fetchall()
+        """, [start_time, end_time, start_time, end_time, limit]).fetchall()
         
         results = []
         for r in rows:
