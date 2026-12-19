@@ -6,45 +6,46 @@
     <div class="flex flex-1 overflow-hidden">
       <!-- Desktop Sidebar -->
       <aside :class="[
-        'hidden md:flex flex-col bg-white dark:bg-slate-800/90 border-r border-slate-200 dark:border-slate-700/60 backdrop-blur-md transition-all duration-300 z-20',
-        sidebarCollapsed ? 'w-16' : 'w-56'
+        'hidden md:flex flex-col bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-all duration-200 z-20',
+        sidebarCollapsed ? 'w-14' : 'w-52'
       ]">
         <!-- Navigation -->
-        <nav class="flex-1 overflow-y-auto py-4 px-2 custom-scrollbar">
-          <ul class="space-y-1">
+        <nav class="flex-1 overflow-y-auto py-2.5 px-2 custom-scrollbar">
+          <ul class="space-y-0.5">
             <li v-for="item in navItems" :key="item.name">
-              <router-link :to="item.path" class="nav-item group flex items-center justify-between" :class="[
+              <router-link :to="item.path" class="nav-item group flex items-center" :class="[
                 $route.path === item.path || ($route.path.startsWith(item.path) && item.path !== '/')
-                  ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 font-bold border-l-2 border-blue-500 rounded-r-xl rounded-l-none'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700/50 rounded-xl'
+                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-semibold shadow-sm'
+                  : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100',
+                sidebarCollapsed ? 'justify-center !px-0 w-9 h-9 mx-auto' : 'justify-between'
               ]" v-tooltip:right="sidebarCollapsed ? item.name : null">
                 <div class="flex items-center">
                   <div class="relative">
-                    <component :is="item.icon" class="h-5 w-5 flex-shrink-0 transition-transform group-hover:scale-105" :class="sidebarCollapsed ? 'mx-auto' : 'mr-3'" />
+                    <component :is="item.icon" class="h-[18px] w-[18px] flex-shrink-0" :class="sidebarCollapsed ? '' : 'mr-2.5'" />
                     <!-- Optional Badge dot on icon for collapsed state -->
-                    <span v-if="sidebarCollapsed && item.badge" 
-                      class="absolute -top-1 -right-1 h-2.5 w-2.5 bg-emerald-500 rounded-full border border-white dark:border-slate-800 animate-pulse"></span>
+                    <span v-if="sidebarCollapsed && item.badge"
+                      class="absolute -top-1 -right-1 h-2 w-2 bg-emerald-500 rounded-full border border-white dark:border-slate-900"></span>
                   </div>
-                  <span v-if="!sidebarCollapsed" class="text-sm tracking-wide">{{ item.name }}</span>
+                  <span v-if="!sidebarCollapsed" class="text-[13px]">{{ item.name }}</span>
                 </div>
-                <Badge v-if="!sidebarCollapsed && item.badge" :value="item.badge" severity="success" class="scale-90" />
+                <Badge v-if="!sidebarCollapsed && item.badge" :value="item.badge" severity="success" class="scale-75 origin-right" />
               </router-link>
             </li>
           </ul>
         </nav>
 
         <!-- Version & Toggle -->
-        <div class="p-3 border-t border-slate-200 dark:border-slate-700/60 space-y-2">
+        <div class="p-2 border-t border-slate-200 dark:border-slate-800 space-y-1">
           <div v-if="!sidebarCollapsed"
-            class="text-[10px] uppercase font-black tracking-widest text-slate-400 dark:text-slate-500 text-center py-1">
+            class="text-[10px] font-medium tracking-wider text-slate-400 dark:text-slate-500 text-center py-0.5">
             {{ version }}
           </div>
           <button @click="sidebarCollapsed = !sidebarCollapsed"
-            class="w-full flex items-center p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700/50 text-slate-500 dark:text-slate-400 transition-all duration-300"
-            :class="sidebarCollapsed ? 'justify-center' : 'px-3 space-x-3'"
+            class="w-full flex items-center p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
+            :class="sidebarCollapsed ? 'justify-center' : 'px-2.5 gap-2.5'"
             v-tooltip:right="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'">
-            <component :is="sidebarCollapsed ? ChevronRightIcon : ChevronLeftIcon" class="h-5 w-5 flex-shrink-0" />
-            <span v-if="!sidebarCollapsed" class="text-sm font-semibold">Collapse</span>
+            <component :is="sidebarCollapsed ? ChevronRight : ChevronLeft" class="h-4 w-4 flex-shrink-0" />
+            <span v-if="!sidebarCollapsed" class="text-xs font-medium">Collapse</span>
           </button>
         </div>
       </aside>
@@ -79,8 +80,8 @@
       </Drawer>
 
       <!-- Main Content Area -->
-      <main class="flex-1 overflow-y-auto bg-slate-50/50 dark:bg-slate-900/50">
-        <div class="max-w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 md:py-8">
+      <main class="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950/60">
+        <div class="max-w-full mx-auto px-4 sm:px-6 py-4">
           <router-view />
         </div>
       </main>
@@ -112,21 +113,18 @@ onMounted(() => {
 })
 
 import {
-  HomeIcon,
-  ComputerDesktopIcon,
-  TableCellsIcon,
-  Cog6ToothIcon,
-  Bars3Icon,
-  XMarkIcon,
-  ListBulletIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  BellIcon,
-  ChartBarIcon,
-  CommandLineIcon,
-  ShareIcon,
-  SquaresPlusIcon
-} from '@heroicons/vue/24/outline'
+  Home,
+  Monitor,
+  Grid3x3,
+  Settings,
+  ChevronLeft,
+  ChevronRight,
+  Bell,
+  BarChart3,
+  Terminal,
+  Share2,
+  Blocks
+} from 'lucide-vue-next'
 
 const sidebarCollapsed = ref(true)
 const mobileMenuOpen = ref(false)
@@ -136,15 +134,15 @@ import { useDeviceStore } from '@/stores/devices'
 const deviceStore = useDeviceStore()
 
 const navItems = computed(() => [
-  { name: 'Dashboard', path: '/', icon: HomeIcon },
-  { name: 'Devices', path: '/devices', icon: ComputerDesktopIcon, badge: deviceStore.stats.new_24h > 0 ? deviceStore.stats.new_24h : null },
-  { name: 'Topology', path: '/topology', icon: ShareIcon },
-  { name: 'Integrations', path: '/integrations', icon: SquaresPlusIcon },
-  { name: 'Events', path: '/events', icon: BellIcon },
-  { name: 'Analytics', path: '/analytics', icon: ChartBarIcon },
-  { name: 'IP Occupancy', path: '/occupancy', icon: TableCellsIcon },
-  { name: 'Logs & Activity', path: '/logs', icon: CommandLineIcon },
-  { name: 'Settings', path: '/settings', icon: Cog6ToothIcon },
+  { name: 'Dashboard', path: '/', icon: Home },
+  { name: 'Devices', path: '/devices', icon: Monitor, badge: deviceStore.stats.new_24h > 0 ? deviceStore.stats.new_24h : null },
+  { name: 'Topology', path: '/topology', icon: Share2 },
+  { name: 'Integrations', path: '/integrations', icon: Blocks },
+  { name: 'Events', path: '/events', icon: Bell },
+  { name: 'Analytics', path: '/analytics', icon: BarChart3 },
+  { name: 'IP Occupancy', path: '/occupancy', icon: Grid3x3 },
+  { name: 'Logs & Activity', path: '/logs', icon: Terminal },
+  { name: 'Settings', path: '/settings', icon: Settings },
 ])
 </script>
 

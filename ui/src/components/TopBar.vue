@@ -1,39 +1,38 @@
 <template>
-    <header class="sticky top-0 z-30 w-full bg-white/80 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800/80 transition-all duration-300">
-        <div class="px-4 sm:px-6 lg:px-8">
-            <div class="flex h-16 items-center justify-between gap-4">
+    <header class="sticky top-0 z-30 w-full bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800">
+        <div class="px-3 sm:px-5">
+            <div class="flex h-12 items-center justify-between gap-3">
                 <!-- Left: Branding -->
-                <div class="flex items-center gap-4">
-                    <div class="flex items-center gap-2 md:hidden">
+                <div class="flex items-center gap-3">
+                    <div class="flex items-center md:hidden">
                         <button @click="$emit('toggle-mobile-menu')"
-                            class="p-2 -ml-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 transition-all">
-                            <MenuIcon class="h-6 w-6" />
+                            class="p-1.5 -ml-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition-colors">
+                            <MenuIcon class="h-5 w-5" />
                         </button>
                     </div>
-                    <AppLogo class="scale-100 origin-left" />
-                    <div class="hidden lg:block h-6 w-px bg-slate-200 dark:bg-slate-700/60 mx-2"></div>
+                    <AppLogo />
                 </div>
 
                 <!-- Center: Search Bar -->
-                <div class="flex-1 max-w-lg relative group order-last md:order-none w-full md:w-auto"
+                <div class="flex-1 max-w-md relative group order-last md:order-none w-full md:w-auto"
                     v-click-outside="closeResults">
-                    <div class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none">
-                        <SearchIcon class="h-4 w-4 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <SearchIcon class="h-3.5 w-3.5 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
                     </div>
-                    <input v-model="searchStore.searchQuery" type="text" placeholder="Search devices or activity..."
-                        class="block w-full pl-10 pr-12 py-2 border border-slate-200 dark:border-slate-700/80 rounded-xl bg-slate-50 dark:bg-slate-800/40 text-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all dark:text-slate-200" 
+                    <input ref="searchInputRef" v-model="searchStore.searchQuery" type="text" placeholder="Search devices or activity..."
+                        class="block w-full pl-8 pr-12 py-1.5 border border-slate-200 dark:border-slate-700/80 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-[13px] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors dark:text-slate-200"
                         @input="handleInput" @focus="showResults = true"
-                        @keyup.enter="goToDevices" />
-                    
-                    <div class="absolute inset-y-0 right-0 pr-3 flex items-center pointer-events-none">
-                        <kbd class="hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 font-sans text-[10px] font-bold text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-md shadow-sm">
-                            <span class="text-[8px]">⌘</span>K
+                        @keyup.enter="goToDevices" @keyup.esc="closeSearch" />
+
+                    <div class="absolute inset-y-0 right-0 pr-2 flex items-center pointer-events-none">
+                        <kbd class="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 font-sans text-[10px] font-medium text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded">
+                            <span>⌘</span>K
                         </kbd>
                     </div>
 
-                    <div v-if="searchStore.searchQuery" class="absolute inset-y-0 right-10 pr-2 flex items-center">
-                        <button @click="clearSearch" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
-                            <XIcon class="h-4 w-4" />
+                    <div v-if="searchStore.searchQuery" class="absolute inset-y-0 right-10 pr-1.5 flex items-center">
+                        <button @click="clearSearch" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-0.5">
+                            <XIcon class="h-3.5 w-3.5" />
                         </button>
                     </div>
 
@@ -75,42 +74,38 @@
                 </div>
 
                 <!-- Right: Actions -->
-                <div class="flex items-center gap-3">
+                <div class="flex items-center gap-1.5">
                     <!-- Integrations Status -->
-                    <div class="hidden lg:flex items-center gap-1.5 p-1 bg-slate-50/80 dark:bg-slate-800/40 rounded-xl border border-slate-200/50 dark:border-slate-700/30">
-                        <div v-for="integration in ['mqtt', 'openwrt', 'adguard', 'deco']" :key="integration" 
-                            @click="router.push('/settings')"
-                            class="group relative flex items-center h-9 w-9 justify-center cursor-pointer hover:bg-white dark:hover:bg-slate-700 rounded-lg transition-all shadow-sm shadow-transparent hover:shadow-slate-200/50">
-                            <component :is="integration === 'mqtt' ? Share2Icon : (integration === 'openwrt' ? RouterIcon : (integration === 'deco' ? Wifi : ShieldCheckIcon))" 
-                                class="h-4 w-4 transition-colors" 
+                    <div class="hidden lg:flex items-center gap-0.5 pr-1.5 border-r border-slate-200 dark:border-slate-800">
+                        <div v-for="integration in ['mqtt', 'openwrt', 'adguard', 'deco']" :key="integration"
+                            @click="router.push({ path: '/settings', query: { tab: 'integrations', provider: integration } })"
+                            class="group relative flex items-center h-8 w-8 justify-center cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">
+                            <component :is="integration === 'mqtt' ? Share2Icon : (integration === 'openwrt' ? RouterIcon : (integration === 'deco' ? Wifi : ShieldCheckIcon))"
+                                class="h-4 w-4 transition-colors"
                                 :class="getIntegrationStatus(integration) ? getIntegrationColor(integration) : 'text-slate-400'" />
-                            <div v-if="getIntegrationStatus(integration)" 
-                                class="absolute top-1.5 right-1.5 h-2 w-2 rounded-full border-2 border-white dark:border-slate-800"
+                            <div v-if="getIntegrationStatus(integration)"
+                                class="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full border border-white dark:border-slate-900"
                                 :class="getIntegrationPulse(integration)"></div>
-                            
+
                             <!-- Tooltip -->
-                            <div class="hover-popover -bottom-14 left-1/2 -translate-x-1/2 flex flex-col gap-0.5 whitespace-nowrap">
+                            <div class="hover-popover -bottom-12 left-1/2 -translate-x-1/2 flex flex-col gap-0.5 whitespace-nowrap">
                                 <div class="flex items-center gap-1.5">
                                     <div class="w-1.5 h-1.5 rounded-full" :class="getIntegrationStatus(integration) ? 'bg-emerald-500' : 'bg-red-500'"></div>
-                                    <span class="font-bold">{{ integration.toUpperCase() }} {{ getIntegrationStatus(integration) ? 'Active' : 'Offline' }}</span>
+                                    <span class="font-semibold">{{ integration.toUpperCase() }} {{ getIntegrationStatus(integration) ? 'Active' : 'Offline' }}</span>
                                 </div>
-                                <span class="text-slate-400 italic">Manage in Settings</span>
+                                <span class="text-slate-400">Manage in Settings</span>
                             </div>
                         </div>
                     </div>
 
                     <!-- System Hub: Live & Notifications -->
-                    <div class="flex items-center gap-1.5 p-1 bg-slate-50/80 dark:bg-slate-800/40 rounded-xl border border-slate-200/50 dark:border-slate-700/30">
+                    <div class="flex items-center gap-1">
                         <!-- New Devices Alert (PrimeVue Popover) -->
                         <div v-if="hasNewDevices" class="relative">
                             <button @click="toggleNewDevices($event)"
-                                class="hidden sm:flex items-center gap-1.5 px-3 h-9 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 cursor-pointer hover:bg-emerald-500/20 transition-all group relative">
-                                <Radar class="w-3.5 h-3.5 animate-pulse" />
-                                <span class="text-[10px] font-black uppercase tracking-widest">{{ deviceStore.stats.new_24h }} New</span>
-                                <span class="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
-                                    <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500 border border-white dark:border-slate-900"></span>
-                                </span>
+                                class="hidden sm:flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 cursor-pointer hover:bg-emerald-500/20 transition-colors group relative">
+                                <Radar class="w-3.5 h-3.5" />
+                                <span class="text-[11px] font-semibold">{{ deviceStore.stats.new_24h }} New</span>
                             </button>
 
                             <!-- PrimeVue Popover for Newly Discovered Devices -->
@@ -145,21 +140,18 @@
                         </div>
 
                         <!-- Zap Connection Status -->
-                        <div class="hidden sm:flex items-center gap-1.5 px-3 h-9 rounded-lg border transition-colors duration-500"
-                            :class="ws.connected.value ? 'bg-blue-500/10 border-blue-500/20 text-blue-600 dark:text-blue-400' : 'bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400'">
-                            <Zap class="w-3.5 h-3.5" :class="{ 'animate-pulse': ws.connected.value }" />
-                            <span class="text-[10px] font-black uppercase tracking-widest">{{ ws.connected.value ? 'Live' : 'Offline' }}</span>
+                        <div class="hidden sm:flex items-center gap-1.5 px-2.5 h-8 rounded-lg border transition-colors"
+                            :class="ws.connected.value ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400'">
+                            <span class="h-1.5 w-1.5 rounded-full" :class="ws.connected.value ? 'bg-emerald-500' : 'bg-red-500'"></span>
+                            <span class="text-[11px] font-semibold">{{ ws.connected.value ? 'Live' : 'Offline' }}</span>
                         </div>
-
-                        <div class="w-px h-4 bg-slate-200 dark:bg-slate-700 mx-0.5 hidden sm:block"></div>
 
                         <!-- Notifications Bell (PrimeVue Popover) -->
                         <div class="relative">
                             <button @click="toggleNotifications($event)"
-                                class="h-9 w-9 flex items-center justify-center text-slate-500 hover:bg-white dark:hover:bg-slate-800 rounded-lg transition-all relative shadow-sm shadow-transparent hover:shadow-slate-200/50">
-                                <BellIcon class="h-5 w-5" />
-                                <span v-if="notificationStore.unreadCount > 0" class="absolute top-2 right-2 flex h-2 w-2">
-                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                                class="h-8 w-8 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors relative">
+                                <BellIcon class="h-4 w-4" />
+                                <span v-if="notificationStore.unreadCount > 0" class="absolute top-1.5 right-1.5 flex h-2 w-2">
                                     <span class="relative inline-flex rounded-full h-2 w-2 bg-blue-500 border border-white dark:border-slate-900"></span>
                                 </span>
                             </button>
@@ -197,20 +189,20 @@
                     </div>
 
                     <!-- Theme Switcher -->
-                    <button @click="toggleTheme" 
-                        class="h-9 w-9 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg border border-slate-200/50 dark:border-slate-700/30 transition-all shadow-sm"
+                    <button @click="toggleTheme"
+                        class="h-8 w-8 flex items-center justify-center text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
                         v-tooltip="'Toggle Theme'">
-                        <component :is="isDark ? SunIcon : MoonIcon" class="h-5 w-5 transition-transform duration-300 hover:rotate-12" />
+                        <component :is="isDark ? SunIcon : MoonIcon" class="h-4 w-4" />
                     </button>
 
                     <!-- User Profile -->
                     <div class="relative">
-                        <button @click="toggleUserMenu($event)" class="flex items-center gap-2 h-11 pl-1 pr-3 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all relative group">
-                            <div class="w-8 h-8 rounded-lg bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white text-[11px] font-bold shadow-sm group-hover:scale-105 transition-transform">
+                        <button @click="toggleUserMenu($event)" class="flex items-center gap-2 h-8 pl-1 pr-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors relative group">
+                            <div class="w-6 h-6 rounded-md bg-slate-900 dark:bg-white flex items-center justify-center text-white dark:text-slate-900 text-[11px] font-semibold">
                                 {{ authStore.user?.username?.charAt(0).toUpperCase() || 'U' }}
                             </div>
-                            <span class="hidden sm:block text-xs font-bold text-slate-700 dark:text-slate-300">{{ authStore.user?.username || 'User' }}</span>
-                            <ChevronDownIcon class="h-3 w-3 text-slate-400 transition-transform duration-300" :class="userMenuOpen ? 'rotate-180 text-blue-500' : ''" />
+                            <span class="hidden sm:block text-xs font-medium text-slate-700 dark:text-slate-300">{{ authStore.user?.username || 'User' }}</span>
+                            <ChevronDownIcon class="h-3 w-3 text-slate-400 transition-transform duration-200" :class="userMenuOpen ? 'rotate-180 text-blue-500' : ''" />
                         </button>
                         
                         <!-- PrimeVue Popover for User Profile Options -->
@@ -277,7 +269,7 @@ import {
     Moon as MoonIcon
 } from 'lucide-vue-next'
 import { useNotifications } from '@/composables/useNotifications'
-import { ref, onMounted, watch, computed } from 'vue'
+import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
 import AppLogo from './AppLogo.vue'
 import Popover from 'primevue/popover'
 import { useSearchStore } from '@/stores/search'
@@ -302,6 +294,20 @@ const ws = useWebSockets()
 const { isDark, toggleTheme } = useTheme()
 
 const showResults = ref(false)
+const searchInputRef = ref(null)
+
+const handleGlobalKeydown = (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        searchInputRef.value?.focus()
+        showResults.value = true
+    }
+}
+
+const closeSearch = () => {
+    showResults.value = false
+    searchInputRef.value?.blur()
+}
 
 // Popover component references
 const newDevicesPopover = ref(null)
@@ -344,6 +350,11 @@ onMounted(() => {
     notificationStore.fetchUnreadCount()
     integrationStore.fetchStatuses()
     deviceStore.fetchStats()
+    window.addEventListener('keydown', handleGlobalKeydown)
+})
+
+onUnmounted(() => {
+    window.removeEventListener('keydown', handleGlobalKeydown)
 })
 
 const getIntegrationStatus = (key) => {
@@ -431,20 +442,6 @@ const goToEvent = async (event) => {
         router.push('/logs')
     } else if (event.task_type === 'adguard_sync' || event.task_type === 'openwrt_sync') {
         router.push('/analytics')
-    }
-}
-
-const vClickOutside = {
-    mounted(el, binding) {
-        el._clickOutside = (event) => {
-            if (!(el === event.target || el.contains(event.target))) {
-                binding.value(event)
-            }
-        }
-        document.addEventListener('click', el._clickOutside)
-    },
-    unmounted(el) {
-        document.removeEventListener('click', el._clickOutside)
     }
 }
 
