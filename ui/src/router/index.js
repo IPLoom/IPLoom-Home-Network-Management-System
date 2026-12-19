@@ -8,13 +8,13 @@ const routes = [
     path: '/login',
     name: 'Login',
     component: () => import('@/views/Login.vue'),
-    meta: { public: true }
+    meta: { public: true, title: 'Sign in' }
   },
   {
     path: '/onboarding',
     name: 'Onboarding',
     component: () => import('@/views/Onboarding.vue'),
-    meta: { requiresAuth: true }
+    meta: { requiresAuth: true, title: 'Setup' }
   },
   {
     path: '/',
@@ -53,9 +53,7 @@ const routes = [
       },
       {
         path: 'events',
-        name: 'Events',
-        component: () => import('@/views/Events.vue'),
-        meta: { title: 'Events', breadcrumbs: [{ label: 'Events' }] }
+        redirect: { path: '/logs', query: { tab: 'connectivity' } }
       },
       {
         path: 'analytics',

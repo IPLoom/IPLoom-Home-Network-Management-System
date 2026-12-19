@@ -5,7 +5,7 @@
             <div>
                 <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">Logs & Activity</h1>
                 <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                    {{ currentTab === 'scans' ? 'Discovery activity log and network scans.' : 'View backend system events and monitoring.' }}
+                    {{ currentTab === 'scans' ? 'Discovery activity log and network scans.' : currentTab === 'connectivity' ? 'Device connectivity events and network activity trends.' : 'View backend system events and monitoring.' }}
                 </p>
             </div>
             <!-- Tab Switcher (Monochrome Standard) -->
@@ -13,6 +13,10 @@
                 <button @click="currentTab = 'all'" class="seg-tab" :class="{ 'seg-tab-active': currentTab === 'all' }">
                     <Activity class="w-3.5 h-3.5" />
                     <span>System</span>
+                </button>
+                <button @click="currentTab = 'connectivity'" class="seg-tab" :class="{ 'seg-tab-active': currentTab === 'connectivity' }">
+                    <Wifi class="w-3.5 h-3.5" />
+                    <span>Connectivity</span>
                 </button>
                 <button @click="currentTab = 'tasks'" class="seg-tab" :class="{ 'seg-tab-active': currentTab === 'tasks' }">
                     <Cog class="w-3.5 h-3.5" />
@@ -29,7 +33,10 @@
             </div>
         </div>
 
-        <template v-if="currentTab === 'scans'">
+        <template v-if="currentTab === 'connectivity'">
+            <ConnectivityEventsTab />
+        </template>
+        <template v-else-if="currentTab === 'scans'">
             <!-- Scan Specific Toolbar -->
             <div class="glass-panel flex flex-col md:flex-row gap-3 items-center justify-between">
                 <div class="flex items-center gap-2 text-slate-500 text-xs">
@@ -256,7 +263,7 @@
                                             <span class="font-bold text-slate-700 dark:text-slate-300">{{ log.target || '-'
                                             }}</span>
                                             <span v-if="log.event_type" class="text-[10px] uppercase tracking-wide"
-                                                :class="{ 'text-green-600': log.event_type === 'completed', 'text-blue-600': log.event_type === 'started', 'text-red-600': log.event_type === 'failed' }">
+                                                :class="{ 'text-emerald-600': log.event_type === 'completed', 'text-blue-600': log.event_type === 'started', 'text-red-600': log.event_type === 'failed' }">
                                                 {{ log.event_type }}
                                             </span>
                                         </div>
@@ -318,11 +325,13 @@
 </template>
 
 <script setup lang="ts">
+import { useRoute, useRouter } from 'vue-router'
 import { ref, onMounted, watch, computed, onUnmounted } from 'vue'
 import api from '@/utils/api'
-import { RefreshCw, Search, Activity, Trash2, Cog, ShieldCheck, Router, Network, Radar, X, Clock } from 'lucide-vue-next'
+import { RefreshCw, Search, Activity, Trash2, Cog, ShieldCheck, Router, Network, Radar, X, Clock, Wifi } from 'lucide-vue-next'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import ScanHistoryTab from '@/components/ScanHistoryTab.vue'
+import ConnectivityEventsTab from '@/components/ConnectivityEventsTab.vue'
 import { useNotifications } from '@/composables/useNotifications'
 import { useWebSockets } from '@/composables/useWebSockets'
 import { formatDate } from '@/utils/date'
@@ -418,7 +427,21 @@ const dnsBlockedOptions = [
 ]
 
 // Tab and Auto-refresh State
-const currentTab = ref('all')
+const route = useRoute()
+const router = useRouter()
+const validLogTabs = ['all', 'connectivity', 'tasks', 'dns', 'scans']
+const initialTab = typeof route.query.tab === 'string' && validLogTabs.includes(route.query.tab) ? route.query.tab : 'all'
+const currentTab = ref(initialTab)
+watch(currentTab, (tab) => {
+    if (route.query.tab !== tab) {
+        router.replace({ query: { ...route.query, tab } })
+    }
+})
+watch(() => route.query.tab, (tab) => {
+    if (typeof tab === 'string' && validLogTabs.includes(tab) && currentTab.value !== tab) {
+        currentTab.value = tab
+    }
+})
 const autoRefresh = ref(false)
 let autoRefreshInterval: any = null
 
@@ -428,7 +451,7 @@ const isClearing = ref(false)
 
 const levelColors: Record<string, string> = {
     'INFO': 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
-    'WARNING': 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
+    'WARNING': 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
     'ERROR': 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
     'CRITICAL': 'bg-red-200 text-red-900 dark:bg-red-900/50 dark:text-red-100 animate-pulse',
     'DEBUG': 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
@@ -438,7 +461,7 @@ const levelColors: Record<string, string> = {
 const getTaskColor = (type?: string) => {
     switch (type) {
         case 'scan': return 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300'
-        case 'adguard_sync': return 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300'
+        case 'adguard_sync': return 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
         case 'openwrt_sync': return 'bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300'
         default: return 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300'
     }
@@ -483,7 +506,7 @@ const changePage = (newPage: number) => {
 }
 
 const fetchLogs = async () => {
-    if (currentTab.value === 'scans') return
+    if (currentTab.value === 'scans' || currentTab.value === 'connectivity') return
     loading.value = true
     try {
         let endpoint = '/logs/'

@@ -1,17 +1,17 @@
 <template>
   <div class="space-y-4 pb-8">
-    <!-- Page Header -->
-    <div class="page-header">
-      <div>
-        <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">Events Log</h1>
-        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Track device connectivity and network activity trends</p>
+    <!-- Compact Toolbar -->
+    <div class="glass-panel flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2 text-slate-500 dark:text-slate-400 text-xs">
+        <Wifi class="w-4 h-4 text-emerald-500" />
+        <span>Real-time device connect &amp; disconnect history</span>
       </div>
       <div class="flex items-center gap-2">
         <div class="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/50 bg-emerald-50 dark:bg-emerald-900/20 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
           <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
           <span>{{ onlineNowCount }} Online Now</span>
         </div>
-        <button @click="fetchData(); fetchStats()" class="btn-action !p-1.5" v-tooltip="'Refresh All'">
+        <button @click="fetchData(); fetchStats()" aria-label="Refresh connectivity events" class="btn-action !p-1.5" v-tooltip="'Refresh All'">
           <RefreshCw :class="{ 'animate-spin': loading }" class="h-4 w-4" />
         </button>
       </div>
@@ -95,16 +95,14 @@
             class="input-base" />
         </div>
         <!-- Status Filter -->
-        <div class="flex items-center gap-2 flex-shrink-0">
+        <div class="seg-tabs flex-shrink-0">
           <button v-for="opt in [{ label: 'All', value: '' }, { label: 'Online', value: 'online' }, { label: 'Offline', value: 'offline' }]"
             :key="opt.value"
             @click="statusFilter = opt.value; currentPage = 1; fetchData()"
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all border"
-            :class="statusFilter === opt.value
-              ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white shadow-sm'
-              : 'bg-transparent text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-500/50'">
+            class="seg-tab !px-2.5 !py-1 !text-[11px]"
+            :class="{ 'seg-tab-active': statusFilter === opt.value }">
             <div v-if="opt.value" class="w-1.5 h-1.5 rounded-full"
-              :class="opt.value === 'online' ? 'bg-emerald-400' : 'bg-red-400'"></div>
+              :class="opt.value === 'online' ? 'bg-emerald-500' : 'bg-red-500'"></div>
             {{ opt.label }}
           </button>
         </div>
@@ -120,11 +118,11 @@
         <table class="min-w-full divide-y divide-slate-100 dark:divide-slate-800/70">
           <thead class="bg-transparent">
             <tr class="border-b border-slate-100 dark:border-slate-800/70">
-              <th class="table-header-cell px-6 py-4 w-1/4">Device</th>
-              <th class="table-header-cell hidden md:table-cell px-6 py-4 w-1/4">Status</th>
-              <th class="table-header-cell hidden md:table-cell px-6 py-4 w-1/4">Activity</th>
-              <th class="table-header-cell hidden md:table-cell px-6 py-4 w-1/4">Time</th>
-              <th class="table-header-cell text-right px-6 py-4 w-1/4">Actions</th>
+              <th class="table-header-cell px-6 py-4 w-1/3">Device</th>
+              <th class="table-header-cell hidden md:table-cell px-6 py-4 w-28">Status</th>
+              <th class="table-header-cell hidden md:table-cell px-6 py-4">Activity</th>
+              <th class="table-header-cell hidden md:table-cell px-6 py-4 w-44">Time</th>
+              <th class="table-header-cell text-right px-6 py-4 w-28">Actions</th>
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
@@ -275,16 +273,21 @@
       </div>
     </div>
 
-    <!-- Device History Modal -->
-    <Teleport to="body">
-      <Transition name="modal">
-        <div v-if="selectedDevice" class="fixed inset-0 z-[9999] flex items-center justify-center p-4 md:p-8"
-          @click.self="closeModal">
-          <!-- Backdrop -->
-          <div class="absolute inset-0 bg-slate-950/70 backdrop-blur-md"></div>
-
-          <!-- Modal -->
-          <div class="relative bg-white dark:bg-slate-900 rounded-lg shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col border border-slate-200 dark:border-slate-700/50 overflow-hidden">
+    <!-- Device History Modal (PrimeVue Dialog) -->
+    <Dialog
+      :visible="!!selectedDevice"
+      @update:visible="(val) => { if (!val) closeModal() }"
+      modal
+      dismissableMask
+      :draggable="false"
+      :closable="false"
+      :pt="{
+        root: 'relative bg-white dark:bg-slate-900 rounded-lg shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col border border-slate-200 dark:border-slate-700/50 overflow-hidden mx-4',
+        header: 'hidden',
+        content: 'p-0 flex flex-col flex-1 overflow-hidden'
+      }"
+    >
+      <template v-if="selectedDevice">
             <!-- Top shimmer border -->
             <div class="absolute top-0 left-0 right-0 h-[1px] bg-gradient-to-r from-transparent via-blue-400/60 to-transparent z-10"></div>
 
@@ -394,18 +397,17 @@
               <!-- End of history -->
               <div v-else-if="deviceHistory.length > 0" class="py-8 text-center">
                 <div class="w-1.5 h-1.5 bg-slate-300 dark:bg-slate-700 rounded-full mx-auto mb-2 opacity-50"></div>
-                <p class="text-[10px] font-black text-slate-400 uppercase tracking-[0.3em]">End of History</p>
+                <p class="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">End of History</p>
               </div>
             </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+      </template>
+    </Dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted, computed, watch } from 'vue'
+import Dialog from 'primevue/dialog'
 import api from '@/utils/api'
 import { formatRelativeTime, formatDate, parseUTC, DateTime } from '@/utils/date'
 import { useTheme } from '@/composables/useTheme'

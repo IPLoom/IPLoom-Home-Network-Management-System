@@ -101,15 +101,10 @@ import TopBar from './TopBar.vue'
 import Breadcrumbs from './Breadcrumbs.vue'
 import NotificationToast from './NotificationToast.vue'
 import { useWebSockets } from '@/composables/useWebSockets'
-import { useNotifications } from '@/composables/useNotifications'
 import Drawer from 'primevue/drawer'
 import Badge from 'primevue/badge'
 
-const { connect, lastNotification } = useWebSockets()
-const { notifyInfo, notifyError, notifySuccess } = useNotifications()
-
-import { useNotificationStore } from '@/stores/notifications'
-const notificationStore = useNotificationStore()
+const { connect } = useWebSockets()
 
 onMounted(() => {
   connect()
@@ -122,7 +117,6 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
-  Bell,
   BarChart3,
   Terminal,
   Share2,
@@ -144,7 +138,6 @@ const navItems = computed(() => [
   { name: 'Devices', path: '/devices', icon: Monitor, badge: deviceStore.stats.new_24h > 0 ? deviceStore.stats.new_24h : null },
   { name: 'Topology', path: '/topology', icon: Share2 },
   { name: 'Integrations', path: '/integrations', icon: Blocks },
-  { name: 'Events', path: '/events', icon: Bell },
   { name: 'Analytics', path: '/analytics', icon: BarChart3 },
   { name: 'IP Occupancy', path: '/occupancy', icon: Grid3x3 },
   { name: 'Logs & Activity', path: '/logs', icon: Terminal },

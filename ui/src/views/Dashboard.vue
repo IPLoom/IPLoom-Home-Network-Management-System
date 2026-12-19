@@ -86,14 +86,14 @@
         <div class="card-stat min-h-[108px]">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
-              <div class="p-1 rounded" :class="globalStats.untrusted > 0 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'">
+              <div class="p-1 rounded" :class="globalStats.untrusted > 0 ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'">
                 <ShieldAlert v-if="globalStats.untrusted > 0" class="h-3.5 w-3.5" />
                 <ShieldCheck v-else class="h-3.5 w-3.5" />
               </div>
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Network Trust</span>
             </div>
             <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded tabular-nums"
-              :class="globalStats.untrusted > 0 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'">
+              :class="globalStats.untrusted > 0 ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'">
               {{ globalStats.untrusted > 0 ? `${globalStats.untrusted} Untrusted` : 'Secure' }}
             </span>
           </div>
@@ -164,7 +164,7 @@
               </div>
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">DNS Queries (24h)</span>
             </div>
-            <span class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded tabular-nums">
+            <span class="text-[11px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 px-1.5 py-0.5 rounded tabular-nums">
               {{ summary.dns?.block_rate || 0 }}% blocked
             </span>
           </div>
@@ -309,7 +309,7 @@
               <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Passed</span>
             </div>
             <div class="flex items-center gap-1.5">
-              <div class="w-2 h-2 rounded-full bg-rose-500"></div>
+              <div class="w-2 h-2 rounded-full bg-red-500"></div>
               <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Blocked</span>
             </div>
           </div>
@@ -345,7 +345,7 @@
         <template #content>
           <div class="flex items-center justify-between mb-6">
             <h2 class="text-lg font-bold text-slate-900 dark:text-white">Recent Activity</h2>
-            <router-link to="/events"
+            <router-link to="/logs?tab=connectivity"
               class="text-xs font-bold text-blue-500 hover:text-blue-600 transition-colors uppercase tracking-widest">
               View All
             </router-link>
