@@ -23,19 +23,19 @@
                         <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
                         <span>Online</span>
                     </span>
-                    <span v-else-if="terminalActive" class="flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-rose-500/10 border border-rose-500/20 text-[10px] font-bold text-rose-400 tracking-wide uppercase font-mono">
-                        <span class="w-1.5 h-1.5 rounded-full bg-rose-400"></span>
+                    <span v-else-if="terminalActive" class="flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-red-500/10 border border-red-500/20 text-[10px] font-bold text-red-400 tracking-wide uppercase font-mono">
+                        <span class="w-1.5 h-1.5 rounded-full bg-red-400"></span>
                         <span>Disconnected</span>
                     </span>
 
                     <div v-if="terminalActive" class="flex items-center space-x-1.5">
-                        <button @click="copyTerminalText" class="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700 transition-colors cursor-pointer" title="Copy Screen Text">
+                        <button @click="copyTerminalText" aria-label="Copy Screen Text" v-tooltip="'Copy Screen Text'" class="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700 transition-colors cursor-pointer">
                             <component :is="copied ? Check : Copy" class="w-3.5 h-3.5" :class="{'text-emerald-400': copied}" />
                         </button>
-                        <button @click="clearTerminal" class="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700 transition-colors cursor-pointer" title="Clear Terminal">
+                        <button @click="clearTerminal" aria-label="Clear Terminal" v-tooltip="'Clear Terminal'" class="p-1.5 rounded-lg bg-slate-900 border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-700 transition-colors cursor-pointer">
                             <Trash2 class="w-3.5 h-3.5" />
                         </button>
-                        <button @click="closeConnection" class="p-1.5 rounded-lg bg-rose-950/30 border border-rose-900/30 text-rose-400 hover:bg-rose-900/20 hover:text-rose-300 transition-all cursor-pointer" title="Disconnect">
+                        <button @click="closeConnection" aria-label="Disconnect" v-tooltip="'Disconnect'" class="p-1.5 rounded-lg bg-red-950/30 border border-red-900/30 text-red-400 hover:bg-red-900/20 hover:text-red-300 transition-all cursor-pointer">
                             <Power class="w-3.5 h-3.5" />
                         </button>
                     </div>
@@ -81,8 +81,8 @@
                     </div>
                 </div>
 
-                <div v-if="error" class="p-3 rounded-lg bg-rose-500/10 border border-rose-500/20 flex items-center gap-2">
-                    <span class="text-rose-400 font-medium text-xs font-mono">{{ error }}</span>
+                <div v-if="error" class="p-3 rounded-lg bg-red-500/10 border border-red-500/20 flex items-center gap-2">
+                    <span class="text-red-400 font-medium text-xs font-mono">{{ error }}</span>
                 </div>
 
                 <button @click="connect" :disabled="connecting"

@@ -82,14 +82,22 @@
       </div>
     </div>
 
-    <!-- Rule Form Modal -->
-    <div v-if="isRuleFormOpen" class="fixed inset-0 z-[60] overflow-y-auto" @click.self="isRuleFormOpen = false">
-      <div class="flex min-h-screen items-center justify-center p-4">
-        <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity" @click="isRuleFormOpen = false"></div>
-        <div class="relative bg-white dark:bg-slate-900 rounded-lg shadow-2xl max-w-lg w-full p-5 border border-slate-200 dark:border-slate-800">
+    <!-- Rule Form Modal (PrimeVue Dialog) -->
+    <Dialog
+      v-model:visible="isRuleFormOpen"
+      modal
+      dismissableMask
+      :closable="false"
+      :draggable="false"
+      :pt="{
+        root: 'relative bg-white dark:bg-slate-900 rounded-lg shadow-2xl max-w-lg w-full p-5 border border-slate-200 dark:border-slate-800 mx-4',
+        header: 'hidden',
+        content: 'p-0'
+      }"
+    >
           <div class="flex items-center justify-between pb-3 mb-4 border-b border-slate-100 dark:border-slate-800">
             <h3 class="text-base font-semibold text-slate-900 dark:text-white">{{ editingRule ? 'Edit' : 'Create' }} Classification Rule</h3>
-            <button @click="isRuleFormOpen = false" class="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">
+            <button @click="isRuleFormOpen = false" aria-label="Close modal" class="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">
               <X class="w-4 h-4" />
             </button>
           </div>
@@ -148,9 +156,7 @@
               </button>
             </div>
           </div>
-        </div>
-      </div>
-    </div>
+    </Dialog>
 
     <ConfirmationModal
       :is-open="!!ruleToDelete"
@@ -174,6 +180,7 @@ import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import { Fingerprint, Search, Plus, Loader2, Pencil, Trash, X } from 'lucide-vue-next'
 import InputText from 'primevue/inputtext'
 import Select from 'primevue/select'
+import Dialog from 'primevue/dialog'
 
 const { notifySuccess, notifyError } = useNotifications()
 

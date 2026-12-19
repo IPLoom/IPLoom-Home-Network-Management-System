@@ -744,50 +744,61 @@
     @confirm="confirmAction"
   />
 
-  <!-- Maintenance Progress Modal -->
-  <div v-if="isRestoring || isDownloading" class="fixed inset-0 z-[100] overflow-y-auto">
-    <div class="flex min-h-screen items-center justify-center p-4 text-center">
-      <div class="fixed inset-0 bg-slate-900/80 backdrop-blur-md transition-opacity"></div>
-
-      <div class="modal-container-sm !max-w-md !p-8">
-        <div class="flex flex-col items-center">
-          <div class="relative mb-6">
-            <div class="absolute inset-0 bg-blue-500/20 rounded-full blur-xl animate-pulse"></div>
-            <div class="relative h-16 w-16 rounded-full bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center"
-              :class="{ 'bg-emerald-50 dark:bg-emerald-900/30': maintenanceSuccess }">
-              <Check v-if="maintenanceSuccess" class="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
-              <Loader2 v-else class="h-8 w-8 text-blue-600 dark:text-blue-400 animate-spin" />
-            </div>
-          </div>
-
-          <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-2">
-            {{ maintenanceSuccess ? 'Operation Successful' : (isRestoring ? 'System Restore' : 'Preparing Backup') }}
-          </h3>
-
-          <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
-            {{ maintenanceStatus }}
-          </p>
-
-          <div v-if="!maintenanceSuccess"
-            class="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden relative">
-            <div class="absolute top-0 bottom-0 left-0 bg-blue-500 animate-progress-indeterminate w-1/2">
-            </div>
-          </div>
-
-          <p class="text-[10px] text-slate-400 mt-6 uppercase tracking-widest font-bold italic">
-            {{ maintenanceSuccess ? 'The page will reload automatically' : 'Please DO NOT close this window' }}
-          </p>
+  <!-- Maintenance Progress Modal (PrimeVue Dialog) -->
+  <Dialog
+    :visible="isRestoring || isDownloading"
+    modal
+    :closable="false"
+    :draggable="false"
+    :pt="{
+      root: 'modal-container-sm !max-w-md !p-8 mx-4 text-center',
+      header: 'hidden',
+      content: 'p-0'
+    }"
+  >
+    <div class="flex flex-col items-center">
+      <div class="relative mb-6">
+        <div class="absolute inset-0 bg-blue-500/20 rounded-full blur-xl animate-pulse"></div>
+        <div class="relative h-16 w-16 rounded-full bg-blue-50 dark:bg-blue-900/30 flex items-center justify-center"
+          :class="{ 'bg-emerald-50 dark:bg-emerald-900/30': maintenanceSuccess }">
+          <Check v-if="maintenanceSuccess" class="h-8 w-8 text-emerald-600 dark:text-emerald-400" />
+          <Loader2 v-else class="h-8 w-8 text-blue-600 dark:text-blue-400 animate-spin" />
         </div>
       </div>
+
+      <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-2">
+        {{ maintenanceSuccess ? 'Operation Successful' : (isRestoring ? 'System Restore' : 'Preparing Backup') }}
+      </h3>
+
+      <p class="text-sm text-slate-500 dark:text-slate-400 mb-6 leading-relaxed">
+        {{ maintenanceStatus }}
+      </p>
+
+      <div v-if="!maintenanceSuccess"
+        class="w-full bg-slate-200 dark:bg-slate-700 h-2 rounded-full overflow-hidden relative">
+        <div class="absolute top-0 bottom-0 left-0 bg-blue-500 animate-progress-indeterminate w-1/2">
+        </div>
+      </div>
+
+      <p class="text-[11px] text-slate-400 mt-6 uppercase tracking-wider font-semibold italic">
+        {{ maintenanceSuccess ? 'The page will reload automatically' : 'Please DO NOT close this window' }}
+      </p>
     </div>
-  </div>
+  </Dialog>
 
-  <!-- MQTT Details Modal -->
-  <div v-if="isMqttDetailsOpen" class="fixed inset-0 z-50 overflow-y-auto" @click.self="isMqttDetailsOpen = false">
-    <div class="flex min-h-screen items-center justify-center p-4">
-      <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity" @click="isMqttDetailsOpen = false"></div>
-
-      <div class="modal-container-sm !max-w-lg bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl p-5 relative z-10">
+  <!-- MQTT Details Modal (PrimeVue Dialog) -->
+  <Dialog
+    v-model:visible="isMqttDetailsOpen"
+    modal
+    dismissableMask
+    :closable="false"
+    :draggable="false"
+    :pt="{
+      root: 'modal-container-sm !max-w-lg bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-800 shadow-2xl p-5 mx-4',
+      header: 'hidden',
+      content: 'p-0'
+    }"
+  >
         <!-- Modal Header -->
         <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
           <div class="flex items-center gap-2.5">
@@ -800,7 +811,7 @@
             </div>
           </div>
 
-          <button @click="isMqttDetailsOpen = false" class="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 transition-colors">
+          <button @click="isMqttDetailsOpen = false" aria-label="Close modal" class="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 transition-colors">
             <X class="h-4 w-4" />
           </button>
         </div>
@@ -824,14 +835,14 @@
               'px-2 py-0.5 text-[11px] font-semibold rounded',
               mqttDetails.reachable
                 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
-                : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                : 'bg-red-500/15 text-red-600 dark:text-red-400'
             ]">
               {{ mqttDetails.reachable ? 'Connected' : 'Disconnected' }}
             </span>
           </div>
 
           <!-- Error State -->
-          <div v-if="mqttDetails.error" class="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 rounded-lg p-3 text-rose-700 dark:text-rose-400 text-xs flex items-start gap-2.5">
+          <div v-if="mqttDetails.error" class="bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-3 text-red-700 dark:text-red-400 text-xs flex items-start gap-2.5">
             <AlertTriangle class="h-4 w-4 mt-0.5 shrink-0" />
             <div>
               <h4 class="font-semibold">Connection Error</h4>
@@ -876,17 +887,16 @@
 
         <!-- Close Action -->
         <div class="mt-6 flex justify-end">
-          <button @click="isMqttDetailsOpen = false" class="px-5 py-2 text-sm font-semibold bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg hover:opacity-90 transition-all shadow-md active:scale-95">
+          <button @click="isMqttDetailsOpen = false" class="btn-primary px-5 py-2">
             Close
           </button>
         </div>
-      </div>
-    </div>
-  </div>
+  </Dialog>
 </template>
 
 <script setup>
 import { ref, reactive, onMounted, watch, onUnmounted, computed } from 'vue'
+import Dialog from 'primevue/dialog'
 import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api'
 import { getIcon as getIconComponent } from '@/utils/icons'

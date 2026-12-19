@@ -129,7 +129,7 @@
             placeholder="All Statuses"
             class="w-full sm:w-40 text-xs"
             :pt="{
-              root: { class: 'h-[34px] px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-slate-900/20 dark:focus:ring-white/20' }
+              root: { class: 'h-[34px] px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
             }"
           />
 
@@ -143,7 +143,7 @@
             placeholder="All Types"
             class="w-full sm:w-40 text-xs"
             :pt="{
-              root: { class: 'h-[34px] px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-slate-900/20 dark:focus:ring-white/20' }
+              root: { class: 'h-[34px] px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
             }"
           />
         </div>
@@ -224,7 +224,6 @@
 <script setup>
 import { ref, onMounted, onUnmounted, reactive, computed, watch } from 'vue'
 import api from '@/utils/api'
-import Sparkline from '@/components/Sparkline.vue'
 import EditDeviceModal from '@/components/EditDeviceModal.vue'
 import DiscoveryModal from '@/components/DiscoveryModal.vue'
 import DeviceTable from '@/components/DeviceTable.vue'
@@ -237,14 +236,9 @@ import { useNotifications } from '@/composables/useNotifications'
 import { useWebSockets } from '@/composables/useWebSockets'
 
 // PrimeVue components
-import Button from 'primevue/button'
 import Tag from 'primevue/tag'
 import Skeleton from 'primevue/skeleton'
-import InputText from 'primevue/inputtext'
-import IconField from 'primevue/iconfield'
-import InputIcon from 'primevue/inputicon'
 import Select from 'primevue/select'
-import Toolbar from 'primevue/toolbar'
 
 const { lastNotification } = useWebSockets()
 const formatBytes = (bytes) => {
