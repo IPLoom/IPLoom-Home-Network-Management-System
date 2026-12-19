@@ -68,6 +68,8 @@ async def run_deco_sync(deco_conf: dict, active_tasks: set):
                 conn.close()
         await asyncio.to_thread(update_ts)
         logger.info("Deco sync completed.")
+    except ConnectionError:
+        pass  # Already logged cleanly as a warning in DecoClient.sync
     except Exception as e:
         logger.error(f"Deco sync failed: {e}")
     finally:

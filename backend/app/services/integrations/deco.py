@@ -262,6 +262,8 @@ class DecoClient:
             
             logger.warning(f"Deco encrypted login failed (error_code={error_code}). Falling back to legacy login.")
             
+        except (httpx.ConnectError, httpx.TimeoutException) as e:
+            raise ConnectionError(f"Cannot reach Deco at {self.host}. Check the address.") from e
         except Exception as e:
             logger.warning(f"Deco encrypted login handshake failed ({e}). Falling back to legacy login.")
             
@@ -310,9 +312,8 @@ class DecoClient:
         except httpx.HTTPStatusError as e:
             logger.error(f"Deco login HTTP error: {e}")
             raise Exception(f"Deco login failed: HTTP {e.response.status_code}")
-        except httpx.ConnectError as e:
-            logger.error(f"Deco connection error: {e}")
-            raise Exception(f"Cannot reach Deco at {self.host}. Check the address.")
+        except (httpx.ConnectError, httpx.TimeoutException) as e:
+            raise ConnectionError(f"Cannot reach Deco at {self.host}. Check the address.") from e
         except Exception as e:
             if "Login failed" in str(e) or "Cannot reach" in str(e):
                 raise
@@ -794,6 +795,20 @@ class DecoClient:
 
             return True
 
+        except ConnectionError as e:
+            logger.warning(f"Deco sync skipped (host unreachable): {e}")
+
+            duration = int((time.time() - start_time) * 1000)
+            log_task_event(
+                task_type="deco_sync",
+                event_type="failed",
+                message=str(e),
+                target="deco",
+                duration_ms=duration,
+                level="WARNING",
+            )
+
+            raise
         except Exception as e:
             logger.error(f"Deco sync failed: {e}", exc_info=True)
 
