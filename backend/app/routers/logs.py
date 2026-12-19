@@ -1,13 +1,17 @@
+from pathlib import Path
 from fastapi import APIRouter, Query, HTTPException
-from typing import List, Dict, Any
+from typing import Dict, Any
 import os
 import json
 import logging
+from app.core.config import get_settings
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-LOG_FILE = "data/system.jsonl"
+
+def _get_log_file() -> str:
+    return str(Path(get_settings().db_path).parent / "system.jsonl")
 
 @router.get("/", response_model=Dict[str, Any])
 async def get_logs(
@@ -20,7 +24,8 @@ async def get_logs(
     Retrieve system logs with pagination, search, and level filtering.
     Returns logs in reverse chronological order (newest first).
     """
-    if not os.path.exists(LOG_FILE):
+    log_file = _get_log_file()
+    if not os.path.exists(log_file):
         return {
             "items": [],
             "total": 0,
@@ -30,7 +35,7 @@ async def get_logs(
         }
 
     try:
-        with open(LOG_FILE, 'r', encoding='utf-8') as f:
+        with open(log_file, 'r', encoding='utf-8') as f:
             lines = f.readlines()
             
         # Reverse to show newest first
@@ -89,9 +94,10 @@ async def clear_logs():
     Clear all system logs.
     """
     try:
+        log_file = _get_log_file()
         # Truncate only if log file exists; missing file is already empty
-        if os.path.exists(LOG_FILE):
-            with open(LOG_FILE, 'w', encoding='utf-8') as f:
+        if os.path.exists(log_file):
+            with open(log_file, 'w', encoding='utf-8') as f:
                 pass
         logger.info("System logs cleared by user.")
         return {"message": "Logs cleared successfully"}
