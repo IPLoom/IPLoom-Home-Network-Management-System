@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional
 from datetime import datetime
 
@@ -22,8 +22,7 @@ class DeviceQuota(DeviceQuotaBase):
     last_reset_at: datetime
     is_exceeded: bool
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 class DeviceQuotaStatus(BaseModel):
     device_id: str

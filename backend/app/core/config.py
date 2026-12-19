@@ -3,7 +3,7 @@ import secrets
 from functools import lru_cache
 from pathlib import Path
 from pydantic import field_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 def _load_or_create_secret_key(db_path: str) -> str:
@@ -48,8 +48,7 @@ class Settings(BaseSettings):
     # Assets settings
     assets_dir: str = "../data/assets"
 
-    class Config:
-        env_file = ".env"
+    model_config = SettingsConfigDict(env_file=".env")
 
     @field_validator("secret_key", mode="after")
     @classmethod

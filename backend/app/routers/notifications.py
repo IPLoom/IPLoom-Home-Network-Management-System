@@ -1,9 +1,8 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, Query, Depends, status, HTTPException
 from app.core.notifications import manager
-from app.core.auth import settings, get_current_user
+from app.core.auth import get_current_user, verify_ws_token
 from app.core.db import get_connection, commit
 from app.core.date_utils import now as utc_now
-from jose import jwt, JWTError
 from typing import List, Optional, Dict, Any
 import logging
 import asyncio
@@ -162,24 +161,15 @@ async def prune_old_notifications():
 
 # --- WebSocket Endpoint ---
 
-async def get_token_from_query(token: str = Query(None)):
-    if token is None:
-        return None
-    try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        return payload.get("sub")
-    except JWTError:
-        return None
-
 @router.websocket("/ws")
 async def websocket_endpoint(
     websocket: WebSocket,
     token: str = Query(None)
 ):
-    # Verify token
-    username = await get_token_from_query(token)
-    if not username:
-        logger.warning("WebSocket connection rejected: Invalid or missing token")
+    # Verify token and active user
+    user = await verify_ws_token(token)
+    if not user:
+        logger.warning("WebSocket connection rejected: Invalid, missing, or inactive user token")
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 

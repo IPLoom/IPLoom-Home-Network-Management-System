@@ -4,8 +4,7 @@ import paramiko
 import logging
 import json
 from typing import Optional
-from jose import jwt, JWTError
-from app.core.auth import settings
+from app.core.auth import verify_ws_token
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -57,23 +56,14 @@ class SSHSession:
     def close(self):
         self.client.close()
 
-async def get_token_from_query(token: str = Query(None)):
-    if token is None:
-        return None
-    try:
-        payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
-        return payload.get("sub")
-    except JWTError:
-        return None
-
 @router.websocket("/ws/{ip}")
 async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Query(None)):
     logger.info(f"SSH WebSocket connection attempt for {ip}")
     
-    # Verify token
-    username_jwt = await get_token_from_query(token)
-    if not username_jwt:
-        logger.warning("SSH WebSocket connection rejected: Invalid or missing token")
+    # Verify token and active user
+    user = await verify_ws_token(token)
+    if not user:
+        logger.warning("SSH WebSocket connection rejected: Invalid, missing, or inactive user token")
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 

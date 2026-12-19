@@ -71,7 +71,7 @@ async def update_rule(rule_id: str, payload: ClassificationRuleUpdate):
             
             updates = []
             params = []
-            for k, v in payload.dict(exclude_unset=True).items():
+            for k, v in payload.model_dump(exclude_unset=True).items():
                 if k == "ports":
                     updates.append("ports = ?")
                     params.append(json.dumps(v))

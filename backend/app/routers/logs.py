@@ -89,9 +89,10 @@ async def clear_logs():
     Clear all system logs.
     """
     try:
-        # Open in write mode to truncate
-        with open(LOG_FILE, 'w', encoding='utf-8') as f:
-            pass
+        # Truncate only if log file exists; missing file is already empty
+        if os.path.exists(LOG_FILE):
+            with open(LOG_FILE, 'w', encoding='utf-8') as f:
+                pass
         logger.info("System logs cleared by user.")
         return {"message": "Logs cleared successfully"}
     except Exception as e:

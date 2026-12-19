@@ -1,8 +1,8 @@
 # Reload trigger stable
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 import asyncio
 import logging
-import signal
 from app.core.db import init_db, commit, close_shared_connection
 from app.routers.config import router as config_router, public_router as config_public_router
 from app.routers.scans import router as scans_router
@@ -29,7 +29,62 @@ logger = logging.getLogger(__name__)
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import get_settings
 
-app = FastAPI(title="Network Scanner API")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    from app.core.notifications import manager
+    from app.routers.notifications import prune_old_notifications
+    manager.set_loop(asyncio.get_running_loop())
+
+    await asyncio.to_thread(init_db)
+    await asyncio.to_thread(cleanup_stale_scans)
+
+    # OUI downloader was permanently removed due to high CPU usage on Raspberry Pi.
+    # Vendor identification now relies on hardcoded COMMON_OUIS and on-demand API enrichment.
+
+    _background_tasks.extend([
+        asyncio.create_task(scheduler_loop()),
+        asyncio.create_task(scan_runner_loop()),
+        asyncio.create_task(periodic_checkpoint(interval_seconds=600)),
+        asyncio.create_task(prune_old_notifications()),
+    ])
+
+    # Run network discovery and cache results for onboarding ONLY if not configured
+    def _check_subnets_configured():
+        from app.core.db import get_connection
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT value FROM config WHERE key = 'scan_subnets'").fetchone()
+            return bool(row and row[0] and row[0].strip())
+        finally:
+            conn.close()
+
+    is_configured = await asyncio.to_thread(_check_subnets_configured)
+    if not is_configured:
+        from app.services.discovery import DiscoveryService
+        _background_tasks.append(asyncio.create_task(DiscoveryService.run_and_cache()))
+    else:
+        logger.info("Skipping background network discovery: Subnets already configured.")
+
+    try:
+        yield
+    finally:
+        logger.info("FastAPI shutdown event: stopping background tasks and checkpointing DB...")
+        for task in _background_tasks:
+            task.cancel()
+        if _background_tasks:
+            await asyncio.gather(*_background_tasks, return_exceptions=True)
+        _background_tasks.clear()
+
+        try:
+            from app.core.task_logger import _worker
+            _worker.stop()
+        except Exception:
+            pass
+
+        await asyncio.to_thread(run_shutdown_checkpoint)
+
+
+app = FastAPI(title="Network Scanner API", lifespan=lifespan)
 
 _cors_origins = get_settings().get_cors_origins()
 app.add_middleware(
@@ -96,59 +151,6 @@ def run_shutdown_checkpoint():
         close_shared_connection()
         close_dns_connection()
 
-@app.on_event("startup")
-async def on_startup():
-    from app.core.notifications import manager
-    from app.routers.notifications import prune_old_notifications
-    manager.set_loop(asyncio.get_running_loop())
-
-    await asyncio.to_thread(init_db)
-    await asyncio.to_thread(cleanup_stale_scans)
-
-    # OUI downloader was permanently removed due to high CPU usage on Raspberry Pi.
-    # Vendor identification now relies on hardcoded COMMON_OUIS and on-demand API enrichment.
-
-    _background_tasks.extend([
-        asyncio.create_task(scheduler_loop()),
-        asyncio.create_task(scan_runner_loop()),
-        asyncio.create_task(periodic_checkpoint(interval_seconds=600)),
-        asyncio.create_task(prune_old_notifications()),
-    ])
-
-    # Run network discovery and cache results for onboarding ONLY if not configured
-    def _check_subnets_configured():
-        from app.core.db import get_connection
-        conn = get_connection()
-        try:
-            row = conn.execute("SELECT value FROM config WHERE key = 'scan_subnets'").fetchone()
-            return bool(row and row[0] and row[0].strip())
-        finally:
-            conn.close()
-
-    is_configured = await asyncio.to_thread(_check_subnets_configured)
-    if not is_configured:
-        from app.services.discovery import DiscoveryService
-        _background_tasks.append(asyncio.create_task(DiscoveryService.run_and_cache()))
-    else:
-        logger.info("Skipping background network discovery: Subnets already configured.")
-
-@app.on_event("shutdown")
-async def on_shutdown():
-    """FastAPI graceful shutdown — cancel background tasks, then checkpoint and close DBs."""
-    logger.info("FastAPI shutdown event: stopping background tasks and checkpointing DB...")
-    for task in _background_tasks:
-        task.cancel()
-    if _background_tasks:
-        await asyncio.gather(*_background_tasks, return_exceptions=True)
-    _background_tasks.clear()
-
-    try:
-        from app.core.task_logger import _worker
-        _worker.stop()
-    except Exception:
-        pass
-
-    await asyncio.to_thread(run_shutdown_checkpoint)
     
 from app.routers.auth import router as auth_router
 from app.core.auth import get_current_user
