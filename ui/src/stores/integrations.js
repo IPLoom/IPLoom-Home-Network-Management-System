@@ -7,6 +7,7 @@ export const useIntegrationStore = defineStore('integrations', () => {
   const openwrtStatus = ref({ verified: false, loading: false })
   const adguardStatus = ref({ verified: false, loading: false })
   const decoStatus = ref({ verified: false, loading: false })
+  const tailscaleStatus = ref({ verified: false, loading: false })
 
   const fetchStatuses = async () => {
     // MQTT Status
@@ -52,6 +53,16 @@ export const useIntegrationStore = defineStore('integrations', () => {
       decoStatus.value.loading = false
       decoStatus.value.verified = false
     }
+
+    // Tailscale Status
+    tailscaleStatus.value.loading = true
+    try {
+      const response = await api.get('/integrations/tailscale/config')
+      tailscaleStatus.value = { verified: Boolean(response.data?.verified || response.data?.configured || response.data?.tailnet), loading: false }
+    } catch (error) {
+      tailscaleStatus.value.loading = false
+      tailscaleStatus.value.verified = false
+    }
   }
 
   return {
@@ -59,6 +70,7 @@ export const useIntegrationStore = defineStore('integrations', () => {
     openwrtStatus,
     adguardStatus,
     decoStatus,
+    tailscaleStatus,
     fetchStatuses
   }
 })

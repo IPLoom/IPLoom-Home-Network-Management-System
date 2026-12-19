@@ -4,7 +4,9 @@
         <div class="page-header flex-col lg:flex-row lg:items-center relative z-20">
             <div>
                 <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">IP Occupancy</h1>
-                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Network map for {{ selectedSubnet }}.0/24</p>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    {{ selectedSubnet ? `Network map for ${selectedSubnet}.0/24` : 'Loading network map...' }}
+                </p>
             </div>
 
             <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
@@ -96,7 +98,7 @@
                                         <div class="flex justify-between items-center">
                                             <span class="opacity-60">Status</span>
                                             <span
-                                                :class="getDevice((rowIndex - 1) * 32 + i).status === 'online' ? 'text-emerald-400 dark:text-emerald-600 font-bold' : 'text-slate-400 dark:text-slate-500 font-bold'">
+                                                :class="getDevice((rowIndex - 1) * 32 + i).status === 'online' ? 'text-emerald-400 font-bold' : 'text-slate-400 font-bold'">
                                                 {{ getDevice((rowIndex - 1) * 32 + i).status }}
                                             </span>
                                         </div>
@@ -107,7 +109,7 @@
                                         </div>
                                         <div class="flex justify-between items-center">
                                             <span class="opacity-60">Open Ports</span>
-                                            <span class="font-mono text-blue-400 dark:text-blue-600 font-bold">
+                                            <span class="font-mono text-blue-400 font-bold">
                                                 {{ parsePortsCount(getDevice((rowIndex - 1) * 32 + i).open_ports) }}
                                             </span>
                                         </div>

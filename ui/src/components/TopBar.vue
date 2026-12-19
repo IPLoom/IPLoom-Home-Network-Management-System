@@ -26,7 +26,7 @@
 
                     <div class="absolute inset-y-0 right-0 pr-2 flex items-center pointer-events-none">
                         <kbd class="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 font-sans text-[10px] font-medium text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded">
-                            <span>⌘</span>K
+                            <span>{{ isMac ? '⌘' : 'Ctrl ' }}</span>K
                         </kbd>
                     </div>
 
@@ -63,11 +63,16 @@
                                     </div>
                                 </button>
                                 <div class="px-2 pt-2 mt-1 border-t border-slate-100 dark:border-slate-700/50">
-                                    <button @click="goToDevices" class="w-full py-2 px-4 text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-all flex items-center justify-between">
+                                    <button @click="goToDevices" class="w-full py-2 px-4 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-all flex items-center justify-between">
                                         <span>Show all results</span>
                                         <ArrowRightIcon class="h-3 w-3" />
                                     </button>
                                 </div>
+                            </div>
+                            <div v-else class="p-6 text-center">
+                                <p class="text-xs font-medium text-slate-500 dark:text-slate-400">
+                                    No devices matching "{{ searchStore.searchQuery }}"
+                                </p>
                             </div>
                         </div>
                     </transition>
@@ -77,25 +82,19 @@
                 <div class="flex items-center gap-1.5">
                     <!-- Integrations Status -->
                     <div class="hidden lg:flex items-center gap-0.5 pr-1.5 border-r border-slate-200 dark:border-slate-800">
-                        <div v-for="integration in ['mqtt', 'openwrt', 'adguard', 'deco']" :key="integration"
+                        <button v-for="integration in ['mqtt', 'openwrt', 'adguard', 'deco', 'tailscale']" :key="integration"
+                            type="button"
                             @click="router.push({ path: '/settings', query: { tab: 'integrations', provider: integration } })"
-                            class="group relative flex items-center h-8 w-8 justify-center cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">
-                            <component :is="integration === 'mqtt' ? Share2Icon : (integration === 'openwrt' ? RouterIcon : (integration === 'deco' ? Wifi : ShieldCheckIcon))"
+                            :aria-label="`${integration.toUpperCase()} ${getIntegrationStatus(integration) ? 'Active' : 'Offline'} — Manage in Settings`"
+                            v-tooltip:bottom="`${integration.toUpperCase()} · ${getIntegrationStatus(integration) ? 'Active' : 'Offline'}`"
+                            class="relative flex items-center h-8 w-8 justify-center cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">
+                            <component :is="getIntegrationIcon(integration)"
                                 class="h-4 w-4 transition-colors"
                                 :class="getIntegrationStatus(integration) ? getIntegrationColor(integration) : 'text-slate-400'" />
-                            <div v-if="getIntegrationStatus(integration)"
+                            <span v-if="getIntegrationStatus(integration)"
                                 class="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full border border-white dark:border-slate-900"
-                                :class="getIntegrationPulse(integration)"></div>
-
-                            <!-- Tooltip -->
-                            <div class="hover-popover -bottom-12 left-1/2 -translate-x-1/2 flex flex-col gap-0.5 whitespace-nowrap">
-                                <div class="flex items-center gap-1.5">
-                                    <div class="w-1.5 h-1.5 rounded-full" :class="getIntegrationStatus(integration) ? 'bg-emerald-500' : 'bg-red-500'"></div>
-                                    <span class="font-semibold">{{ integration.toUpperCase() }} {{ getIntegrationStatus(integration) ? 'Active' : 'Offline' }}</span>
-                                </div>
-                                <span class="text-slate-400">Manage in Settings</span>
-                            </div>
-                        </div>
+                                :class="getIntegrationDotColor(integration)"></span>
+                        </button>
                     </div>
 
                     <!-- System Hub: Live & Notifications -->
@@ -160,8 +159,8 @@
                             <Popover ref="notificationsPopover" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl bg-white dark:bg-slate-800' }">
                                 <div class="w-80">
                                     <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-700/50 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
-                                        <h3 class="text-xs font-black uppercase tracking-widest text-slate-900 dark:text-white">Recent Activity</h3>
-                                        <button @click="markAllAsRead" class="text-[10px] font-bold text-blue-600 dark:text-blue-400 hover:underline">Clear all</button>
+                                        <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-900 dark:text-white">Recent Activity</h3>
+                                        <button @click="markAllAsRead" class="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline">Mark all read</button>
                                     </div>
                                     <div class="max-h-96 overflow-y-auto custom-scrollbar">
                                         <div v-if="notificationStore.events.length === 0" class="p-10 text-center text-slate-500 text-[10px] font-medium">All caught up!</div>
@@ -178,8 +177,8 @@
                                         </button>
                                     </div>
                                     <div class="p-2 border-t border-slate-100 dark:border-slate-700/50">
-                                        <router-link to="/events" @click="notificationsPopover.hide()" class="w-full py-2 px-4 text-[10px] font-black uppercase tracking-widest text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-all flex items-center justify-between">
-                                            <span>View all events</span>
+                                        <router-link to="/logs?tab=connectivity" @click="notificationsPopover.hide()" class="w-full py-2 px-4 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-500/10 rounded-lg transition-all flex items-center justify-between">
+                                            <span>View all activity</span>
                                             <ArrowRightIcon class="h-3 w-3" />
                                         </router-link>
                                     </div>
@@ -265,8 +264,10 @@ import {
     ChevronRight as ChevronRightIcon,
     Radar,
     Sun as SunIcon,
-    Moon as MoonIcon
+    Moon as MoonIcon,
+    Cloud as CloudIcon
 } from 'lucide-vue-next'
+import { getIcon } from '@/utils/icons'
 import { useNotifications } from '@/composables/useNotifications'
 import { ref, onMounted, onUnmounted, watch, computed } from 'vue'
 import AppLogo from './AppLogo.vue'
@@ -294,6 +295,7 @@ const { isDark, toggleTheme } = useTheme()
 
 const showResults = ref(false)
 const searchInputRef = ref(null)
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent)
 
 const handleGlobalKeydown = (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -356,11 +358,20 @@ onUnmounted(() => {
     window.removeEventListener('keydown', handleGlobalKeydown)
 })
 
+const getIntegrationIcon = (key) => {
+    if (key === 'mqtt') return Share2Icon
+    if (key === 'openwrt') return RouterIcon
+    if (key === 'deco') return Wifi
+    if (key === 'tailscale') return CloudIcon
+    return ShieldCheckIcon
+}
+
 const getIntegrationStatus = (key) => {
     if (key === 'mqtt') return integrationStore.mqttStatus.reachable
     if (key === 'openwrt') return integrationStore.openwrtStatus.verified
     if (key === 'adguard') return integrationStore.adguardStatus.verified
     if (key === 'deco') return integrationStore.decoStatus.verified
+    if (key === 'tailscale') return integrationStore.tailscaleStatus.verified
     return false
 }
 
@@ -369,16 +380,17 @@ const getIntegrationColor = (key) => {
     if (key === 'openwrt') return 'text-blue-500'
     if (key === 'adguard') return 'text-indigo-500'
     if (key === 'deco') return 'text-teal-500'
+    if (key === 'tailscale') return 'text-sky-500'
     return 'text-slate-400'
 }
 
-const getIntegrationPulse = (key) => {
-    const base = 'absolute top-1.5 right-1.5 h-2 w-2 rounded-full border-2 border-white dark:border-slate-800 shadow-sm'
-    if (key === 'mqtt') return `${base} bg-emerald-500 animate-pulse`
-    if (key === 'openwrt') return `${base} bg-blue-500`
-    if (key === 'adguard') return `${base} bg-indigo-500`
-    if (key === 'deco') return `${base} bg-teal-500`
-    return base
+const getIntegrationDotColor = (key) => {
+    if (key === 'mqtt') return 'bg-emerald-500 animate-pulse'
+    if (key === 'openwrt') return 'bg-blue-500'
+    if (key === 'adguard') return 'bg-indigo-500'
+    if (key === 'deco') return 'bg-teal-500'
+    if (key === 'tailscale') return 'bg-sky-500'
+    return 'bg-slate-400'
 }
 
 const getEventIcon = (event) => {
@@ -468,23 +480,6 @@ const goToDevice = (device) => {
 const goToDevices = () => {
     showResults.value = false
     router.push('/devices')
-}
-
-const getIcon = (name) => {
-    const iconMap = {
-        'smartphone': Smartphone,
-        'tablet': Tablet,
-        'laptop': Laptop,
-        'monitor': Monitor,
-        'server': Server,
-        'router': RouterIcon,
-        'network': Network,
-        'tv': Tv,
-        'printer': Printer,
-        'help-circle': HelpCircle
-    }
-    const key = name.toLowerCase().replace('device-', '')
-    return iconMap[key] || HelpCircle
 }
 </script>
 

@@ -57,6 +57,7 @@ export default {
       if (tooltipDiv || !text) return
 
       tooltipDiv = document.createElement('div')
+      tooltipDiv.setAttribute('role', 'tooltip')
       tooltipDiv.textContent = text
       tooltipDiv.className = 'fixed z-[9999] px-2.5 py-1.5 text-xs font-medium text-white bg-slate-900/90 dark:bg-slate-700/90 backdrop-blur-md rounded-lg shadow-xl pointer-events-none transition-all duration-200 opacity-0 transform scale-95 border border-white/10 dark:border-slate-600/50'
       
@@ -85,11 +86,15 @@ export default {
 
     el.addEventListener('mouseenter', createTooltip)
     el.addEventListener('mouseleave', removeTooltip)
+    el.addEventListener('focus', createTooltip)
+    el.addEventListener('blur', removeTooltip)
     el.addEventListener('click', removeTooltip)
 
     el._tooltipCleanup = () => {
       el.removeEventListener('mouseenter', createTooltip)
       el.removeEventListener('mouseleave', removeTooltip)
+      el.removeEventListener('focus', createTooltip)
+      el.removeEventListener('blur', removeTooltip)
       el.removeEventListener('click', removeTooltip)
       removeTooltip()
     }

@@ -1,21 +1,27 @@
 <template>
-  <div v-if="isOpen" class="fixed inset-0 z-[100] overflow-y-auto" @click.self="close">
-    <div class="flex min-h-screen items-center justify-center p-4">
-      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"></div>
-      
-      <div class="relative bg-white dark:bg-slate-900 w-full max-w-4xl rounded-lg shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh]">
-        
+  <Dialog
+    v-model:visible="visible"
+    modal
+    dismissableMask
+    :draggable="false"
+    :closable="false"
+    :pt="{
+      root: 'relative bg-white dark:bg-slate-900 w-full max-w-4xl rounded-lg shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh] mx-4',
+      header: 'hidden',
+      content: 'p-0 flex flex-col flex-1 overflow-hidden'
+    }"
+  >
         <!-- Header -->
-        <div class="px-8 py-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
+        <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
           <div>
-            <h2 class="text-xl font-black text-slate-900 dark:text-white flex items-center gap-3">
-              <Radar class="w-6 h-6 text-blue-500 animate-pulse" />
+            <h2 class="text-lg font-semibold text-slate-900 dark:text-white flex items-center gap-2.5">
+              <Radar class="w-5 h-5 text-blue-500" :class="{ 'animate-pulse': scanning }" />
               New Device Radar
             </h2>
-            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">Scanning entire subnet for active devices...</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Scanning configured subnet for active devices</p>
           </div>
-          <button @click="close" aria-label="Close modal" class="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">
-            <X class="w-5 h-5 text-slate-500" />
+          <button @click="close" aria-label="Close modal" class="p-1.5 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">
+            <X class="w-4 h-4 text-slate-500" />
           </button>
         </div>
 
@@ -75,8 +81,8 @@
                     <h4 class="text-sm font-black text-slate-900 dark:text-white truncate max-w-[200px]">
                       {{ device.hostname || 'Unknown Device' }}
                     </h4>
-                    <span v-if="device.status === 'NEW'" class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400 text-[8px] font-black uppercase tracking-widest rounded">New Found</span>
-                    <span v-if="device.status === 'MOVED'" class="px-2 py-0.5 bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 text-[8px] font-black uppercase tracking-widest rounded">IP Moved</span>
+                    <span v-if="device.status === 'NEW'" class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400 text-[10px] font-black uppercase tracking-widest rounded">New Found</span>
+                    <span v-if="device.status === 'MOVED'" class="px-2 py-0.5 bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 text-[10px] font-black uppercase tracking-widest rounded">IP Moved</span>
                   </div>
                   <div class="flex items-center gap-3 mt-1">
                     <span class="text-[10px] font-mono text-slate-500">{{ device.ip }}</span>
@@ -107,28 +113,26 @@
         </div>
 
         <!-- Footer -->
-        <div class="p-6 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/30">
-          <p class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+        <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-800/30">
+          <p class="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums">
             Scan completed in {{ scanTime }}s
           </p>
-          <div class="flex gap-3">
-            <button @click="close" class="px-5 py-2.5 text-[11px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">
+          <div class="flex gap-2.5">
+            <button @click="close" class="px-4 py-2 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
               Dismiss
             </button>
-            <button @click="startScan" :disabled="scanning" class="px-5 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black uppercase tracking-widest rounded-lg hover:opacity-90 transition-all flex items-center gap-2">
-              <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': scanning }" />
+            <button @click="startScan" :disabled="scanning" class="btn-primary px-4 py-2">
+              <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': scanning }" />
               {{ scanning ? 'Scanning...' : 'Rescan' }}
             </button>
           </div>
         </div>
-
-      </div>
-    </div>
-  </div>
+  </Dialog>
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { ref, watch, computed } from 'vue'
+import Dialog from 'primevue/dialog'
 import { Radar, X, Loader2, RefreshCw, Plus, Monitor, CheckCircle2 } from 'lucide-vue-next'
 import api from '@/utils/api'
 import { getIcon } from '@/utils/icons'
@@ -140,6 +144,13 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'onboarded'])
 const { notifySuccess, notifyError } = useNotifications()
+
+const visible = computed({
+  get: () => props.isOpen,
+  set: (val) => {
+    if (!val) close()
+  }
+})
 
 const scanning = ref(false)
 const progress = ref(0)
