@@ -39,17 +39,25 @@ def get_connection() -> duckdb.DuckDBPyConnection:
                 "temp_directory": str(temp_dir),
                 "checkpoint_threshold": "10MB",
             }
-            try:
-                _shared_conn = duckdb.connect(
-                    str(db_path),
-                    config={**base_cfg, "memory_limit": "512MB"},
+            wal_path = Path(f"{db_path}.wal")
+            if wal_path.exists() and wal_path.stat().st_size > 10 * 1024 * 1024:
+                # Replaying an oversized WAL under a tight memory_limit triggers C++ FatalException.
+                # Replay with spilling enabled, CHECKPOINT to flush WAL, close to release RAM, then reopen capped.
+                wal_mb = wal_path.stat().st_size / (1024 * 1024)
+                logger.warning(
+                    f"Large WAL detected ({wal_mb:.1f} MB) for {db_path.name}; "
+                    "checkpointing before applying 512MB memory_limit"
                 )
-            except duckdb.OutOfMemoryException:
-                # Recover from an oversized pre-existing WAL: replay with spilling, flush via CHECKPOINT, then cap RAM
-                logger.warning("Main DB WAL replay exceeded 512MB; recovering with CHECKPOINT before capping memory_limit")
-                _shared_conn = duckdb.connect(str(db_path), config=base_cfg)
-                _shared_conn.execute("CHECKPOINT")
-                _shared_conn.execute("SET memory_limit = '512MB'")
+                recovery_conn = duckdb.connect(str(db_path), config=base_cfg)
+                try:
+                    recovery_conn.execute("CHECKPOINT")
+                finally:
+                    recovery_conn.close()
+
+            _shared_conn = duckdb.connect(
+                str(db_path),
+                config={**base_cfg, "memory_limit": "512MB"},
+            )
             _shared_conn.execute("SET TimeZone='UTC'")
         
         # Return a cursor based on the master connection

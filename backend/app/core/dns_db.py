@@ -39,16 +39,23 @@ def get_dns_connection() -> duckdb.DuckDBPyConnection:
                 "temp_directory": str(temp_dir),
                 "checkpoint_threshold": "10MB",
             }
-            try:
-                _shared_conn = duckdb.connect(
-                    str(dns_db_path),
-                    config={**base_cfg, "memory_limit": "256MB"},
+            wal_path = Path(f"{dns_db_path}.wal")
+            if wal_path.exists() and wal_path.stat().st_size > 10 * 1024 * 1024:
+                wal_mb = wal_path.stat().st_size / (1024 * 1024)
+                logger.warning(
+                    f"Large WAL detected ({wal_mb:.1f} MB) for {dns_db_path.name}; "
+                    "checkpointing before applying 256MB memory_limit"
                 )
-            except duckdb.OutOfMemoryException:
-                logger.warning("DNS DB WAL replay exceeded 256MB; recovering with CHECKPOINT before capping memory_limit")
-                _shared_conn = duckdb.connect(str(dns_db_path), config=base_cfg)
-                _shared_conn.execute("CHECKPOINT")
-                _shared_conn.execute("SET memory_limit = '256MB'")
+                recovery_conn = duckdb.connect(str(dns_db_path), config=base_cfg)
+                try:
+                    recovery_conn.execute("CHECKPOINT")
+                finally:
+                    recovery_conn.close()
+
+            _shared_conn = duckdb.connect(
+                str(dns_db_path),
+                config={**base_cfg, "memory_limit": "256MB"},
+            )
             _shared_conn.execute("SET TimeZone='UTC'")
             
             _init_schema(_shared_conn)
