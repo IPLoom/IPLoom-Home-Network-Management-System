@@ -16,6 +16,8 @@ class TailscaleConfig(BaseModel):
     tailnet: Optional[str] = "-"
     enabled: bool = True
 
+MASKED_KEY = "******"
+
 @router.get("/config")
 def get_config():
     """Get the current Tailscale configuration."""
@@ -23,7 +25,10 @@ def get_config():
     try:
         row = conn.execute("SELECT config FROM integrations WHERE name = 'tailscale'").fetchone()
         if row and row[0]:
-            return json.loads(row[0])
+            data = json.loads(row[0])
+            if data.get("api_key"):
+                data["api_key"] = MASKED_KEY
+            return data
         return {"api_key": "", "tailnet": "-", "enabled": False}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -35,9 +40,15 @@ def save_config(config: TailscaleConfig):
     """Save the Tailscale configuration."""
     conn = get_connection()
     try:
+        payload = config.model_dump()
+        if not payload.get("api_key") or payload.get("api_key") in (MASKED_KEY, "*****"):
+            existing = conn.execute("SELECT config FROM integrations WHERE name = 'tailscale'").fetchone()
+            if existing and existing[0]:
+                existing_cfg = json.loads(existing[0])
+                payload["api_key"] = existing_cfg.get("api_key", "")
         conn.execute(
             "INSERT OR REPLACE INTO integrations (name, config) VALUES ('tailscale', ?)",
-            [json.dumps(config.model_dump())]
+            [json.dumps(payload)]
         )
         conn.commit()
         return {"status": "success", "message": "Tailscale config saved"}

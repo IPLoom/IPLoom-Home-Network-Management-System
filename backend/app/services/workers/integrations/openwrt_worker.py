@@ -15,7 +15,7 @@ def check_openwrt_schedule(conn, now, active_tasks: set) -> tuple[bool, dict]:
             ow_row = conn.execute("SELECT config FROM integrations WHERE name = 'openwrt'").fetchone()
             if ow_row:
                 ow_config = json.loads(ow_row[0])
-                if ow_config.get("url") and ow_config.get("username"):
+                if ow_config.get("enabled", True) and ow_config.get("url") and ow_config.get("username"):
                     interval_mins = int(ow_config.get("interval", 15))
                     last_run_str = ow_config.get("last_run") or ow_config.get("last_sync")
                     

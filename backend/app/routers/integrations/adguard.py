@@ -89,8 +89,17 @@ def save_config(config: AdguardConfig):
 
 @router.post("/verify")
 def verify_connection(config: AdguardConfig):
+    password = config.password
+    if password == "******":
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT config FROM integrations WHERE name = 'adguard'").fetchone()
+            if row and row[0]:
+                password = json.loads(row[0]).get("password", "")
+        finally:
+            conn.close()
     try:
-        client = AdguardClient(config.url, config.username, config.password)
+        client = AdguardClient(config.url, config.username, password)
         client.test_connection()
         return {"status": "ok"}
     except Exception as e:
@@ -247,6 +256,8 @@ class DomainRuleRequest(BaseModel):
 
 @router.post("/rules")
 def update_domain_rule(request: DomainRuleRequest):
+    if request.action not in ("block", "allow", "remove"):
+        raise HTTPException(status_code=400, detail="Invalid action. Must be 'block', 'allow', or 'remove'.")
     conn = get_connection()
     try:
         row = conn.execute("SELECT config FROM integrations WHERE name = 'adguard'").fetchone()
@@ -259,9 +270,10 @@ def update_domain_rule(request: DomainRuleRequest):
         # Get existing rules
         rules = client.get_custom_rules()
         domain = request.domain.strip().lower()
-        
-        # Clean existing rules for this domain
-        rules = [r for r in rules if domain not in r.lower()]
+        exact_targets = {f"||{domain}^", f"@@||{domain}^", domain}
+
+        # Clean only exact rules for this domain (avoid substring clobbering)
+        rules = [r for r in rules if r.strip().lower() not in exact_targets]
         
         if request.action == "block":
             rules.append(f"||{domain}^")
@@ -270,6 +282,8 @@ def update_domain_rule(request: DomainRuleRequest):
         
         client.set_custom_rules(rules)
         return {"status": "success", "domain": domain, "action": request.action}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed to update Adguard rules: {e}")
         raise HTTPException(status_code=500, detail=str(e))

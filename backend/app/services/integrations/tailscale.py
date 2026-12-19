@@ -69,10 +69,13 @@ class TailscaleClient:
                     client_version = dev.get("clientVersion", "")
                     
                     from app.core.date_utils import parse_iso_utc
+                    now_ts = utc_now()
                     try:
                         last_seen_dt = parse_iso_utc(last_seen_str)
-                    except:
-                        last_seen_dt = utc_now()
+                        node_status = "online" if (now_ts - last_seen_dt).total_seconds() <= 300 else "offline"
+                    except Exception:
+                        last_seen_dt = now_ts
+                        node_status = "offline"
                         
                     # Upsert based on node_id
                     row = conn.execute("SELECT id FROM vpn_nodes WHERE node_id = ? AND provider = ?", [node_id, provider]).fetchone()
@@ -82,19 +85,19 @@ class TailscaleClient:
                         conn.execute(
                             """
                             INSERT INTO vpn_nodes (id, provider, node_id, ip, hostname, os, client_version, last_seen, status, is_trusted)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'online', FALSE)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE)
                             """,
-                            [device_id, provider, node_id, ip, hostname or ts_name, os_name, client_version, last_seen_dt]
+                            [device_id, provider, node_id, ip, hostname or ts_name, os_name, client_version, last_seen_dt, node_status]
                         )
                     else:
                         device_id = row[0]
                         conn.execute(
                             """
                             UPDATE vpn_nodes 
-                            SET ip = ?, hostname = COALESCE(NULLIF(hostname, ''), ?), os = ?, client_version = ?, last_seen = ?, status = 'online'
+                            SET ip = ?, hostname = COALESCE(NULLIF(hostname, ''), ?), os = ?, client_version = ?, last_seen = ?, status = ?
                             WHERE id = ?
                             """,
-                            [ip, hostname or ts_name, os_name, client_version, last_seen_dt, device_id]
+                            [ip, hostname or ts_name, os_name, client_version, last_seen_dt, node_status, device_id]
                         )
                         
                     updated_count += 1

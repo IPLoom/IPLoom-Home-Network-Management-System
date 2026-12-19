@@ -15,7 +15,7 @@ def check_adguard_schedule(conn, now, active_tasks: set) -> tuple[bool, dict]:
             ag_row = conn.execute("SELECT config FROM integrations WHERE name = 'adguard'").fetchone()
             if ag_row:
                 ag_config = json.loads(ag_row[0])
-                if ag_config.get("url") and ag_config.get("username"):
+                if ag_config.get("enabled", True) and ag_config.get("url") and ag_config.get("username"):
                     interval_mins = int(ag_config.get("interval", 15))
                     last_run_str = ag_config.get("last_run") or ag_config.get("last_sync")
                     

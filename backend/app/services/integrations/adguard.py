@@ -228,7 +228,10 @@ class AdguardClient:
                         (result_reason in ["FilteredBlackList", "FilteredBlockedService", "3", "10"]) or
                         (has_rules and result_reason not in ["0", "NotFilteredNotFound", ""] and reason not in ["0", "NotFilteredNotFound", "", "NotFilteredWhiteList"])
                     )
-                    elapsed = item.get("elapsedMs", 0)
+                    try:
+                        elapsed = int(round(float(item.get("elapsedMs") or 0)))
+                    except (ValueError, TypeError):
+                        elapsed = 0
                     
                     category = reason or result_reason  # use reason as category hint
                     
@@ -278,6 +281,7 @@ class AdguardClient:
                             processed_device_stats[device_id]["blocked"] += 1
 
                 commit_dns()
+                dns_write_ok = True
                 logger.info(f"Adguard Sync: {processed_count} new entries.")
                 
                 # Update discovery sources for active devices in this sync batch
@@ -296,8 +300,8 @@ class AdguardClient:
                         except Exception as e:
                             logger.error(f"Failed to update Adguard source for device {dev_id}: {e}")
             except Exception as e:
+                dns_write_ok = False
                 logger.error(f"Error during DNS DB operations: {e}")
-                pass # Don't crash, try to save what we can?
 
             # 4. Update Main DB Stats (Devices)
             # We want "24h stats". 
@@ -346,10 +350,13 @@ class AdguardClient:
                             else:
                                 raise
                 
-                # 4. Update Main DB Cursor (last_sync and last_run)
-                config["last_sync"] = parse_iso_utc(datetime.fromtimestamp(new_last_sync_ts, tz=timezone.utc).isoformat()).isoformat()
-                config["last_run"] = utc_now().isoformat()
-                conn_main.execute("UPDATE integrations SET config = ? WHERE name = 'adguard'", [json.dumps(config)])
+                # 4. Update Main DB Cursor (advance last_sync only if DNS DB write succeeded)
+                fresh_row = conn_main.execute("SELECT config FROM integrations WHERE name = 'adguard'").fetchone()
+                fresh_config = json.loads(fresh_row[0]) if fresh_row and fresh_row[0] else dict(config)
+                if locals().get("dns_write_ok", False):
+                    fresh_config["last_sync"] = parse_iso_utc(datetime.fromtimestamp(new_last_sync_ts, tz=timezone.utc).isoformat()).isoformat()
+                fresh_config["last_run"] = utc_now().isoformat()
+                conn_main.execute("UPDATE integrations SET config = ? WHERE name = 'adguard'", [json.dumps(fresh_config)])
                 
                 commit(conn_main)
                 

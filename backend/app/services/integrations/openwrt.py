@@ -153,9 +153,25 @@ class OpenWRTClient:
             for interface, data in res.items():
                 if not isinstance(data, dict): continue
                 
-                # Infer band from frequency or interface name
-                freq = str(data.get("frequency", "")).lower()
-                band = "2.4GHz" if "2.4" in freq else ("5GHz" if "5" in freq or "6" in freq else "Unknown")
+                # Infer band from frequency (MHz or GHz)
+                raw_freq = data.get("frequency", "")
+                band = "Unknown"
+                try:
+                    freq_val = float(str(raw_freq).lower().replace("ghz", "").replace("mhz", "").strip())
+                    if 2400 <= freq_val <= 2500 or 2.3 <= freq_val <= 2.6:
+                        band = "2.4GHz"
+                    elif 5000 <= freq_val <= 5900 or 4.9 <= freq_val <= 5.9:
+                        band = "5GHz"
+                    elif 5925 <= freq_val <= 7125 or 5.925 <= freq_val <= 7.2:
+                        band = "6GHz"
+                except (ValueError, TypeError):
+                    freq_s = str(raw_freq).lower()
+                    if "2.4" in freq_s:
+                        band = "2.4GHz"
+                    elif "6" in freq_s:
+                        band = "6GHz"
+                    elif "5" in freq_s:
+                        band = "5GHz"
                 ssid = data.get("ssid", "Unknown")
                 
                 assoc_list = data.get("associations", [])
@@ -554,7 +570,7 @@ class OpenWRTClient:
         # Move rule to top of the list to ensure it overrides 'Allow Established' logic
         self._call("file", "exec", {
             "command": "/sbin/uci",
-            "params": ["insert", f"firewall.{rule_name}=0"]
+            "params": ["reorder", f"firewall.{rule_name}=0"]
         }, optional=True)
         self._call("uci", "commit", {"config": "firewall"}, optional=True)
 
@@ -649,6 +665,10 @@ class OpenWRTClient:
 
     def reserve_ip(self, mac: str, ip: str, hostname: str = None):
         """Add or update a static DHCP lease for a MAC address on OpenWrt."""
+        import re, ipaddress
+        if not mac or not re.match(r"^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", mac):
+            raise ValueError("Invalid MAC address")
+        ipaddress.ip_address(ip)
         logger.info(f"OpenWRT: Reserving IP {ip} for MAC {mac}")
         mac = mac.lower()
         if hostname:
@@ -713,6 +733,9 @@ class OpenWRTClient:
 
     def unreserve_ip(self, mac: str):
         """Remove any static DHCP leases for a MAC address on OpenWrt."""
+        import re
+        if not mac or not re.match(r"^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", mac):
+            raise ValueError("Invalid MAC address")
         logger.info(f"OpenWRT: Removing IP reservation for MAC {mac}")
         mac = mac.lower()
         

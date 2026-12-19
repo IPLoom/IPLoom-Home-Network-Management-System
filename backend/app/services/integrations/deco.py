@@ -91,9 +91,9 @@ def aes_decrypt(key: bytes, iv: bytes, ciphertext: bytes) -> bytes:
 
 
 class DecoClient:
-    def __init__(self, host: str, password: str):
+    def __init__(self, host: str, password: str | None):
         self.host = host.rstrip("/")
-        self.password = password
+        self.password = password or ""
         self.stok = None
 
         # Build base URL (add http:// if not present)
@@ -730,10 +730,11 @@ class DecoClient:
                         resolved_node_mac = deco_node_info.get("mac", "").lower().replace("-", ":")
                     
                     parent_device_id = node_mac_to_device_id.get(resolved_node_mac)
-                    conn.execute(
-                        "UPDATE devices SET parent_id = ? WHERE id = ?",
-                        [parent_device_id, device_id]
-                    )
+                    if parent_device_id:
+                        conn.execute(
+                            "UPDATE devices SET parent_id = ? WHERE id = ?",
+                            [parent_device_id, device_id]
+                        )
                     
                     conn.execute(
                         """

@@ -86,8 +86,17 @@ def save_config(config: OpenWRTConfig):
 
 @router.post("/verify")
 def verify_connection(creds: VerifyRequest):
+    password = creds.password
+    if password == "******":
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT config FROM integrations WHERE name = 'openwrt'").fetchone()
+            if row and row[0]:
+                password = json.loads(row[0]).get("password", "")
+        finally:
+            conn.close()
     try:
-        client = OpenWRTClient(creds.url, creds.username, creds.password)
+        client = OpenWRTClient(creds.url, creds.username, password)
         client.login()
         
         # Update verified status in config table
@@ -215,6 +224,12 @@ async def unblock_device_endpoint(mac: str):
         conn.close()
 
 
+import re
+import ipaddress
+
+_MAC_RE = re.compile(r"^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$")
+
+
 class ReserveIPRequest(BaseModel):
     ip: str
     hostname: Optional[str] = None
@@ -222,8 +237,12 @@ class ReserveIPRequest(BaseModel):
 
 @router.post("/devices/{mac}/reserve")
 async def reserve_device_ip(mac: str, req: ReserveIPRequest):
-    if not mac or mac.lower() in ['unknown', 'n/a']:
+    if not mac or not _MAC_RE.match(mac):
         raise HTTPException(status_code=400, detail="Invalid MAC address")
+    try:
+        ipaddress.ip_address(req.ip)
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid IP address")
     conn = get_connection()
     try:
         # Fetch device
@@ -247,6 +266,8 @@ async def reserve_device_ip(mac: str, req: ReserveIPRequest):
         conn.commit()
         
         return {"status": "success", "message": f"IP {req.ip} reserved for {mac} successfully."}
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
@@ -258,7 +279,7 @@ async def reserve_device_ip(mac: str, req: ReserveIPRequest):
 
 @router.post("/devices/{mac}/unreserve")
 async def unreserve_device_ip(mac: str):
-    if not mac or mac.lower() in ['unknown', 'n/a']:
+    if not mac or not _MAC_RE.match(mac):
         raise HTTPException(status_code=400, detail="Invalid MAC address")
     conn = get_connection()
     try:
@@ -282,6 +303,10 @@ async def unreserve_device_ip(mac: str):
         conn.commit()
         
         return {"status": "success", "message": f"IP reservation removed for {mac} successfully."}
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error(f"Failed to remove IP reservation: {e}")
         raise HTTPException(status_code=500, detail=str(e))

@@ -91,8 +91,17 @@ def save_config(config: DecoConfig):
 
 @router.post("/verify")
 def verify_connection(creds: DecoVerifyRequest):
+    password = creds.password
+    if password == "******":
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT config FROM integrations WHERE name = 'deco'").fetchone()
+            if row and row[0]:
+                password = json.loads(row[0]).get("password", "")
+        finally:
+            conn.close()
     try:
-        client = DecoClient(creds.host, creds.password)
+        client = DecoClient(creds.host, password)
         client.verify()
 
         # Update verified status in config table
