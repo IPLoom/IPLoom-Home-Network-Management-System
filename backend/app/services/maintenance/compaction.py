@@ -113,7 +113,7 @@ def _compact_single_db(
         mem = duckdb.connect(":memory:")
         try:
             mem.execute(f"SET threads TO {threads}")
-            mem.execute("SET memory_limit = '512MB'")
+            mem.execute(f"SET memory_limit = '{settings.duckdb_memory_limit}'")
             mem.execute("SET preserve_insertion_order = false")
             mem.execute(f"SET temp_directory = '{_sql_quote_path(temp_dir)}'")
             mem.execute(f"ATTACH '{_sql_quote_path(db_path)}' AS src_db (READ_ONLY)")

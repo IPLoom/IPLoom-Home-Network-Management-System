@@ -40,13 +40,14 @@ def get_connection() -> duckdb.DuckDBPyConnection:
                 "checkpoint_threshold": "10MB",
             }
             wal_path = Path(f"{db_path}.wal")
-            if wal_path.exists() and wal_path.stat().st_size > 10 * 1024 * 1024:
-                # Replaying an oversized WAL under a tight memory_limit triggers C++ FatalException.
-                # Replay with spilling enabled, CHECKPOINT to flush WAL, close to release RAM, then reopen capped.
+            mem_limit = settings.duckdb_memory_limit
+            if wal_path.exists() and wal_path.stat().st_size > 0:
+                # Replaying any non-empty WAL under a tight memory_limit can trigger C++ FatalException
+                # when ART indexes are loaded. Replay with spilling enabled, CHECKPOINT, close, then reopen capped.
                 wal_mb = wal_path.stat().st_size / (1024 * 1024)
                 logger.warning(
-                    f"Large WAL detected ({wal_mb:.1f} MB) for {db_path.name}; "
-                    "checkpointing before applying 512MB memory_limit"
+                    f"Pending WAL detected ({wal_mb:.2f} MB) for {db_path.name}; "
+                    f"checkpointing before applying {mem_limit} memory_limit"
                 )
                 recovery_conn = duckdb.connect(str(db_path), config=base_cfg)
                 try:
@@ -56,7 +57,7 @@ def get_connection() -> duckdb.DuckDBPyConnection:
 
             _shared_conn = duckdb.connect(
                 str(db_path),
-                config={**base_cfg, "memory_limit": "512MB"},
+                config={**base_cfg, "memory_limit": mem_limit},
             )
             _shared_conn.execute("SET TimeZone='UTC'")
         
