@@ -1,9 +1,10 @@
 #!/bin/bash
 
-# Extract APP_ENV from .env file safely (avoiding issues with unquoted spaces/comments)
-if [ -f .env ]; then
+# Respect APP_ENV from environment; only fall back to .env if unset
+if [ -z "$APP_ENV" ] && [ -f .env ]; then
     APP_ENV=$(grep '^APP_ENV=' .env | cut -d '=' -f2 | tr -d '\r')
 fi
+APP_ENV=${APP_ENV:-production}
 
 # Default settings
 HOST=${HOST:-0.0.0.0}

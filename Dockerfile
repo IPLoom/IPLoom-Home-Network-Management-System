@@ -1,7 +1,15 @@
-# --- Final Monolithic Image ---
+# --- Stage 1: Build Frontend ---
+FROM node:22-alpine AS ui-builder
+
+WORKDIR /ui
+COPY ui/package.json ui/package-lock.json ./
+RUN npm ci
+COPY ui/ ./
+RUN npm run build
+
+# --- Stage 2: Final Monolithic Image ---
 FROM python:3.12-slim
 
-# Install system dependencies (nmap for scanner)
 # Install system dependencies (nmap for scanner, nginx, supervisor)
 RUN apt-get update && \
     apt-get install -y --no-install-recommends nmap nginx supervisor net-tools iputils-ping && \
@@ -13,14 +21,11 @@ WORKDIR /app
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-
-
 # Copy backend source
 COPY backend/app ./app
-COPY backend/.env .env
 
-# Copy pre-built frontend assets to nginx static directory
-COPY ui/dist ./static
+# Copy built frontend assets from ui-builder stage
+COPY --from=ui-builder /ui/dist ./static
 
 # Copy curated brand icons seed directory into the image
 # These are copied to the persistent /data/assets volume on first startup by seed_custom_assets()
@@ -45,6 +50,9 @@ VOLUME ["/data"]
 # Copy startup script
 COPY backend/start.sh ./start.sh
 RUN sed -i 's/\r$//' start.sh && chmod +x start.sh
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/auth/setup-status', timeout=4)" || exit 1
 
 # Run supervisord to manage both Nginx and App
 CMD ["/usr/bin/supervisord"]

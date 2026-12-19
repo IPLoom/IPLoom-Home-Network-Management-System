@@ -5,6 +5,9 @@ on:
     branches:
       - master
 
+permissions:
+  contents: write
+
 jobs:
   push_to_registry:
     name: Push Docker image to Docker Hub
@@ -30,7 +33,7 @@ jobs:
         run: |
           VERSION=$(cat VERSION)
           echo "CURRENT_VERSION=$VERSION" >> $GITHUB_OUTPUT
-          
+
           # Increment patch version
           BASE=$(echo $VERSION | cut -d. -f1-2)
           PATCH=$(echo $VERSION | cut -d. -f3)
@@ -39,23 +42,11 @@ jobs:
           echo "NEW_VERSION=$NEW_VERSION" >> $GITHUB_OUTPUT
           echo $NEW_VERSION > VERSION
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-cache: 'npm'
-          cache-dependency-path: ui/package-lock.json
-
-      - name: Build UI
-        run: |
-          cd ui
-          npm install
-          npm run build
-
       - name: Extract metadata (tags, labels) for Docker
         id: meta
         uses: docker/metadata-action@v5
         with:
-          images: wglabz/hnms
+          images: wglabz/iploom
           tags: |
             type=raw,value=latest
             type=raw,value=${{ steps.get_version.outputs.NEW_VERSION }}
@@ -65,7 +56,7 @@ jobs:
         with:
           context: .
           push: true
-          platforms: linux/arm64
+          platforms: linux/amd64,linux/arm64
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
 
