@@ -57,7 +57,7 @@
                 
                 <div class="space-y-4">
                     <div class="space-y-1.5">
-                        <label class="block text-[10px] font-black uppercase tracking-wider text-slate-500 ml-1">Username</label>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 ml-1">Username</label>
                         <div class="relative flex items-center">
                             <span class="absolute left-3 text-slate-500">
                                 <User class="w-4 h-4" />
@@ -69,14 +69,19 @@
                     </div>
                     
                     <div class="space-y-1.5">
-                        <label class="block text-[10px] font-black uppercase tracking-wider text-slate-500 ml-1">Password</label>
+                        <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 ml-1">Password</label>
                         <div class="relative flex items-center">
                             <span class="absolute left-3 text-slate-500">
                                 <Lock class="w-4 h-4" />
                             </span>
-                            <input v-model="password" type="password"
-                                class="w-full bg-slate-950/80 border border-slate-800 hover:border-slate-700 focus:border-blue-500 rounded-lg py-2.5 pl-10 pr-4 text-xs text-white placeholder-slate-600 outline-none transition-all font-mono"
+                            <input v-model="password" :type="showPassword ? 'text' : 'password'"
+                                class="w-full bg-slate-950/80 border border-slate-800 hover:border-slate-700 focus:border-blue-500 rounded-lg py-2.5 pl-10 pr-10 text-xs text-white placeholder-slate-600 outline-none transition-all font-mono"
                                 placeholder="••••••••" />
+                            <button type="button" @click="showPassword = !showPassword" :aria-label="showPassword ? 'Hide password' : 'Show password'"
+                                class="absolute right-3 text-slate-500 hover:text-slate-300 transition-colors">
+                                <Eye v-if="!showPassword" class="w-4 h-4" />
+                                <EyeOff v-else class="w-4 h-4" />
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -92,7 +97,7 @@
                     <ChevronRight v-if="!connecting" class="w-4 h-4" />
                 </button>
                 
-                <p class="text-[9px] text-center text-slate-500 leading-relaxed font-mono">
+                <p class="text-[10px] text-center text-slate-500 leading-relaxed font-mono">
                     All terminal sessions are secure and encrypted.
                 </p>
             </div>
@@ -120,7 +125,9 @@ import {
     Check, 
     Trash2, 
     Power,
-    ChevronRight
+    ChevronRight,
+    Eye,
+    EyeOff
 } from 'lucide-vue-next'
 
 const props = defineProps({
@@ -136,6 +143,7 @@ const emit = defineEmits(['close'])
 const visible = ref(true)
 const username = ref('')
 const password = ref('')
+const showPassword = ref(false)
 const connecting = ref(false)
 const connected = ref(false)
 const terminalActive = ref(false)

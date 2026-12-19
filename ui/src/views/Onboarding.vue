@@ -36,8 +36,8 @@
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
                   <div class="flex items-center justify-between mb-1.5 px-1">
-                    <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">Network Subnet</label>
-                    <span v-if="isAutoDetected.subnet" class="text-[9px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-widest bg-blue-50 dark:bg-blue-900/30 px-1.5 rounded">Auto-detected</span>
+                    <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Network Subnet</label>
+                    <span v-if="isAutoDetected.subnet" class="text-[10px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-widest bg-blue-50 dark:bg-blue-900/30 px-1.5 rounded">Auto-detected</span>
                   </div>
                   <div class="flex gap-2">
                     <input v-model="network.subnet" type="text" class="flex-1 box-input" placeholder="192.168.1.0/24">
@@ -45,7 +45,7 @@
                   </div>
                 </div>
                 <div>
-                  <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Scan Interval</label>
+                  <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Scan Interval</label>
                   <Select v-model="network.interval"
                     :options="scanIntervalOptions"
                     optionLabel="label"
@@ -73,7 +73,7 @@
                 <p class="text-slate-500 dark:text-slate-400 text-[13px]">OpenWRT traffic monitoring.</p>
               </div>
             </div>
-            <button @click="toggleSkip('openwrt')" :class="skippedSteps['openwrt'] ? 'bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 border-teal-200 dark:border-teal-800' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'" class="px-3 py-1 rounded-lg border text-[10px] font-black uppercase tracking-widest transition-all shadow-sm">
+            <button @click="toggleSkip('openwrt')" :class="skippedSteps['openwrt'] ? 'bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 border-teal-200 dark:border-teal-800' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'" class="px-3 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm">
               {{ skippedSteps['openwrt'] ? 'Skipped' : 'Skip Step' }}
             </button>
           </div>
@@ -82,20 +82,26 @@
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
                <div>
                   <div class="flex items-center justify-between mb-1.5 px-1">
-                    <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">Router Host</label>
-                    <span v-if="isAutoDetected.openwrt" class="text-[9px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-widest bg-blue-50 dark:bg-blue-900/30 px-1.5 rounded">Auto-detected</span>
+                    <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Router Host</label>
+                    <span v-if="isAutoDetected.openwrt" class="text-[10px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-widest bg-blue-50 dark:bg-blue-900/30 px-1.5 rounded">Auto-detected</span>
                   </div>
                   <input v-model="openwrt.host" type="text" class="box-input" placeholder="192.168.1.1">
               </div>
               <div>
-                <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Username</label>
+                <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Username</label>
                 <input v-model="openwrt.user" type="text" class="box-input" placeholder="root">
               </div>
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Password</label>
-                <input v-model="openwrt.pass" type="password" class="box-input" placeholder="••••••••">
+                <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Password</label>
+                <div class="relative">
+                  <input v-model="openwrt.pass" :type="showPasswords.openwrt ? 'text' : 'password'" class="box-input pr-9" placeholder="••••••••">
+                  <button type="button" @click="showPasswords.openwrt = !showPasswords.openwrt" :aria-label="showPasswords.openwrt ? 'Hide password' : 'Show password'" class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <Eye v-if="!showPasswords.openwrt" class="w-4 h-4" />
+                    <EyeOff v-else class="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -122,7 +128,7 @@
                 <p class="text-slate-500 dark:text-slate-400 text-[13px]">DNS filtering & protection.</p>
               </div>
             </div>
-            <button @click="toggleSkip('adguard')" :class="skippedSteps['adguard'] ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'" class="px-3 py-1 rounded-lg border text-[10px] font-black uppercase tracking-widest transition-all shadow-sm">
+            <button @click="toggleSkip('adguard')" :class="skippedSteps['adguard'] ? 'bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'" class="px-3 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm">
               {{ skippedSteps['adguard'] ? 'Skipped' : 'Skip Step' }}
             </button>
           </div>
@@ -130,19 +136,25 @@
           <div :class="{ 'opacity-40 grayscale pointer-events-none transition-all': skippedSteps['adguard'] }" class="space-y-5">
             <div>
               <div class="flex items-center justify-between mb-1.5 px-1">
-                <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">AdGuard URL</label>
-                <span v-if="isAutoDetected.adguard" class="text-[9px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-widest bg-blue-50 dark:bg-blue-900/30 px-1.5 rounded">Auto-detected</span>
+                <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">AdGuard URL</label>
+                <span v-if="isAutoDetected.adguard" class="text-[10px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-widest bg-blue-50 dark:bg-blue-900/30 px-1.5 rounded">Auto-detected</span>
               </div>
               <input v-model="adguard.url" type="text" class="box-input" placeholder="http://192.168.1.5:8080">
             </div>
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Username</label>
+                <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Username</label>
                 <input v-model="adguard.user" type="text" class="box-input" placeholder="admin">
               </div>
               <div>
-                <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Password</label>
-                <input v-model="adguard.pass" type="password" class="box-input" placeholder="••••••••">
+                <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Password</label>
+                <div class="relative">
+                  <input v-model="adguard.pass" :type="showPasswords.adguard ? 'text' : 'password'" class="box-input pr-9" placeholder="••••••••">
+                  <button type="button" @click="showPasswords.adguard = !showPasswords.adguard" :aria-label="showPasswords.adguard ? 'Hide password' : 'Show password'" class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <Eye v-if="!showPasswords.adguard" class="w-4 h-4" />
+                    <EyeOff v-else class="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -164,7 +176,7 @@
                 <p class="text-slate-500 dark:text-slate-400 text-[13px]">Sync signal strength (RSSI), client nodes & bands</p>
               </div>
             </div>
-            <button @click="toggleSkip('deco')" :class="skippedSteps['deco'] ? 'bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 border-teal-200 dark:border-teal-800' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'" class="px-3 py-1 rounded-lg border text-[10px] font-black uppercase tracking-widest transition-all shadow-sm">
+            <button @click="toggleSkip('deco')" :class="skippedSteps['deco'] ? 'bg-teal-50 dark:bg-teal-900/30 text-teal-600 dark:text-teal-400 border-teal-200 dark:border-teal-800' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'" class="px-3 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm">
               {{ skippedSteps['deco'] ? 'Skipped' : 'Skip Step' }}
             </button>
           </div>
@@ -184,12 +196,18 @@
 
             <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
               <div>
-                <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Deco Host / IP</label>
+                <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Deco Host / IP</label>
                 <input v-model="deco.host" type="text" class="box-input" placeholder="192.168.1.1">
               </div>
               <div>
-                <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Password</label>
-                <input v-model="deco.pass" type="password" class="box-input" placeholder="••••••••">
+                <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Password</label>
+                <div class="relative">
+                  <input v-model="deco.pass" :type="showPasswords.deco ? 'text' : 'password'" class="box-input pr-9" placeholder="••••••••">
+                  <button type="button" @click="showPasswords.deco = !showPasswords.deco" :aria-label="showPasswords.deco ? 'Hide password' : 'Show password'" class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <Eye v-if="!showPasswords.deco" class="w-4 h-4" />
+                    <EyeOff v-else class="w-4 h-4" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -207,7 +225,7 @@
                 <p class="text-slate-500 dark:text-slate-400 text-[13px]">Real-time device communication.</p>
               </div>
             </div>
-            <button @click="toggleSkip('mqtt')" :class="skippedSteps['mqtt'] ? 'bg-orange-50 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-800' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'" class="px-3 py-1 rounded-lg border text-[10px] font-black uppercase tracking-widest transition-all shadow-sm">
+            <button @click="toggleSkip('mqtt')" :class="skippedSteps['mqtt'] ? 'bg-orange-50 dark:bg-orange-900/30 text-orange-600 dark:text-orange-400 border-orange-200 dark:border-orange-800' : 'bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200'" class="px-3 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-widest transition-all shadow-sm">
               {{ skippedSteps['mqtt'] ? 'Skipped' : 'Skip Step' }}
             </button>
           </div>
@@ -217,24 +235,30 @@
               <div class="space-y-4">
                 <div>
                   <div class="flex items-center justify-between mb-1.5 px-1">
-                    <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest">Broker Host</label>
-                    <span v-if="isAutoDetected.mqtt" class="text-[9px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-widest bg-blue-50 dark:bg-blue-900/30 px-1.5 rounded">Auto-detected</span>
+                    <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">Broker Host</label>
+                    <span v-if="isAutoDetected.mqtt" class="text-[10px] text-blue-600 dark:text-blue-400 font-bold uppercase tracking-widest bg-blue-50 dark:bg-blue-900/30 px-1.5 rounded">Auto-detected</span>
                   </div>
                   <input v-model="mqtt.host" type="text" class="box-input" placeholder="192.168.1.10">
                 </div>
                 <div>
-                  <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Port</label>
+                  <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Port</label>
                   <input v-model="mqtt.port" type="number" class="box-input" placeholder="1883">
                 </div>
               </div>
               <div class="space-y-4">
                 <div>
-                  <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Username</label>
+                  <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Username</label>
                   <input v-model="mqtt.user" type="text" class="box-input" placeholder="Optional">
                 </div>
                 <div>
-                  <label class="block text-[10px] font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Password</label>
-                  <input v-model="mqtt.pass" type="password" class="box-input" placeholder="••••••••">
+                  <label class="block text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-1.5 px-1">Password</label>
+                  <div class="relative">
+                    <input v-model="mqtt.pass" :type="showPasswords.mqtt ? 'text' : 'password'" class="box-input pr-9" placeholder="••••••••">
+                    <button type="button" @click="showPasswords.mqtt = !showPasswords.mqtt" :aria-label="showPasswords.mqtt ? 'Hide password' : 'Show password'" class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                      <Eye v-if="!showPasswords.mqtt" class="w-4 h-4" />
+                      <EyeOff v-else class="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -251,27 +275,27 @@
 
           <div class="grid grid-cols-2 gap-3 text-left max-w-md mx-auto">
             <div class="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-              <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Network</label>
+              <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Network</label>
               <div class="text-[13px] font-bold text-slate-900 dark:text-white">{{ network.subnet }}</div>
               <div class="text-[10px] text-slate-500 dark:text-slate-400 font-medium mt-1">Automatic discovery enabled</div>
             </div>
             <div class="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-              <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Router</label>
+              <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Router</label>
               <div v-if="!skippedSteps['openwrt']" class="text-[13px] font-bold text-slate-900 dark:text-white truncate">{{ openwrt.host }}</div>
               <div v-else class="text-[13px] font-bold text-slate-400 dark:text-slate-500 italic">Skipped</div>
             </div>
             <div class="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-              <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">AdGuard</label>
+              <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">AdGuard</label>
               <div v-if="!skippedSteps['adguard']" class="text-[13px] font-bold text-slate-900 dark:text-white truncate">{{ adguard.url }}</div>
               <div v-else class="text-[13px] font-bold text-slate-400 dark:text-slate-500 italic">Skipped</div>
             </div>
             <div class="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
-              <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">Deco Mesh</label>
+              <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Deco Mesh</label>
               <div v-if="!skippedSteps['deco']" class="text-[13px] font-bold text-slate-900 dark:text-white truncate">{{ deco.host }}</div>
               <div v-else class="text-[13px] font-bold text-slate-400 dark:text-slate-500 italic">Skipped</div>
             </div>
             <div class="p-4 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 col-span-2">
-              <label class="block text-[9px] font-black text-slate-400 uppercase tracking-widest mb-1">MQTT</label>
+              <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">MQTT</label>
               <div v-if="!skippedSteps['mqtt']" class="text-[13px] font-bold text-slate-900 dark:text-white truncate">{{ mqtt.host }}</div>
               <div v-else class="text-[13px] font-bold text-slate-400 dark:text-slate-500 italic">Skipped</div>
             </div>
@@ -309,6 +333,7 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue'
+import { Eye, EyeOff } from 'lucide-vue-next'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
 import { useTheme } from '@/composables/useTheme'
@@ -328,6 +353,7 @@ const scanIntervalOptions = [
 ]
 
 const router = useRouter()
+const showPasswords = ref({ openwrt: false, adguard: false, deco: false, mqtt: false })
 const authStore = useAuthStore()
 
 const currentStep = ref(1)

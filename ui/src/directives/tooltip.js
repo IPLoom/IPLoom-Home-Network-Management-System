@@ -4,6 +4,10 @@ export default {
       value: binding.value,
       arg: binding.arg || 'top'
     }
+    if (binding.value && !el.getAttribute('aria-label') && !el.textContent?.trim()) {
+      el.setAttribute('aria-label', String(binding.value))
+      el._tooltipSetAriaLabel = true
+    }
     
     let tooltipDiv = null
     
@@ -104,6 +108,13 @@ export default {
     el._tooltipData = {
       value: binding.value,
       arg: binding.arg || 'top'
+    }
+    if (el._tooltipSetAriaLabel) {
+      if (binding.value) {
+        el.setAttribute('aria-label', String(binding.value))
+      } else {
+        el.removeAttribute('aria-label')
+      }
     }
     
     // If value becomes falsy while potentially hovering, remove existing tooltip

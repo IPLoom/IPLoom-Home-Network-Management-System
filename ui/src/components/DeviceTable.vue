@@ -64,8 +64,11 @@
       <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
         <template v-for="device in devices" :key="device.id">
           <!-- Main Row -->
-          <tr @click="navigateToDetails(device.id)" 
-              class="hover-row group cursor-pointer">
+          <tr @click="navigateToDetails(device.id)"
+              @keydown.enter="navigateToDetails(device.id)"
+              @keydown.space.prevent="navigateToDetails(device.id)"
+              tabindex="0"
+              class="hover-row group cursor-pointer focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-700/70">
             
             <!-- Mobile Toggle -->
             <td class="md:hidden table-data-cell" @click.stop>
@@ -324,6 +327,7 @@ import { useRouter } from 'vue-router'
 import TrafficSparkline from '@/components/TrafficSparkline.vue'
 import { getIcon } from '@/utils/icons'
 import { formatRelativeTime } from '@/utils/date'
+import { formatBytes as formatBytesBase } from '@/utils/format'
 import { DateTime } from 'luxon'
 import {
   ChevronDown,
@@ -403,13 +407,7 @@ const getDeviceStatusColor = (device) => {
   return 'bg-slate-300'
 }
 
-const formatBytes = (bytes) => {
-  if (bytes === 0) return '0 B'
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
-}
+const formatBytes = (bytes) => formatBytesBase(bytes, 1)
 
 const isNewDevice = (firstSeen) => {
   if (!firstSeen) return false
