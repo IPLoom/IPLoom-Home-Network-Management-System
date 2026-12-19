@@ -224,6 +224,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, reactive, computed, watch } from 'vue'
 import api from '@/utils/api'
+import { formatBytes } from '@/utils/format'
 import EditDeviceModal from '@/components/EditDeviceModal.vue'
 import DiscoveryModal from '@/components/DiscoveryModal.vue'
 import DeviceTable from '@/components/DeviceTable.vue'
@@ -241,13 +242,6 @@ import Skeleton from 'primevue/skeleton'
 import Select from 'primevue/select'
 
 const { lastNotification } = useWebSockets()
-const formatBytes = (bytes) => {
-  if (bytes === 0) return '0 B'
-  const k = 1024
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
-}
 
 const isNewDevice = (firstSeen) => {
   if (!firstSeen) return false

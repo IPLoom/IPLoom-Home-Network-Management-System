@@ -386,7 +386,7 @@
                       :severity="event.status === 'online' ? 'success' : 'secondary'"
                       :value="event.status"
                       :pt="{
-                        root: 'px-1.5 py-0 text-[9px] font-black uppercase tracking-widest rounded'
+                        root: 'px-1.5 py-0 text-[10px] font-bold uppercase tracking-widest rounded'
                       }"
                     />
                   </p>
@@ -441,8 +441,8 @@
                     <p class="text-[10px] text-slate-500 font-mono">{{ device.ip }}</p>
                   </div>
                   <div class="text-right">
-                    <p class="text-sm font-black text-slate-900 dark:text-white">{{ formatBytes(device.total) }}</p>
-                    <div class="flex items-center justify-end gap-2 text-[9px] font-bold text-slate-500">
+                    <p class="text-sm font-bold text-slate-900 dark:text-white">{{ formatBytes(device.total) }}</p>
+                    <div class="flex items-center justify-end gap-2 text-[10px] font-bold text-slate-500">
                       <span class="flex items-center gap-0.5">
                         <ArrowDown class="w-2 h-2 text-emerald-500" /> {{ formatBytes(device.download, 0) }}
                       </span>
@@ -485,6 +485,7 @@
 <script setup>
 import { ref, onMounted, computed, onUnmounted, watch } from 'vue'
 import api from '@/utils/api'
+import { formatBytes } from '@/utils/format'
 import { getIcon } from '@/utils/icons'
 import {
   Wifi, WifiOff, ShieldAlert, Activity, RefreshCw,
@@ -589,15 +590,6 @@ const maxConsumerTotal = computed(() => {
 })
 
 const formatTime = (ts) => formatRelativeTime(ts)
-
-const formatBytes = (bytes, decimals = 2) => {
-  if (!bytes) return '0 B'
-  const k = 1024
-  const dm = decimals < 0 ? 0 : decimals
-  const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
-  const i = Math.floor(Math.log(bytes) / Math.log(k))
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`
-}
 
 // Chart Options
 const trafficChartOptions = computed(() => ({

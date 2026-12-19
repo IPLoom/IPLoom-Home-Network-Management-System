@@ -225,7 +225,7 @@
                             class="p-6 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
                             <div>
                                 <h3 class="text-base font-semibold text-slate-900 dark:text-white">Risky Clients</h3>
-                                <p class="text-[10px] text-slate-400 uppercase font-black">Highest block rate (min 10
+                                <p class="text-[10px] text-slate-400 uppercase font-bold">Highest block rate (min 10
                                     queries)</p>
                             </div>
                             <ShieldAlert class="w-5 h-5 text-red-500 opacity-50" />
@@ -242,7 +242,7 @@
                                             <span
                                                 class="text-sm font-bold text-slate-700 dark:text-slate-200 truncate">{{
                                                     device.name }}</span>
-                                            <span class="text-xs font-black text-red-600 dark:text-red-400">{{
+                                            <span class="text-xs font-bold text-red-600 dark:text-red-400">{{
                                                 device.block_rate }}% Blocked</span>
                                         </div>
                                         <div
@@ -353,9 +353,9 @@
                             <div class="p-2.5 bg-emerald-500/10 rounded-lg">
                                 <Download class="h-4 w-4 text-emerald-500" />
                             </div>
-                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-emerald-500/80 bg-emerald-500/10 px-2 py-1 rounded-lg">Download</span>
+                            <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-500/80 bg-emerald-500/10 px-2 py-1 rounded-lg">Download</span>
                         </div>
-                        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ formatBytes(trafficTotals.download) }}</div>
+                        <div class="text-3xl font-bold text-slate-900 dark:text-white tabular-nums">{{ formatBytes(trafficTotals.download) }}</div>
                         <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Total Download</div>
                     </div>
 
@@ -365,9 +365,9 @@
                             <div class="p-2.5 bg-blue-500/10 rounded-lg">
                                 <Upload class="h-4 w-4 text-blue-500" />
                             </div>
-                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-blue-500/80 bg-blue-500/10 px-2 py-1 rounded-lg">Upload</span>
+                            <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-500/80 bg-blue-500/10 px-2 py-1 rounded-lg">Upload</span>
                         </div>
-                        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ formatBytes(trafficTotals.upload) }}</div>
+                        <div class="text-3xl font-bold text-slate-900 dark:text-white tabular-nums">{{ formatBytes(trafficTotals.upload) }}</div>
                         <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Total Upload</div>
                     </div>
 
@@ -377,9 +377,9 @@
                             <div class="p-2.5 bg-indigo-500/10 rounded-lg">
                                 <Users class="h-4 w-4 text-indigo-500" />
                             </div>
-                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-indigo-500/80 bg-indigo-500/10 px-2 py-1 rounded-lg">Active</span>
+                            <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-500/80 bg-indigo-500/10 px-2 py-1 rounded-lg">Active</span>
                         </div>
-                        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ trafficTotals.active_devices }}</div>
+                        <div class="text-3xl font-bold text-slate-900 dark:text-white tabular-nums">{{ trafficTotals.active_devices }}</div>
                         <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Active Devices</div>
                     </div>
 
@@ -389,9 +389,9 @@
                             <div class="p-2.5 bg-amber-500/10 rounded-lg">
                                 <Activity class="h-4 w-4 text-amber-500" />
                             </div>
-                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-amber-500/80 bg-amber-500/10 px-2 py-1 rounded-lg">Throughput</span>
+                            <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-amber-500/80 bg-amber-500/10 px-2 py-1 rounded-lg">Throughput</span>
                         </div>
-                        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ calculateAvgThroughput() }}</div>
+                        <div class="text-3xl font-bold text-slate-900 dark:text-white tabular-nums">{{ calculateAvgThroughput() }}</div>
                         <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Avg Throughput</div>
                     </div>
                 </div>

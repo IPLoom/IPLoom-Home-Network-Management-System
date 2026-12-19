@@ -6,7 +6,7 @@
       
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-6 relative z-10">
         <div>
-          <h2 class="text-xl font-black text-slate-900 dark:text-white flex items-center gap-3">
+          <h2 class="text-xl font-bold text-slate-900 dark:text-white flex items-center gap-3">
             <div class="w-1.5 h-8 bg-red-500 rounded-full"></div>
             Internet Access Schedule
           </h2>
@@ -14,7 +14,7 @@
         </div>
         
         <button @click="openAddModal" 
-          class="flex items-center gap-2 px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-xl shadow-red-500/20 transition-all font-black uppercase tracking-widest text-[11px]">
+          class="flex items-center gap-2 px-6 py-3 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-xl shadow-red-500/20 transition-all font-bold uppercase tracking-widest text-[11px]">
           <Plus class="w-4 h-4" />
           <span>Add New Window</span>
         </button>
@@ -23,11 +23,11 @@
       <!-- Quick Stats -->
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-8 relative z-10">
         <div class="p-4 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-100 dark:border-slate-800">
-          <div class="text-[10px] font-black uppercase text-slate-400 mb-1">Active Schedules</div>
-          <div class="text-2xl font-black text-slate-900 dark:text-white">{{ activeSchedulesCount }}</div>
+          <div class="text-[10px] font-bold uppercase text-slate-400 mb-1">Active Schedules</div>
+          <div class="text-2xl font-bold text-slate-900 dark:text-white">{{ activeSchedulesCount }}</div>
         </div>
         <div class="p-4 bg-red-50 dark:bg-red-900/20 rounded-lg border border-red-100 dark:border-red-800/30">
-          <div class="text-[10px] font-black uppercase text-red-600 dark:text-red-400 mb-1">Current Status</div>
+          <div class="text-[10px] font-bold uppercase text-red-600 dark:text-red-400 mb-1">Current Status</div>
           <div class="flex items-center gap-2">
             <div :class="(device.is_blocked || (isCurrentlyBlockedBySchedule && !device.is_manual_unblock)) ? 'bg-red-500' : 'bg-emerald-500'" class="w-2.5 h-2.5 rounded-full"></div>
             <div class="text-lg font-bold text-slate-900 dark:text-white">
@@ -41,7 +41,7 @@
           </div>
         </div>
         <div class="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-100 dark:border-blue-800/30">
-          <div class="text-[10px] font-black uppercase text-blue-600 dark:text-blue-400 mb-1">Next Transition</div>
+          <div class="text-[10px] font-bold uppercase text-blue-600 dark:text-blue-400 mb-1">Next Transition</div>
           <div class="text-lg font-bold text-slate-900 dark:text-white">{{ nextTransitionTime || 'None' }}</div>
         </div>
       </div>
@@ -50,7 +50,7 @@
     <!-- 7-Day Heatmap Visualization -->
     <div class="card-base">
       <div class="flex items-center justify-between mb-8">
-        <h3 class="text-[11px] font-black uppercase tracking-[0.2em] text-slate-400 ml-1">Weekly Access Heatmap</h3>
+        <h3 class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400 ml-1">Weekly Access Heatmap</h3>
         <div class="flex items-center gap-4">
           <div class="flex items-center gap-1.5">
             <div class="w-3 h-3 bg-emerald-500 rounded"></div>
@@ -68,14 +68,14 @@
           <!-- Time Header (00:00 - 23:00) -->
           <div class="grid grid-cols-[80px_repeat(24,1fr)] mb-3">
             <div></div>
-            <div v-for="h in 24" :key="h-1" class="text-[10px] font-black text-slate-400 text-center uppercase">
+            <div v-for="h in 24" :key="h-1" class="text-[10px] font-bold text-slate-400 text-center uppercase">
               {{ String(h-1).padStart(2, '0') }}
             </div>
           </div>
 
           <div class="space-y-1.5" @mouseleave="isDragging && finishSelection()">
             <div v-for="day in 7" :key="day-1" class="grid grid-cols-[80px_repeat(24,1fr)] items-center">
-              <div class="text-[10px] font-black uppercase tracking-widest text-slate-500">{{ dayNames[day-1] }}</div>
+              <div class="text-[10px] font-bold uppercase tracking-widest text-slate-500">{{ dayNames[day-1] }}</div>
               <div v-for="hour in 24" :key="hour-1" 
                 class="h-8 border-[0.5px] border-slate-100 dark:border-slate-800/50 transition-all cursor-crosshair relative"
                 :class="[
@@ -95,7 +95,7 @@
 
     <!-- Schedules List -->
     <div class="space-y-4">
-      <h3 class="text-[11px] font-black uppercase tracking-[0.2em] text-slate-400 ml-1">Active Rules</h3>
+      <h3 class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400 ml-1">Active Rules</h3>
       
       <div v-if="schedules.length === 0" class="card-base !py-12 flex flex-col items-center justify-center text-center">
         <div class="p-6 bg-slate-50 dark:bg-slate-900/50 rounded-full mb-4">
@@ -117,7 +117,7 @@
                 <h4 class="text-sm font-bold text-slate-900 dark:text-white">{{ s.name || 'Untitled Schedule' }}</h4>
                 <div class="flex items-center gap-1.5 mt-0.5">
                   <div class="w-1.5 h-1.5 rounded-full" :class="s.enabled ? 'bg-emerald-500' : 'bg-slate-300'"></div>
-                  <span class="text-[10px] font-black uppercase tracking-widest text-slate-400">{{ s.enabled ? 'Active' : 'Disabled' }}</span>
+                  <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">{{ s.enabled ? 'Active' : 'Disabled' }}</span>
                 </div>
               </div>
             </div>
@@ -134,7 +134,7 @@
 
           <div class="flex flex-wrap gap-2 mb-4">
             <div v-for="day in 7" :key="day-1" 
-              class="w-7 h-7 flex items-center justify-center rounded-lg text-[10px] font-black border transition-all"
+              class="w-7 h-7 flex items-center justify-center rounded-lg text-[10px] font-bold border transition-all"
               :class="s.days.split(',').includes(String(day-1)) 
                 ? 'bg-red-500 text-white border-red-500 shadow-sm' 
                 : 'bg-slate-50 dark:bg-slate-900/50 text-slate-400 border-slate-100 dark:border-slate-800'">
@@ -145,13 +145,13 @@
           <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-100 dark:border-slate-800 overflow-hidden gap-3">
             <div class="flex items-center gap-4 min-w-0">
               <div>
-                <span class="text-[9px] font-black uppercase tracking-widest text-slate-400 block mb-0.5">Start</span>
-                <span class="text-sm font-black text-slate-700 dark:text-slate-200">{{ s.start_time }}</span>
+                <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400 block mb-0.5">Start</span>
+                <span class="text-sm font-bold text-slate-700 dark:text-slate-200">{{ s.start_time }}</span>
               </div>
               <ArrowRight class="w-3.5 h-3.5 text-slate-300" />
               <div>
-                <span class="text-[9px] font-black uppercase tracking-widest text-slate-400 block mb-0.5">End</span>
-                <span class="text-sm font-black text-slate-700 dark:text-slate-200">{{ s.end_time }}</span>
+                <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400 block mb-0.5">End</span>
+                <span class="text-sm font-bold text-slate-700 dark:text-slate-200">{{ s.end_time }}</span>
               </div>
             </div>
             <div class="flex items-center justify-end shrink-0">
@@ -173,7 +173,7 @@
         content: 'p-0 flex flex-col'
       }"
     >
-      <div class="text-lg font-black text-slate-900 dark:text-white flex items-center gap-3 mb-6">
+      <div class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-3 mb-6">
         <div class="p-2 bg-red-500/10 text-red-500 rounded-lg">
           <Clock class="w-5 h-5" />
         </div>
@@ -183,7 +183,7 @@
       <div class="space-y-6">
         <!-- Name -->
         <div class="space-y-2">
-          <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Schedule Name</label>
+          <label class="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">Schedule Name</label>
           <InputText v-model="form.name" type="text" placeholder="e.g. Night Time Block"
             class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-bold focus:ring-4 focus:ring-red-500/10 focus:border-red-500/50 transition-all dark:text-white" />
         </div>
@@ -191,25 +191,25 @@
         <!-- Time Range -->
         <div class="grid grid-cols-2 gap-4">
           <div class="space-y-2">
-            <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Start Time</label>
+            <label class="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">Start Time</label>
             <input v-model="form.start_time" type="time"
-              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-black focus:ring-4 focus:ring-red-500/10 focus:border-red-500/50 transition-all dark:text-white" />
+              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-bold focus:ring-4 focus:ring-red-500/10 focus:border-red-500/50 transition-all dark:text-white" />
           </div>
           <div class="space-y-2">
-            <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">End Time</label>
+            <label class="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">End Time</label>
             <input v-model="form.end_time" type="time"
-              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-black focus:ring-4 focus:ring-red-500/10 focus:border-red-500/50 transition-all dark:text-white" />
+              class="w-full bg-slate-50 dark:bg-slate-800 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3.5 text-sm font-bold focus:ring-4 focus:ring-red-500/10 focus:border-red-500/50 transition-all dark:text-white" />
           </div>
         </div>
 
         <!-- Days Selection -->
         <div class="space-y-3">
-          <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 ml-1">Repeat On</label>
+          <label class="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">Repeat On</label>
           <div class="flex justify-between gap-1">
             <button v-for="day in 7" :key="day-1" 
               type="button"
               @click="toggleDay(day-1)"
-              class="w-10 h-10 flex items-center justify-center rounded-lg text-[10px] font-black border transition-all cursor-pointer bg-transparent"
+              class="w-10 h-10 flex items-center justify-center rounded-lg text-[10px] font-bold border transition-all cursor-pointer bg-transparent"
               :class="form.days.includes(day-1) 
                 ? 'bg-red-500 text-white border-red-500 shadow-lg shadow-red-500/20' 
                 : 'bg-slate-50 dark:bg-slate-800 text-slate-400 border-slate-100 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600'">
@@ -224,7 +224,7 @@
           :pt="{ root: 'flex-1 px-6 py-3.5 rounded-lg text-sm font-bold text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all border-none bg-transparent cursor-pointer' }" />
         <Button @click="saveSchedule" :disabled="isSaving" :loading="isSaving"
           :label="editingSchedule ? 'Update Schedule' : 'Create Schedule'"
-          :pt="{ root: 'flex-2 px-8 py-3.5 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-xl shadow-red-500/20 transition-all font-black uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 border-none cursor-pointer' }"
+          :pt="{ root: 'flex-2 px-8 py-3.5 bg-red-600 hover:bg-red-700 text-white rounded-lg shadow-xl shadow-red-500/20 transition-all font-bold uppercase tracking-widest text-[10px] flex items-center justify-center gap-2 border-none cursor-pointer' }"
         >
           <template #icon>
             <Loader2 v-if="isSaving" class="w-4 h-4 animate-spin" />

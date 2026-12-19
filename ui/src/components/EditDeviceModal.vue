@@ -33,7 +33,7 @@
                 </div>
                 <div class="max-h-[360px] overflow-y-auto overflow-x-hidden pr-1 custom-scrollbar">
                     <div v-for="(icons, category) in groupedIcons" :key="category" class="mb-5">
-                        <h4 class="text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 mb-2.5 px-1">{{ category }}</h4>
+                        <h4 class="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400 mb-2.5 px-1">{{ category }}</h4>
                         <div class="grid grid-cols-4 gap-2">
                             <button v-for="icon in icons" :key="icon.name" type="button"
                                 @click="form.icon = icon.name; iconPopover.hide()"
@@ -69,7 +69,7 @@
             <!-- Brand Logo Popover -->
             <Popover ref="brandIconPopover" :pt="{ content: 'p-4 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl w-[280px]' }">
                 <div class="mb-3 px-1">
-                    <p class="text-[9px] font-black uppercase tracking-[0.15em] text-slate-400 mb-2 px-1">Assign Brand</p>
+                    <p class="text-[10px] font-bold uppercase tracking-[0.15em] text-slate-400 mb-2 px-1">Assign Brand</p>
                     <IconField class="flex items-center gap-2 px-3 py-1.5 bg-slate-100 dark:bg-slate-900/50 rounded-lg">
                         <InputIcon><Search class="w-3.5 h-3.5 text-slate-400" /></InputIcon>
                         <InputText v-model="brandSearch" placeholder="Search brands..." class="bg-transparent border-none outline-none text-xs text-slate-700 dark:text-slate-200 w-full p-0" />
@@ -89,7 +89,7 @@
                             class="flex items-center gap-2 p-2 rounded-lg border transition-all text-left bg-transparent cursor-pointer"
                             :class="form.brand === brand.name ? 'border-blue-500 bg-blue-50 dark:bg-blue-900/20' : 'border-transparent hover:bg-slate-50 dark:hover:bg-slate-900/50'">
                             <img :src="brand.path" class="w-8 h-8 object-contain rounded-lg bg-white p-1" />
-                            <span class="text-[10px] font-black truncate text-slate-700 dark:text-slate-200">{{ brand.name }}</span>
+                            <span class="text-[10px] font-bold truncate text-slate-700 dark:text-slate-200">{{ brand.name }}</span>
                         </button>
                     </div>
                 </div>
@@ -97,22 +97,22 @@
             
             <div class="w-full px-8 text-center mt-4">
                 <input v-model="form.display_name" type="text"
-                    class="w-full bg-transparent border-none text-xl font-black text-slate-900 dark:text-white text-center focus:ring-0 placeholder:text-slate-300"
+                    class="w-full bg-transparent border-none text-xl font-bold text-slate-900 dark:text-white text-center focus:ring-0 placeholder:text-slate-300"
                     placeholder="Enter device name..." />
-                <p class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400 mt-1">Device Configuration</p>
+                <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 mt-1">Device Configuration</p>
             </div>
         </div>
 
         <form @submit.prevent="saveDevice" class="space-y-6">
             <!-- IP Address (Read Only) -->
             <div>
-                <label class="block text-xs font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 ml-1">IP Address</label>
+                <label class="block text-xs font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 ml-1">IP Address</label>
                 <p class="mt-1 text-sm text-slate-700 dark:text-slate-300 font-mono font-bold pl-1">{{ device.ip }}</p>
             </div>
 
             <!-- Device Category -->
             <div class="space-y-1.5 flex flex-col">
-                <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 ml-1">Device Category</label>
+                <label class="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 ml-1">Device Category</label>
                 <Button
                     @click="toggleCategoryPopover($event)"
                     severity="secondary"
@@ -147,7 +147,7 @@
 
             <!-- Brand Selection -->
             <div class="space-y-1.5 flex flex-col">
-                <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 ml-1">Manufacturer / Brand</label>
+                <label class="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 ml-1">Manufacturer / Brand</label>
                 <Button
                     @click="toggleBrandPopover($event)"
                     severity="secondary"
@@ -193,7 +193,7 @@
 
             <!-- Parent Device Selection -->
             <div class="space-y-1.5 flex flex-col">
-                <label class="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500 ml-1">Connected Via (Parent)</label>
+                <label class="text-[10px] font-bold uppercase tracking-widest text-slate-400 dark:text-slate-500 ml-1">Connected Via (Parent)</label>
                 <Button
                     @click="toggleParentPopover($event)"
                     severity="secondary"

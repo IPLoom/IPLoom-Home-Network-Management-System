@@ -80,7 +80,7 @@
                             <div v-if="((rowIndex - 1) * 32 + i) <= 254" class="relative group min-w-0 hover:z-30">
                                 <div :class="['h-10 flex flex-col items-center justify-center text-[10px] font-mono leading-none rounded-lg transition-all gap-0.5 px-0.5', getDevice((rowIndex - 1) * 32 + i) ? 'cursor-pointer' : 'cursor-default', getStatusClass((rowIndex - 1) * 32 + i)]"
                                     @click="goToDevice((rowIndex - 1) * 32 + i)">
-                                    <span class="opacity-40 text-[9px] font-bold">{{ (rowIndex - 1) * 32 + i }}</span>
+                                    <span class="opacity-40 text-[10px] font-bold">{{ (rowIndex - 1) * 32 + i }}</span>
                                     <span v-if="getDevice((rowIndex - 1) * 32 + i)"
                                         class="truncate w-full text-center font-bold px-0.5">
                                         {{ getDevice((rowIndex - 1) * 32 + i).display_name || getDevice((rowIndex - 1) *
@@ -91,7 +91,7 @@
                                     class="hover-popover bottom-full mb-2 left-1/2 -translate-x-1/2 w-52 !pointer-events-none">
                                     <div class="font-bold truncate text-xs">{{ getDevice((rowIndex - 1) * 32 +
                                         i).display_name || getDevice((rowIndex - 1) * 32 + i).ip }}</div>
-                                    <div class="text-[9px] font-mono opacity-60 truncate mt-0.5">{{ getDevice((rowIndex -
+                                    <div class="text-[10px] font-mono opacity-60 truncate mt-0.5">{{ getDevice((rowIndex -
                                         1) * 32 + i).mac || 'N/A' }}</div>
 
                                     <div class="mt-2.5 space-y-1.5 border-t border-white/10 dark:border-slate-200/50 pt-2">

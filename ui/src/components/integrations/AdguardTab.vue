@@ -61,7 +61,14 @@
     </div>
 
     <div v-if="loading" class="grid grid-cols-1 md:grid-cols-4 gap-4">
-      <div v-for="i in 4" :key="i" class="bg-white dark:bg-slate-800 rounded-lg p-6 border border-slate-200 dark:border-slate-700 animate-pulse h-28"></div>
+      <div v-for="i in 4" :key="i" class="card-stat min-h-[104px] space-y-3">
+        <div class="flex items-center justify-between">
+          <Skeleton width="6rem" height="0.75rem" />
+          <Skeleton width="2rem" height="2rem" borderRadius="8px" />
+        </div>
+        <Skeleton width="4.5rem" height="1.5rem" />
+        <Skeleton width="7rem" height="0.65rem" />
+      </div>
     </div>
 
     <template v-else-if="isConfigured && isVerified">
@@ -232,6 +239,7 @@
 
 <script setup>
 import { ref, onMounted, computed } from 'vue'
+import Skeleton from 'primevue/skeleton'
 import api from '@/utils/api'
 import { useNotifications } from '@/composables/useNotifications'
 import { formatDate as formatDateUtil } from '@/utils/date'

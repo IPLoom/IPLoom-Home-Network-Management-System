@@ -153,12 +153,12 @@
                 <!-- Status badge -->
                 <td class="py-4 px-6 hidden md:table-cell">
                   <span v-if="event.status === 'online'"
-                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                     <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
                     Online
                   </span>
                   <span v-else
-                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest bg-red-500/10 text-red-600 dark:text-red-400">
+                    class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-red-500/10 text-red-600 dark:text-red-400">
                     <div class="w-1.5 h-1.5 rounded-full bg-red-500"></div>
                     Offline
                   </span>
@@ -202,23 +202,23 @@
                 <td colspan="5" class="px-6 py-4">
                   <div class="grid grid-cols-2 gap-4">
                     <div>
-                      <p class="text-[10px] uppercase tracking-wider text-slate-400 font-black mb-1">Status</p>
+                      <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1">Status</p>
                       <span v-if="event.status === 'online'"
-                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                         <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>Online
                       </span>
                       <span v-else
-                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest bg-red-500/10 text-red-600 dark:text-red-400">
+                        class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-red-500/10 text-red-600 dark:text-red-400">
                         <div class="w-1.5 h-1.5 rounded-full bg-red-500"></div>Offline
                       </span>
                     </div>
                     <div>
-                      <p class="text-[10px] uppercase tracking-wider text-slate-400 font-black mb-1">Time</p>
+                      <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1">Time</p>
                       <p class="text-xs font-bold text-slate-800 dark:text-slate-200">{{ formatRelativeTime(event.changed_at) }}</p>
                       <p class="text-[10px] font-mono text-slate-400">{{ formatDate(event.changed_at) }}</p>
                     </div>
                     <div class="col-span-2">
-                      <p class="text-[10px] uppercase tracking-wider text-slate-400 font-black mb-1">Activity</p>
+                      <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1">Activity</p>
                       <p class="text-xs text-slate-600 dark:text-slate-400">
                         {{ event.status === 'online' ? 'Device joined the network' : 'Device disconnected from network' }}
                       </p>
@@ -303,15 +303,15 @@
                     class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-white dark:border-slate-900 shadow-sm"></div>
                 </div>
                 <div>
-                  <h3 class="text-xl font-black text-slate-900 dark:text-white">{{ selectedDevice.display_name }}</h3>
+                  <h3 class="text-xl font-bold text-slate-900 dark:text-white">{{ selectedDevice.display_name }}</h3>
                   <div class="flex items-center gap-2 mt-1">
                     <span class="text-xs font-mono text-slate-500 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 rounded-lg">{{ selectedDevice.ip }}</span>
                     <span v-if="selectedDevice.status === 'online'"
-                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-widest bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                       <div class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>Online
                     </span>
                     <span v-else
-                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-black uppercase tracking-widest bg-red-500/10 text-red-600 dark:text-red-400">
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[10px] font-bold uppercase tracking-widest bg-red-500/10 text-red-600 dark:text-red-400">
                       <div class="w-1.5 h-1.5 rounded-full bg-red-500"></div>Offline
                     </span>
                   </div>
@@ -327,7 +327,7 @@
             <div class="px-6 pt-5 flex-shrink-0">
               <div class="bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-100 dark:border-slate-700/50 p-4">
                 <div class="flex items-center justify-between mb-3">
-                  <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Connectivity Timeline</h4>
+                  <h4 class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Connectivity Timeline</h4>
                   <div class="flex items-center gap-4 text-[10px] font-bold">
                     <div class="flex items-center gap-1.5">
                       <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
@@ -353,7 +353,7 @@
             <!-- History List (scrollable) -->
             <div class="flex-1 overflow-y-auto p-6 pt-4 custom-scrollbar">
               <div class="flex items-center justify-between mb-4 px-1">
-                <h4 class="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">Event History</h4>
+                <h4 class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Event History</h4>
                 <span class="text-[10px] font-bold text-slate-400">{{ historyTotal }} total events</span>
               </div>
 
@@ -369,7 +369,7 @@
                       <component :is="h.status === 'online' ? Wifi : WifiOff" class="h-4 w-4" />
                     </div>
                     <div>
-                      <span class="text-xs font-black uppercase tracking-widest"
+                      <span class="text-xs font-bold uppercase tracking-widest"
                         :class="h.status === 'online' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'">
                         {{ h.status === 'online' ? 'Connected' : 'Disconnected' }}
                       </span>
@@ -388,7 +388,7 @@
               <!-- Load More -->
               <div v-if="deviceHistory.length < historyTotal" class="pt-4">
                 <button @click="loadMoreHistory" :disabled="loadingHistory"
-                  class="w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-black uppercase tracking-widest text-slate-500 hover:border-blue-500/50 hover:text-blue-600 transition-all">
+                  class="w-full flex items-center justify-center gap-2 py-3 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold uppercase tracking-widest text-slate-500 hover:border-blue-500/50 hover:text-blue-600 transition-all">
                   <Loader2 v-if="loadingHistory" class="h-3.5 w-3.5 animate-spin text-blue-500" />
                   <span v-else>Load Older Events</span>
                 </button>

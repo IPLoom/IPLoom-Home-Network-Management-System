@@ -41,10 +41,10 @@
     </div>
 
     <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <div v-for="i in 2" :key="i" class="bg-white dark:bg-slate-800 rounded-lg p-6 border border-slate-200 dark:border-slate-700 animate-pulse space-y-4">
-        <div class="h-6 w-1/3 bg-slate-200 dark:bg-slate-700 rounded"></div>
-        <div class="h-4 w-2/3 bg-slate-100 dark:bg-slate-700/50 rounded"></div>
-        <div class="h-24 bg-slate-50 dark:bg-slate-900 rounded-lg"></div>
+      <div v-for="i in 2" :key="i" class="card-base space-y-4">
+        <Skeleton width="35%" height="1.25rem" />
+        <Skeleton width="65%" height="0.875rem" />
+        <Skeleton width="100%" height="6rem" borderRadius="8px" />
       </div>
     </div>
 
@@ -266,6 +266,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import Skeleton from 'primevue/skeleton'
 import api from '@/utils/api'
 import { useNotifications } from '@/composables/useNotifications'
 import { getIcon } from '@/utils/icons'

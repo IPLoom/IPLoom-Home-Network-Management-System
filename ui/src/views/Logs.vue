@@ -201,17 +201,17 @@
                                     </td>
                                     <td class="table-data-cell">
                                         <span v-if="log.is_blocked"
-                                            class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300">
                                             Blocked
                                         </span>
                                         <span v-else
-                                            class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
+                                            class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 dark:bg-emerald-900/30 dark:text-emerald-300">
                                             Allowed
                                         </span>
                                     </td>
                                     <td class="table-data-cell font-mono text-sm break-all font-bold text-slate-700 dark:text-slate-200">
                                         <div>{{ log.domain }}</div>
-                                        <div v-if="log.category" class="text-[9px] uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ log.category }}</div>
+                                        <div v-if="log.category" class="text-[10px] uppercase tracking-wider text-slate-400 dark:text-slate-500">{{ log.category }}</div>
                                     </td>
                                     <td class="table-data-cell font-mono text-xs opacity-80">
                                         <div class="font-bold">{{ log.device_name || 'Unknown' }}</div>
@@ -222,12 +222,12 @@
                                     </td>
                                     <td class="table-data-cell text-right">
                                         <button v-if="log.is_blocked" @click="toggleAdGuardRule(log.domain, 'allow')"
-                                            class="h-8 px-3 inline-flex items-center justify-center gap-1.5 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border-none cursor-pointer">
+                                            class="h-8 px-3 inline-flex items-center justify-center gap-1.5 bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500 hover:text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border-none cursor-pointer">
                                             <ShieldCheck class="w-3.5 h-3.5" />
                                             Allow
                                         </button>
                                         <button v-else @click="toggleAdGuardRule(log.domain, 'block')"
-                                            class="h-8 px-3 inline-flex items-center justify-center gap-1.5 bg-red-500/10 text-red-600 hover:bg-red-500 hover:text-white rounded-lg text-[10px] font-black uppercase tracking-wider transition-all border-none cursor-pointer">
+                                            class="h-8 px-3 inline-flex items-center justify-center gap-1.5 bg-red-500/10 text-red-600 hover:bg-red-500 hover:text-white rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border-none cursor-pointer">
                                             <X class="w-3.5 h-3.5" />
                                             Block
                                         </button>
@@ -243,14 +243,14 @@
                                     <!-- Task Type or Level -->
                                     <td class="table-data-cell">
                                         <span v-if="currentTab === 'tasks'" :class="[
-                                            'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider',
+                                            'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
                                             getTaskColor(log.task_type)
                                         ]">
                                             <component :is="getTaskIcon(log.task_type)" class="w-3 h-3" />
                                             {{ getTaskLabel(log.task_type) }}
                                         </span>
                                         <span v-else :class="[
-                                            'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-black uppercase tracking-wider',
+                                            'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
                                             levelColors[log.level] || 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-300'
                                         ]">
                                             {{ log.level }}
@@ -454,7 +454,7 @@ const levelColors: Record<string, string> = {
     'WARNING': 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
     'ERROR': 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
     'CRITICAL': 'bg-red-200 text-red-900 dark:bg-red-900/50 dark:text-red-100 animate-pulse',
-    'DEBUG': 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-300'
+    'DEBUG': 'bg-slate-100 text-slate-800 dark:bg-slate-700 dark:text-slate-300'
 }
 
 // Task Helper Functions

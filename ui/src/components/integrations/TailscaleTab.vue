@@ -40,7 +40,10 @@
       </div>
     </div>
 
-    <div v-if="loading" class="bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700 animate-pulse h-64"></div>
+    <div v-if="loading" class="card-base space-y-3">
+      <Skeleton width="12rem" height="1rem" />
+      <Skeleton v-for="i in 4" :key="i" width="100%" height="2.75rem" borderRadius="8px" />
+    </div>
 
     <template v-else-if="isConfigured">
       <!-- Synced Devices Table -->
@@ -144,6 +147,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import Skeleton from 'primevue/skeleton'
 import api from '@/utils/api'
 import { useNotifications } from '@/composables/useNotifications'
 import DeviceTable from '@/components/DeviceTable.vue'

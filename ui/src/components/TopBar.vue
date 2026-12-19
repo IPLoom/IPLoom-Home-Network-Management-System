@@ -111,8 +111,8 @@
                             <Popover ref="newDevicesPopover" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl bg-white dark:bg-slate-800' }">
                                 <div class="w-72">
                                     <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-700/50 flex items-center justify-between bg-emerald-50/50 dark:bg-emerald-900/10">
-                                        <h3 class="text-[10px] font-black uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Newly Discovered</h3>
-                                        <button @click="dismissNewDevices" class="text-[9px] font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors">Dismiss</button>
+                                        <h3 class="text-[10px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Newly Discovered</h3>
+                                        <button @click="dismissNewDevices" class="text-[10px] font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors">Dismiss</button>
                                     </div>
                                     <div class="max-h-80 overflow-y-auto custom-scrollbar">
                                         <div v-if="deviceStore.newDevices.length === 0" class="p-8 text-center text-slate-500 text-[10px] font-medium">Loading devices...</div>
@@ -129,7 +129,7 @@
                                         </button>
                                     </div>
                                     <div class="p-2 border-t border-slate-100 dark:border-slate-700/50">
-                                        <router-link to="/devices" @click="newDevicesPopover.hide()" class="w-full py-2 px-4 text-[10px] font-black uppercase tracking-widest text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-lg transition-all flex items-center justify-between">
+                                        <router-link to="/devices" @click="newDevicesPopover.hide()" class="w-full py-2 px-4 text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-lg transition-all flex items-center justify-between">
                                             <span>Manage all devices</span>
                                             <ArrowRightIcon class="h-3 w-3" />
                                         </router-link>
@@ -169,8 +169,8 @@
                                             <div class="p-2 rounded-lg" :class="getEventColor(event.level)"><component :is="getEventIcon(event)" class="h-4 w-4" /></div>
                                             <div class="flex-1 min-w-0">
                                                 <div class="flex items-center justify-between gap-2">
-                                                    <span class="text-[10px] font-black uppercase tracking-tighter text-slate-400">{{ event.task_type?.replace('_', ' ') || 'System' }}</span>
-                                                    <span class="text-[9px] text-slate-400">{{ formatRelativeTime(event.created_at) }}</span>
+                                                    <span class="text-[10px] font-bold uppercase tracking-tighter text-slate-400">{{ event.task_type?.replace('_', ' ') || 'System' }}</span>
+                                                    <span class="text-[10px] text-slate-400">{{ formatRelativeTime(event.created_at) }}</span>
                                                 </div>
                                                 <p class="text-xs font-medium text-slate-900 dark:text-slate-100 line-clamp-2 mt-0.5 leading-snug">{{ event.message }}</p>
                                             </div>
@@ -208,7 +208,7 @@
                         <Popover ref="userMenuPopover" @show="userMenuOpen = true" @hide="userMenuOpen = false" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl bg-white dark:bg-slate-800' }">
                             <div class="w-56">
                                 <div class="px-4 py-4 bg-slate-50 dark:bg-slate-800/30 border-b border-slate-100 dark:border-slate-700/50">
-                                    <p class="text-xs font-black uppercase tracking-tight text-slate-900 dark:text-white">{{ authStore.user?.full_name || authStore.user?.username }}</p>
+                                    <p class="text-xs font-bold uppercase tracking-tight text-slate-900 dark:text-white">{{ authStore.user?.full_name || authStore.user?.username }}</p>
                                     <p class="text-[10px] text-slate-500 truncate mt-0.5">System Administrator</p>
                                 </div>
                                 <div class="p-1.5 flex flex-col">
