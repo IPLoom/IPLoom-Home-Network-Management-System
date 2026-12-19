@@ -362,13 +362,14 @@ class AdguardClient:
                 
                 commit_dns()
                 
-                # 5. Retention Cleanup (Keep 7 days by default)
-                # Ideally config driven, but 7 days is reasonable for deep logs.
+                # 5. Retention Cleanup (roll into hourly buckets then prune; 0 disables)
                 try:
-                    cleanup_cutoff = utc_now() - timedelta(days=7)
-                    conn_dns.execute("DELETE FROM dns_logs WHERE timestamp < ?", [cleanup_cutoff])
-                    # Optional: compact if needed, but auto-checkpoint usually handles WAL
-                    commit_dns()
+                    from app.services.maintenance import get_retention_days, rollup_and_prune_dns
+                    dns_retention_days = get_retention_days(conn_main, "retention_dns_days")
+                    if dns_retention_days > 0:
+                        raw_del, hourly_del, domain_del = rollup_and_prune_dns(conn_dns, dns_retention_days)
+                        if raw_del > 0 or hourly_del > 0 or domain_del > 0:
+                            commit_dns()
                 except Exception as e:
                     logger.error(f"Error during retention cleanup: {e}")
                 

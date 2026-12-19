@@ -78,6 +78,16 @@ def _init_schema(conn: duckdb.DuckDBPyConnection):
             CREATE INDEX IF NOT EXISTS idx_logs_timestamp ON dns_logs(timestamp);
             CREATE INDEX IF NOT EXISTS idx_logs_device_id ON dns_logs(device_id);
             CREATE INDEX IF NOT EXISTS idx_logs_domain_id ON dns_logs(domain_id);
+
+            CREATE TABLE IF NOT EXISTS dns_device_hourly (
+                hour            TIMESTAMP NOT NULL,
+                device_id       TEXT NOT NULL,
+                total_queries   BIGINT NOT NULL DEFAULT 0,
+                blocked_queries BIGINT NOT NULL DEFAULT 0,
+                avg_response_ms DOUBLE,
+                PRIMARY KEY (device_id, hour)
+            );
+            CREATE INDEX IF NOT EXISTS idx_dns_hourly_hour ON dns_device_hourly(hour);
         """)
         
         # Migration: Check if is_blocked exists in dns_logs (for existing DBs)

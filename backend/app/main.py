@@ -32,7 +32,7 @@ from app.core.config import get_settings
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     from app.core.notifications import manager
-    from app.routers.notifications import prune_old_notifications
+    from app.services.maintenance import nightly_maintenance_loop
     manager.set_loop(asyncio.get_running_loop())
 
     await asyncio.to_thread(init_db)
@@ -45,7 +45,7 @@ async def lifespan(_app: FastAPI):
         asyncio.create_task(scheduler_loop()),
         asyncio.create_task(scan_runner_loop()),
         asyncio.create_task(periodic_checkpoint(interval_seconds=600)),
-        asyncio.create_task(prune_old_notifications()),
+        asyncio.create_task(nightly_maintenance_loop()),
     ])
 
     # Run network discovery and cache results for onboarding ONLY if not configured
@@ -114,21 +114,35 @@ def cleanup_stale_scans():
 
 _background_tasks: list[asyncio.Task] = []
 
-async def periodic_checkpoint(interval_seconds: int = 600):
-    """Runs a CHECKPOINT on the shared DuckDB connection every `interval_seconds` (default: 10 min)."""
-    def _do_checkpoint():
-        from app.core.db import get_connection, get_db_lock
-        with get_db_lock():
-            conn = get_connection()
-            try:
-                conn.execute("CHECKPOINT")
-            finally:
-                conn.close()
+def _checkpoint_databases():
+    """Checkpoints the main DuckDB and (if present) the DNS logs DuckDB."""
+    from pathlib import Path
+    from app.core.db import get_connection, get_db_lock
+    from app.core.dns_db import get_dns_connection, get_dns_db_lock
 
+    with get_db_lock():
+        conn = get_connection()
+        try:
+            conn.execute("CHECKPOINT")
+        finally:
+            conn.close()
+
+    dns_db_path = Path(get_settings().db_path).parent / "dns_logs.duckdb"
+    if dns_db_path.exists():
+        with get_dns_db_lock():
+            conn_dns = get_dns_connection()
+            try:
+                conn_dns.execute("CHECKPOINT")
+            finally:
+                conn_dns.close()
+
+
+async def periodic_checkpoint(interval_seconds: int = 600):
+    """Runs a CHECKPOINT on main and DNS DuckDB connections every `interval_seconds` (default: 10 min)."""
     while True:
         await asyncio.sleep(interval_seconds)
         try:
-            await asyncio.to_thread(_do_checkpoint)
+            await asyncio.to_thread(_checkpoint_databases)
             logger.info("DB checkpoint completed (periodic).")
         except Exception as e:
             logger.warning(f"Periodic DB checkpoint failed: {e}")
@@ -137,13 +151,7 @@ def run_shutdown_checkpoint():
     """Performs a final CHECKPOINT and closes both main and DNS DuckDB connections cleanly."""
     from app.core.dns_db import close_dns_connection
     try:
-        from app.core.db import get_connection, get_db_lock
-        with get_db_lock():
-            conn = get_connection()
-            try:
-                conn.execute("CHECKPOINT")
-            finally:
-                conn.close()
+        _checkpoint_databases()
         logger.info("DB checkpoint completed (shutdown).")
     except Exception as e:
         logger.warning(f"Shutdown DB checkpoint failed: {e}")

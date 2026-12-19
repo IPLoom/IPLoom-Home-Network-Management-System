@@ -227,6 +227,37 @@ def migrate_db(conn: duckdb.DuckDBPyConnection) -> None:
         )
     """)
 
+    # Hourly rollup tables (populated by retention service before raw telemetry pruning)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS device_traffic_hourly (
+            hour        TIMESTAMP NOT NULL,
+            device_id   TEXT NOT NULL,
+            rx_bytes    BIGINT NOT NULL DEFAULT 0,
+            tx_bytes    BIGINT NOT NULL DEFAULT 0,
+            down_rate   BIGINT NOT NULL DEFAULT 0,
+            up_rate     BIGINT NOT NULL DEFAULT 0,
+            samples     INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (device_id, hour)
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_traffic_hourly_hour ON device_traffic_hourly(hour)")
+
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS wifi_signal_hourly (
+            hour        TIMESTAMP NOT NULL,
+            device_id   TEXT NOT NULL,
+            min_rssi    INTEGER,
+            avg_rssi    DOUBLE,
+            max_rssi    INTEGER,
+            band        TEXT,
+            mesh_node   TEXT,
+            source      TEXT,
+            samples     INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (device_id, hour)
+        )
+    """)
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_wifi_hourly_hour ON wifi_signal_hourly(hour)")
+
     # Ensure device_discovery_sources table exists
     conn.execute("""
         CREATE TABLE IF NOT EXISTS device_discovery_sources (

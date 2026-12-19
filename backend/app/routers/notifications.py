@@ -133,32 +133,6 @@ async def mark_read(request: MarkReadRequest):
             conn.close()
     return await asyncio.to_thread(query)
 
-# --- Background Maintenance ---
-
-async def prune_old_notifications():
-    """
-    Background task to prune notifications older than 30 days.
-    Runs every hour.
-    """
-    while True:
-        try:
-            def do_prune():
-                conn = get_connection()
-                try:
-                    logger.info("Pruning notifications older than 30 days...")
-                    conn.execute("DELETE FROM notifications WHERE created_at < (now() - INTERVAL '30 days')")
-                    from app.core.db import commit
-                    commit()
-                finally:
-                    conn.close()
-            
-            await asyncio.to_thread(do_prune)
-        except Exception as e:
-            logger.error(f"Error in background pruning: {e}")
-        
-        # Wait 1 hour before next run
-        await asyncio.sleep(3600)
-
 # --- WebSocket Endpoint ---
 
 @router.websocket("/ws")

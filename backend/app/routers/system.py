@@ -4,6 +4,13 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
 from app.services.classification import TYPE_TO_ICON, ICON_METADATA, get_custom_assets
+from app.services.maintenance import (
+    InsufficientDiskSpaceError,
+    compact_databases,
+    get_storage_stats,
+    maintenance_lock,
+    run_retention_prune,
+)
 from app.services.system import SystemService
 
 router = APIRouter(tags=["System"])
@@ -46,6 +53,63 @@ async def restore_backup(file: UploadFile = File(...)):
         return {"status": "success", "message": "Database restored successfully"}
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"Database restore failed: {e}")
+
+
+@router.post("/prune")
+async def prune_expired_data():
+    """Manually trigger retention pruning using current config settings."""
+    def _run():
+        if not maintenance_lock.acquire(blocking=False):
+            raise HTTPException(status_code=409, detail="Maintenance operation already in progress")
+        try:
+            return run_retention_prune()
+        finally:
+            maintenance_lock.release()
+
+    try:
+        deleted = await asyncio.to_thread(_run)
+        return {
+            "status": "success",
+            "deleted": deleted,
+            "total_deleted": sum(deleted.values()),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Retention cleanup failed: {e}")
+
+
+@router.get("/storage")
+async def get_system_storage():
+    """Return current main DB, DNS DB, and free disk sizes in bytes."""
+    try:
+        return await asyncio.to_thread(get_storage_stats)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to read storage stats: {e}")
+
+
+@router.post("/compact")
+async def compact_system_databases():
+    """Compact main and DNS DuckDB files to reclaim unused disk pages."""
+    def _run():
+        if not maintenance_lock.acquire(blocking=False):
+            raise HTTPException(status_code=409, detail="Maintenance operation already in progress")
+        try:
+            return compact_databases()
+        finally:
+            maintenance_lock.release()
+
+    try:
+        stats = await asyncio.to_thread(_run)
+        return {"status": "success", **stats}
+    except HTTPException:
+        raise
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except InsufficientDiskSpaceError as e:
+        raise HTTPException(status_code=507, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Database compaction failed: {e}")
 
 @router.get("/constants")
 async def get_constants():
