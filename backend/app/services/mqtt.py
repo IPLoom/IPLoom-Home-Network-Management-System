@@ -153,6 +153,7 @@ class MQTTManager:
                 self._client.loop_start()
             except Exception as e:
                 logger.error(f"Failed to start MQTT persistent client: {e}")
+                self._client = None
                 self.is_reachable = False
                 self._save_status("offline", str(e))
 
@@ -184,7 +185,8 @@ class MQTTManager:
                 'port': int(config.get('mqtt_port') or getattr(settings, 'mqtt_port', 1883)),
                 'base_topic': config.get('mqtt_base_topic') or getattr(settings, 'mqtt_base_topic', 'network_scanner'),
                 'username': config.get('mqtt_username') or getattr(settings, 'mqtt_username', None),
-                'password': config.get('mqtt_password') or getattr(settings, 'mqtt_password', None)
+                'password': config.get('mqtt_password') or getattr(settings, 'mqtt_password', None),
+                'mqtt_enabled': config.get('mqtt_enabled', 'true'),
             }
         finally:
             conn.close()

@@ -127,5 +127,11 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
     except Exception as e:
         logger.error(f"SSH WebSocket Error: {e}")
     finally:
+        if "reader_task" in locals() and not reader_task.done():
+            reader_task.cancel()
+            try:
+                await reader_task
+            except asyncio.CancelledError:
+                pass
         if session:
             session.close()

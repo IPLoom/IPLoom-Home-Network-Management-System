@@ -160,14 +160,6 @@ async def prune_old_notifications():
         # Wait 1 hour before next run
         await asyncio.sleep(3600)
 
-# Start background task if loop is available
-try:
-    loop = asyncio.get_event_loop()
-    if loop.is_running():
-        loop.create_task(prune_old_notifications())
-except:
-    pass
-
 # --- WebSocket Endpoint ---
 
 async def get_token_from_query(token: str = Query(None)):

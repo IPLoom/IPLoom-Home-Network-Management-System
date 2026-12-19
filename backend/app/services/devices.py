@@ -279,10 +279,11 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
                     })
 
             # Send batched notifications after processing all devices
-            if new_count == 1:
-                log_task_event("discovery", "new_device", f"New device discovered: {last_new_device['name']}", target=last_new_device['id'], details={"ip": last_new_device['ip']})
-            else:
-                log_task_event("discovery", "new_device", f"Discovered {new_count} new devices", details={"count": new_count})
+            if new_count > 0:
+                if new_count == 1:
+                    log_task_event("discovery", "new_device", f"New device discovered: {last_new_device['name']}", target=last_new_device['id'], details={"ip": last_new_device['ip']})
+                else:
+                    log_task_event("discovery", "new_device", f"Discovered {new_count} new devices", details={"count": new_count})
         
             if recovered_count > 0:
                 if recovered_count == 1:

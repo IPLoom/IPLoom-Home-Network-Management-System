@@ -27,13 +27,15 @@ setup_logging()
 logger = logging.getLogger(__name__)
 
 from fastapi.middleware.cors import CORSMiddleware
+from app.core.config import get_settings
 
 app = FastAPI(title="Network Scanner API")
 
+_cors_origins = get_settings().get_cors_origins()
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # Allow all origins for dev
-    allow_credentials=True,
+    allow_origins=_cors_origins,
+    allow_credentials="*" not in _cors_origins,
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -55,48 +57,50 @@ def cleanup_stale_scans():
     finally:
         conn.close()
 
+_background_tasks: list[asyncio.Task] = []
+
 async def periodic_checkpoint(interval_seconds: int = 600):
     """Runs a CHECKPOINT on the shared DuckDB connection every `interval_seconds` (default: 10 min)."""
+    def _do_checkpoint():
+        from app.core.db import get_connection, get_db_lock
+        with get_db_lock():
+            conn = get_connection()
+            try:
+                conn.execute("CHECKPOINT")
+            finally:
+                conn.close()
+
     while True:
         await asyncio.sleep(interval_seconds)
         try:
-            from app.core.db import get_connection, get_db_lock
-            with get_db_lock():
-                conn = get_connection()
-                conn.execute("CHECKPOINT")
-                conn.close()
+            await asyncio.to_thread(_do_checkpoint)
             logger.info("DB checkpoint completed (periodic).")
         except Exception as e:
             logger.warning(f"Periodic DB checkpoint failed: {e}")
 
 def run_shutdown_checkpoint():
-    """Performs a final CHECKPOINT and closes the shared connection cleanly."""
+    """Performs a final CHECKPOINT and closes both main and DNS DuckDB connections cleanly."""
+    from app.core.dns_db import close_dns_connection
     try:
         from app.core.db import get_connection, get_db_lock
         with get_db_lock():
             conn = get_connection()
-            conn.execute("CHECKPOINT")
-            conn.close()
+            try:
+                conn.execute("CHECKPOINT")
+            finally:
+                conn.close()
         logger.info("DB checkpoint completed (shutdown).")
     except Exception as e:
         logger.warning(f"Shutdown DB checkpoint failed: {e}")
     finally:
         close_shared_connection()
-
-def _handle_signal(sig, frame):
-    """Signal handler for SIGTERM/SIGINT — checkpoints DB before process exits."""
-    logger.info(f"Received signal {sig}, running shutdown checkpoint...")
-    run_shutdown_checkpoint()
-    raise SystemExit(0)
+        close_dns_connection()
 
 @app.on_event("startup")
 async def on_startup():
     from app.core.notifications import manager
+    from app.routers.notifications import prune_old_notifications
     manager.set_loop(asyncio.get_running_loop())
-
-    # Register OS-level signal handlers for Docker stop (SIGTERM) and Ctrl+C (SIGINT)
-    signal.signal(signal.SIGTERM, _handle_signal)
-    signal.signal(signal.SIGINT, _handle_signal)
 
     await asyncio.to_thread(init_db)
     await asyncio.to_thread(cleanup_stale_scans)
@@ -104,29 +108,46 @@ async def on_startup():
     # OUI downloader was permanently removed due to high CPU usage on Raspberry Pi.
     # Vendor identification now relies on hardcoded COMMON_OUIS and on-demand API enrichment.
 
-    asyncio.create_task(scheduler_loop())
-    asyncio.create_task(scan_runner_loop())
-    asyncio.create_task(periodic_checkpoint(interval_seconds=600))  # every 10 min
+    _background_tasks.extend([
+        asyncio.create_task(scheduler_loop()),
+        asyncio.create_task(scan_runner_loop()),
+        asyncio.create_task(periodic_checkpoint(interval_seconds=600)),
+        asyncio.create_task(prune_old_notifications()),
+    ])
 
     # Run network discovery and cache results for onboarding ONLY if not configured
-    from app.core.db import get_connection
-    conn = get_connection()
-    try:
-        row = conn.execute("SELECT value FROM config WHERE key = 'scan_subnets'").fetchone()
-        is_configured = bool(row and row[0] and row[0].strip())
-    finally:
-        conn.close()
+    def _check_subnets_configured():
+        from app.core.db import get_connection
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT value FROM config WHERE key = 'scan_subnets'").fetchone()
+            return bool(row and row[0] and row[0].strip())
+        finally:
+            conn.close()
 
+    is_configured = await asyncio.to_thread(_check_subnets_configured)
     if not is_configured:
         from app.services.discovery import DiscoveryService
-        asyncio.create_task(DiscoveryService.run_and_cache())
+        _background_tasks.append(asyncio.create_task(DiscoveryService.run_and_cache()))
     else:
         logger.info("Skipping background network discovery: Subnets already configured.")
 
 @app.on_event("shutdown")
 async def on_shutdown():
-    """FastAPI graceful shutdown — final checkpoint before the event loop stops."""
-    logger.info("FastAPI shutdown event: running final DB checkpoint...")
+    """FastAPI graceful shutdown — cancel background tasks, then checkpoint and close DBs."""
+    logger.info("FastAPI shutdown event: stopping background tasks and checkpointing DB...")
+    for task in _background_tasks:
+        task.cancel()
+    if _background_tasks:
+        await asyncio.gather(*_background_tasks, return_exceptions=True)
+    _background_tasks.clear()
+
+    try:
+        from app.core.task_logger import _worker
+        _worker.stop()
+    except Exception:
+        pass
+
     await asyncio.to_thread(run_shutdown_checkpoint)
     
 from app.routers.auth import router as auth_router
