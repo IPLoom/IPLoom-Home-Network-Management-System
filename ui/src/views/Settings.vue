@@ -586,6 +586,8 @@
               </div>
             </div>
           </div>
+
+          <IntegrationSetupGuide :integration="activeIntegration" />
         </template>
 
         <!-- ==================== PORT LOOKUP ==================== -->
@@ -1027,6 +1029,7 @@ import { useNotifications } from '@/composables/useNotifications'
 import { formatDate } from '@/utils/date'
 import AssetsTab from '@/components/settings/AssetsTab.vue'
 import LookupRulesTab from '@/components/settings/LookupRulesTab.vue'
+import IntegrationSetupGuide from '@/components/integrations/IntegrationSetupGuide.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 
 // PrimeVue components
