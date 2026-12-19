@@ -1816,6 +1816,8 @@ const storageStats = ref(null)
 const maintenancePercent = ref(0)
 let prunePollTimer = null
 let compactPollTimer = null
+let prunePollErrors = 0
+let compactPollErrors = 0
 
 const stopPrunePolling = () => {
   if (prunePollTimer) {
@@ -1836,12 +1838,15 @@ const pollPruneStatus = async () => {
   if (!pruningData.value) return
   try {
     const res = await api.get('/system/prune/status')
+    prunePollErrors = 0
     const data = res.data
     if (!data || !pruningData.value) return
     maintenancePercent.value = data.percent ?? 0
     if (!data.running) {
       pruningData.value = false
-      if (data.error) {
+      if (!data.started_at) {
+        notifyError('Cleanup interrupted: backend restarted')
+      } else if (data.error) {
         notifyError(data.error)
       } else {
         const total = data.total_deleted ?? 0
@@ -1851,7 +1856,12 @@ const pollPruneStatus = async () => {
       return
     }
   } catch (e) {
-    // keep polling on transient network hiccup
+    prunePollErrors += 1
+    if (prunePollErrors >= 15) {
+      pruningData.value = false
+      notifyError('Cleanup status lost: backend unreachable')
+      return
+    }
   }
   if (pruningData.value) {
     prunePollTimer = setTimeout(pollPruneStatus, 1000)
@@ -1863,12 +1873,15 @@ const pollCompactStatus = async () => {
   if (!compactingDb.value) return
   try {
     const res = await api.get('/system/compact/status')
+    compactPollErrors = 0
     const data = res.data
     if (!data || !compactingDb.value) return
     maintenancePercent.value = data.percent ?? 0
     if (!data.running) {
       compactingDb.value = false
-      if (data.error) {
+      if (!data.started_at) {
+        notifyError('Compaction interrupted: backend restarted')
+      } else if (data.error) {
         notifyError(data.error)
       } else {
         const mainReclaimed = data.main?.reclaimed_bytes ?? 0
@@ -1880,7 +1893,12 @@ const pollCompactStatus = async () => {
       return
     }
   } catch (e) {
-    // keep polling on transient network hiccup
+    compactPollErrors += 1
+    if (compactPollErrors >= 15) {
+      compactingDb.value = false
+      notifyError('Compaction status lost: backend unreachable')
+      return
+    }
   }
   if (compactingDb.value) {
     compactPollTimer = setTimeout(pollCompactStatus, 1000)
@@ -1925,6 +1943,7 @@ const fetchStorageStats = async () => {
 
 const runRetentionCleanup = async () => {
   pruningData.value = true
+  prunePollErrors = 0
   maintenancePercent.value = 2
   try {
     await api.post('/config/', {
@@ -1946,6 +1965,7 @@ const runRetentionCleanup = async () => {
 
 const runCompactDb = async () => {
   compactingDb.value = true
+  compactPollErrors = 0
   maintenancePercent.value = 5
   try {
     await api.post('/system/compact')
@@ -1987,8 +2007,10 @@ onMounted(async () => {
     checkActiveMaintenance()
   ])
 
-  // Start polling MQTT status every 10 seconds
-  mqttPollTimer = setInterval(fetchMqttStatus, 10000)
+  // Start polling MQTT status every 10 seconds (paused during DB maintenance)
+  mqttPollTimer = setInterval(() => {
+    if (!pruningData.value && !compactingDb.value) fetchMqttStatus()
+  }, 10000)
 })
 
 onUnmounted(() => {

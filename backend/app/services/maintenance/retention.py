@@ -62,7 +62,9 @@ def _sql_hour_cutoff(conn, dt) -> object:
     return conn.execute("SELECT date_trunc('hour', CAST(? AS TIMESTAMP))", [dt]).fetchone()[0]
 
 
-def _rollup_telemetry_hourly(conn, raw_cutoff, hourly_cutoff) -> None:
+def _rollup_traffic_chunk(conn, batch_end, hourly_cutoff) -> None:
+    if batch_end <= hourly_cutoff:
+        return
     conn.execute(
         """
         INSERT INTO device_traffic_hourly (hour, device_id, rx_bytes, tx_bytes, down_rate, up_rate, samples)
@@ -84,8 +86,13 @@ def _rollup_telemetry_hourly(conn, raw_cutoff, hourly_cutoff) -> None:
             up_rate = device_traffic_hourly.up_rate + EXCLUDED.up_rate,
             samples = device_traffic_hourly.samples + EXCLUDED.samples
         """,
-        [raw_cutoff, hourly_cutoff],
+        [batch_end, hourly_cutoff],
     )
+
+
+def _rollup_wifi_chunk(conn, batch_end, hourly_cutoff) -> None:
+    if batch_end <= hourly_cutoff:
+        return
     conn.execute(
         """
         INSERT INTO wifi_signal_hourly (hour, device_id, min_rssi, avg_rssi, max_rssi, band, mesh_node, source, samples)
@@ -114,7 +121,7 @@ def _rollup_telemetry_hourly(conn, raw_cutoff, hourly_cutoff) -> None:
             source = COALESCE(EXCLUDED.source, wifi_signal_hourly.source),
             samples = wifi_signal_hourly.samples + EXCLUDED.samples
         """,
-        [raw_cutoff, hourly_cutoff],
+        [batch_end, hourly_cutoff],
     )
 
 
@@ -125,6 +132,7 @@ def _delete_in_day_batches(
     cutoff,
     commit_fn=None,
     on_progress=None,
+    before_delete=None,
 ) -> int:
     """Delete expired rows in 1-day timestamp chunks to keep DuckDB WAL/memory bounded."""
     row = conn.execute(
@@ -138,6 +146,8 @@ def _delete_in_day_batches(
     total = 0
     while cursor < end_ts:
         batch_end = min(cursor + timedelta(days=1), end_ts)
+        if before_delete is not None:
+            before_delete(batch_end)
         batch_del = _delete_count(
             conn,
             f"DELETE FROM {table} WHERE {ts_col} < ?",
@@ -352,25 +362,37 @@ def _run_retention_prune_locked(on_progress=None, on_total=None) -> dict[str, in
         status_days = cfg["retention_status_history_days"]
         if status_days > 0:
             cutoff = now - timedelta(days=status_days)
-            deleted["device_status_history"] = _delete_count(
-                conn, "DELETE FROM device_status_history WHERE changed_at < ?", [cutoff]
+            deleted["device_status_history"] = _delete_in_day_batches(
+                conn, "device_status_history", "changed_at", cutoff, commit_fn=commit, on_progress=on_progress
             )
-            _notify("device_status_history", deleted["device_status_history"])
 
         history_days = cfg["retention_history_days"]
         if history_days > 0:
             hourly_cutoff = _sql_hour_cutoff(conn, now - timedelta(days=history_days))
-            if history_days > RAW_TELEMETRY_ROLLUP_DAYS:
-                raw_cutoff = _sql_hour_cutoff(conn, now - timedelta(days=RAW_TELEMETRY_ROLLUP_DAYS))
-                _rollup_telemetry_hourly(conn, raw_cutoff, hourly_cutoff)
-            else:
-                raw_cutoff = hourly_cutoff
+            do_rollup = history_days > RAW_TELEMETRY_ROLLUP_DAYS
+            raw_cutoff = (
+                _sql_hour_cutoff(conn, now - timedelta(days=RAW_TELEMETRY_ROLLUP_DAYS))
+                if do_rollup
+                else hourly_cutoff
+            )
 
             deleted["device_traffic_history"] = _delete_in_day_batches(
-                conn, "device_traffic_history", "timestamp", raw_cutoff, commit_fn=commit, on_progress=on_progress
+                conn,
+                "device_traffic_history",
+                "timestamp",
+                raw_cutoff,
+                commit_fn=commit,
+                on_progress=on_progress,
+                before_delete=(lambda end_ts: _rollup_traffic_chunk(conn, end_ts, hourly_cutoff)) if do_rollup else None,
             )
             deleted["wifi_signal_history"] = _delete_in_day_batches(
-                conn, "wifi_signal_history", "timestamp", raw_cutoff, commit_fn=commit, on_progress=on_progress
+                conn,
+                "wifi_signal_history",
+                "timestamp",
+                raw_cutoff,
+                commit_fn=commit,
+                on_progress=on_progress,
+                before_delete=(lambda end_ts: _rollup_wifi_chunk(conn, end_ts, hourly_cutoff)) if do_rollup else None,
             )
             deleted["device_traffic_hourly"] = _delete_count(
                 conn, "DELETE FROM device_traffic_hourly WHERE hour < ?", [hourly_cutoff]

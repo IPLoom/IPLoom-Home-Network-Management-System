@@ -108,9 +108,14 @@ def _compact_single_db(
         _unlink_if_exists(tmp_wal_path)
 
         _emit(0.3, f"Rebuilding {db_path.name}")
+        temp_dir = db_path.parent / ".duckdb_compact_tmp"
+        temp_dir.mkdir(parents=True, exist_ok=True)
         mem = duckdb.connect(":memory:")
         try:
             mem.execute(f"SET threads TO {threads}")
+            mem.execute("SET memory_limit = '512MB'")
+            mem.execute("SET preserve_insertion_order = false")
+            mem.execute(f"SET temp_directory = '{_sql_quote_path(temp_dir)}'")
             mem.execute(f"ATTACH '{_sql_quote_path(db_path)}' AS src_db (READ_ONLY)")
             mem.execute(f"ATTACH '{_sql_quote_path(tmp_path)}' AS dst_db")
             mem.execute("COPY FROM DATABASE src_db TO dst_db")

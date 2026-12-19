@@ -34,8 +34,12 @@ def get_connection() -> duckdb.DuckDBPyConnection:
             
             # Optimize DuckDB for concurrency and consistency (keep threads low on Pi/ARM)
             threads = max(1, int(settings.duckdb_threads))
+            temp_dir = db_path.parent / ".duckdb_tmp"
+            temp_dir.mkdir(parents=True, exist_ok=True)
             _shared_conn.execute(f"SET threads TO {threads}")
             _shared_conn.execute("SET memory_limit = '512MB'")
+            _shared_conn.execute("SET preserve_insertion_order = false")
+            _shared_conn.execute(f"SET temp_directory = '{str(temp_dir).replace(chr(39), chr(39) * 2)}'")
             _shared_conn.execute("SET TimeZone='UTC'")
             # Persistent settings for consistency
             _shared_conn.execute("PRAGMA checkpoint_threshold='10MB'")
