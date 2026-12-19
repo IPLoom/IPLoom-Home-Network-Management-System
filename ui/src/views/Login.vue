@@ -206,7 +206,7 @@ import { User as UserIcon, Lock as LockIcon, Loader2, ShieldAlert, Eye, EyeOff, 
 
 const router = useRouter()
 const authStore = useAuthStore()
-const appVersion = import.meta.env.VITE_APP_VERSION || 'v1.0.3'
+const appVersion = import.meta.env.VITE_APP_VERSION || 'v1.0.4'
 
 const showPassword = ref(false)
 const showConfirmPassword = ref(false)
