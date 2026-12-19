@@ -1,10 +1,10 @@
 <template>
-    <div class="space-y-4 h-[calc(100vh-120px)] flex flex-col overflow-hidden" @click="closeDropdowns">
+    <div class="space-y-3 h-[calc(100vh-84px)] flex flex-col overflow-hidden" @click="closeDropdowns">
         <!-- Header -->
         <div class="page-header shrink-0 !mb-0">
             <div>
-                <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Topology</h1>
-                <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Interactive network map & device statuses</p>
+                <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">Topology</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Interactive network map & device statuses</p>
             </div>
 
             <!-- Right: Toolbar Controls -->

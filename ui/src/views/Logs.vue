@@ -1,36 +1,28 @@
 <template>
-    <div class="space-y-6">
+    <div class="space-y-4">
         <!-- Header -->
         <div class="page-header">
             <div>
-                <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Logs & Activity</h1>
-                <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">Logs & Activity</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     {{ currentTab === 'scans' ? 'Discovery activity log and network scans.' : 'View backend system events and monitoring.' }}
                 </p>
             </div>
-            <!-- Tab Switcher (Custom) -->
-            <div class="flex items-center gap-1.5 p-1 bg-slate-50/80 dark:bg-slate-800/40 rounded-xl border border-slate-200/50 dark:border-slate-700/30 overflow-x-auto whitespace-nowrap shrink-0">
-                <button @click="currentTab = 'all'"
-                    class="px-3 h-9 rounded-lg flex items-center gap-2 text-xs font-semibold transition-all border-none outline-none cursor-pointer"
-                    :class="currentTab === 'all' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white bg-transparent'">
+            <!-- Tab Switcher (Monochrome Standard) -->
+            <div class="seg-tabs shrink-0">
+                <button @click="currentTab = 'all'" class="seg-tab" :class="{ 'seg-tab-active': currentTab === 'all' }">
                     <Activity class="w-3.5 h-3.5" />
                     <span>System</span>
                 </button>
-                <button @click="currentTab = 'tasks'"
-                    class="px-3 h-9 rounded-lg flex items-center gap-2 text-xs font-semibold transition-all border-none outline-none cursor-pointer"
-                    :class="currentTab === 'tasks' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white bg-transparent'">
+                <button @click="currentTab = 'tasks'" class="seg-tab" :class="{ 'seg-tab-active': currentTab === 'tasks' }">
                     <Cog class="w-3.5 h-3.5" />
                     <span>Tasks</span>
                 </button>
-                <button @click="currentTab = 'dns'"
-                    class="px-3 h-9 rounded-lg flex items-center gap-2 text-xs font-semibold transition-all border-none outline-none cursor-pointer"
-                    :class="currentTab === 'dns' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white bg-transparent'">
+                <button @click="currentTab = 'dns'" class="seg-tab" :class="{ 'seg-tab-active': currentTab === 'dns' }">
                     <ShieldCheck class="w-3.5 h-3.5" />
                     <span>DNS Queries</span>
                 </button>
-                <button @click="currentTab = 'scans'"
-                    class="px-3 h-9 rounded-lg flex items-center gap-2 text-xs font-semibold transition-all border-none outline-none cursor-pointer"
-                    :class="currentTab === 'scans' ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white bg-transparent'">
+                <button @click="currentTab = 'scans'" class="seg-tab" :class="{ 'seg-tab-active': currentTab === 'scans' }">
                     <Radar class="w-3.5 h-3.5" />
                     <span>Scans</span>
                 </button>
@@ -39,14 +31,14 @@
 
         <template v-if="currentTab === 'scans'">
             <!-- Scan Specific Toolbar -->
-            <div class="glass-panel flex flex-col md:flex-row gap-4 items-center justify-between">
-                <div class="flex items-center gap-2 text-slate-500 text-sm">
+            <div class="glass-panel flex flex-col md:flex-row gap-3 items-center justify-between">
+                <div class="flex items-center gap-2 text-slate-500 text-xs">
                     <Activity class="w-4 h-4" />
                     <span>Recent scans and discovery history</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <button @click="scanTabRef?.runDiscovery()" :disabled="scanTabRef?.isScanning" class="h-10 px-6 flex items-center justify-center gap-2 bg-blue-500/10 text-blue-600 border border-blue-500/20 hover:bg-blue-500 hover:text-white rounded-xl text-xs font-bold transition-all disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap" v-tooltip="'Start Network Discovery'">
-                        <component :is="scanTabRef?.isScanning ? RefreshCw : Radar" class="w-4 h-4" :class="{ 'animate-spin': scanTabRef?.isScanning }" />
+                    <button @click="scanTabRef?.runDiscovery()" :disabled="scanTabRef?.isScanning" class="btn-primary h-8" v-tooltip="'Start Network Discovery'">
+                        <component :is="scanTabRef?.isScanning ? RefreshCw : Radar" class="w-3.5 h-3.5" :class="{ 'animate-spin': scanTabRef?.isScanning }" />
                         Run Discovery
                     </button>
                     <button @click="scanTabRef?.clearQueue()" class="btn-action hover:!text-red-500 dark:hover:!text-red-400"

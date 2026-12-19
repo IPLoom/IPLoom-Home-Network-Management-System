@@ -1,31 +1,31 @@
 <template>
-  <div v-if="device" class="space-y-6 w-full pb-12">
+  <div v-if="device" class="space-y-4 w-full pb-8">
     <div class="w-full">
       <!-- Header Area -->
-      <div class="mb-8">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div class="mb-4">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
 
           <!-- Left: Identity & Context -->
-          <div class="flex items-center gap-4 flex-1 min-w-0">
+          <div class="flex items-center gap-3 flex-1 min-w-0">
             <router-link to="/devices"
-              class="group flex items-center justify-center w-10 h-10 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-sm hover:border-blue-500 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-all"
+              class="group flex items-center justify-center w-9 h-9 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-500 transition-colors shrink-0"
               v-tooltip="'Back to Inventory'">
-              <ArrowLeft class="w-5 h-5 text-slate-400 group-hover:text-blue-500 transition-colors" />
+              <ArrowLeft class="w-4 h-4 text-slate-500 group-hover:text-slate-900 dark:group-hover:text-white transition-colors" />
             </router-link>
 
-            <div class="flex items-center gap-4 flex-1 min-w-0">
-              <!-- Large Main Icon with Popover and Status Badge -->
+            <div class="flex items-center gap-3 flex-1 min-w-0">
+              <!-- Main Icon with Popover and Status Badge -->
               <div class="relative shrink-0">
                 <button type="button" @click="toggleIconPopover($event)" v-tooltip="'Change Device Category & Icon'"
-                  class="h-16 w-16 rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:border-blue-500 transition-all group focus:outline-none shadow-sm relative overflow-hidden cursor-pointer">
+                  class="h-12 w-12 rounded-xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center hover:border-slate-400 dark:hover:border-slate-500 transition-colors group focus:outline-none relative overflow-hidden cursor-pointer">
                   <img v-if="form.icon && form.icon.startsWith('/static/')" :src="form.icon"
-                    class="h-10 w-10 object-contain" />
+                    class="h-7 w-7 object-contain" />
                   <component :is="resolveIcon(form.icon || 'help-circle')" v-else
-                    class="h-8 w-8 text-slate-500 group-hover:text-blue-500 transition-colors" />
+                    class="h-6 w-6 text-slate-600 dark:text-slate-300 transition-colors" />
 
                   <div
-                    class="absolute inset-0 bg-blue-600/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                    <Pencil class="w-4 h-4 text-blue-600" />
+                    class="absolute inset-0 bg-slate-900/10 dark:bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                    <Pencil class="w-3.5 h-3.5 text-slate-900 dark:text-white" />
                   </div>
                 </button>
 
@@ -61,7 +61,7 @@
                             <button v-for="type in deviceTypes" :key="type"
                               @click="form.device_type = type; form.icon = systemStore.getIcon(type); categoryInnerPopover.hide()"
                               class="w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all border-none bg-transparent cursor-pointer"
-                              :class="form.device_type === type ? 'bg-blue-600 text-white shadow-lg' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'">
+                              :class="form.device_type === type ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'">
                               <component :is="resolveIcon(type)" class="w-4 h-4" />
                               {{ type }}
                             </button>
@@ -84,7 +84,7 @@
                         <button v-for="icon in icons" :key="icon.name" type="button"
                           @click="updateFields({ icon: icon.name }); iconPopover.hide()"
                           class="group/item relative flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all border-none cursor-pointer"
-                          :class="form.icon === icon.name ? 'bg-blue-600 text-white shadow-lg' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 bg-transparent'">
+                          :class="form.icon === icon.name ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 bg-transparent'">
                           <div class="h-8 w-8 flex items-center justify-center">
                             <img v-if="icon.name.startsWith('/static/')" :src="icon.name"
                               class="h-6 w-6 object-contain" />
@@ -315,7 +315,7 @@
                     Device Identification
                   </h2>
                   <button @click="saveChanges" :disabled="!isChanged || isSaving"
-                    class="flex items-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl shadow-lg shadow-blue-500/20 transition-all font-black uppercase tracking-[0.15em] text-[10px] relative z-20 disabled:opacity-50 disabled:bg-slate-400 disabled:shadow-none disabled:cursor-not-allowed border-none cursor-pointer">
+                    class="flex items-center gap-1.5 px-3.5 h-8 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 rounded-lg transition-colors font-semibold text-xs relative z-20 disabled:opacity-40 disabled:cursor-not-allowed border-none cursor-pointer">
                     <Loader2 v-if="isSaving" class="w-3 h-3 animate-spin" />
                     <Save v-else class="w-3 h-3" />
                     <span>{{ isSaving ? 'Saving...' : 'Save Changes' }}</span>
@@ -355,7 +355,7 @@
                           <div class="overflow-y-auto max-h-60 custom-scrollbar space-y-1">
                             <button v-for="type in filteredDeviceTypes" :key="type" type="button"
                               @click="form.device_type = type; form.icon = systemStore.getIcon(type); categoryPopover.hide(); categorySearch = ''"
-                              class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-blue-600 hover:text-white transition-colors border-none bg-transparent cursor-pointer"
+                              class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                               :class="form.device_type === type ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                               {{ type }}
                             </button>
@@ -397,17 +397,17 @@
                         <Popover ref="ipPopover"
                           :pt="{ content: 'w-[280px] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden p-2 focus:outline-none space-y-1' }">
                           <button type="button" @click="selectIpType('dynamic')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-blue-600 hover:text-white transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="form.ip_type === 'dynamic' ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             Dynamic (DHCP)
                           </button>
                           <button type="button" @click="selectIpType('static')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-blue-600 hover:text-white transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="form.ip_type === 'static' ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             Static IP (On Device)
                           </button>
                           <button type="button" @click="selectIpType('reserved')"
-                            class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-blue-600 hover:text-white transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="form.ip_type === 'reserved' ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             Reserved (Router DHCP)
                           </button>
@@ -448,13 +448,13 @@
                           </div>
                           <div class="max-h-60 overflow-y-auto custom-scrollbar space-y-1">
                             <button type="button" @click="form.parent_id = null; parentPopover.hide()"
-                              class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-blue-600 hover:text-white transition-colors border-none bg-transparent cursor-pointer"
+                              class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                               :class="!form.parent_id ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                               Main Gateway (Default)
                             </button>
                             <button v-for="d in filteredPotentialParents" :key="d.id" type="button"
                               @click="form.parent_id = d.id; parentPopover.hide()"
-                              class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-blue-600 hover:text-white transition-colors border-none bg-transparent cursor-pointer"
+                              class="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                               :class="form.parent_id === d.id ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                               <img v-if="d.icon && d.icon.startsWith('/static/')" :src="d.icon"
                                 class="w-4 h-4 object-contain opacity-70" />
@@ -1050,7 +1050,7 @@
                   </h2>
                   <button @click="runDeepScan" :disabled="isScanning"
                     v-tooltip="'Run comprehensive port & service discovery'"
-                    class="group flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800/50 hover:bg-blue-600 hover:text-white transition-all disabled:opacity-50 relative z-20">
+                    class="group flex items-center gap-2 px-3 py-1.5 rounded-xl bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-800/50 hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-all disabled:opacity-50 relative z-20">
                     <component :is="isScanning ? Loader2 : ScanSearch"
                       class="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 group-hover:text-white"
                       :class="{ 'animate-spin': isScanning }" />

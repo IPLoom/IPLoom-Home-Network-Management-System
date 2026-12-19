@@ -18,7 +18,7 @@
                 <img v-if="form.icon && form.icon.startsWith('/static/')" :src="form.icon" class="h-12 w-12 object-contain" />
                 <component v-else :is="getIcon(form.icon || 'help-circle')" class="h-10 w-10 text-slate-500 group-hover:text-blue-500 transition-colors" />
                 
-                <div class="absolute -bottom-2 -right-2 bg-blue-600 text-white p-1.5 rounded-lg shadow-lg opacity-0 group-hover:opacity-100 transition-opacity">
+                <div class="absolute -bottom-2 -right-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 p-1.5 rounded-lg shadow-sm opacity-0 group-hover:opacity-100 transition-opacity">
                     <Pencil class="w-3 h-3" />
                 </div>
             </Button>
@@ -38,7 +38,7 @@
                             <button v-for="icon in icons" :key="icon.name" type="button"
                                 @click="form.icon = icon.name; iconPopover.hide()"
                                 class="group/item relative flex flex-col items-center gap-1.5 p-2 rounded-xl transition-all border-none cursor-pointer"
-                                :class="form.icon === icon.name ? 'bg-blue-600 text-white shadow-lg' : 'hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 bg-transparent'">
+                                :class="form.icon === icon.name ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm' : 'hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-500 bg-transparent'">
                                 <div class="h-8 w-8 flex items-center justify-center">
                                     <img v-if="icon.name.startsWith('/static/')" :src="icon.name" class="h-6 w-6 object-contain" />
                                     <component v-else :is="getIcon(icon.name)" class="h-6 w-6" />
@@ -61,7 +61,7 @@
                 <div v-else class="flex flex-col items-center">
                     <component :is="getIcon('shield-question')" class="h-4 w-4 text-slate-300 group-hover:text-blue-500 transition-colors" />
                 </div>
-                <div class="absolute inset-0 bg-blue-600/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                <div class="absolute inset-0 bg-slate-900/10 dark:bg-white/10 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
                     <Pencil class="w-3 h-3 text-blue-600" />
                 </div>
             </Button>
@@ -137,7 +137,7 @@
                     <div class="max-h-48 overflow-y-auto custom-scrollbar p-1">
                         <button v-for="type in filteredDeviceTypes" :key="type"
                             type="button" @click="form.device_type = type; categoryPopover.hide()"
-                            class="w-full flex items-center px-4 py-2.5 text-sm text-left rounded-xl hover:bg-blue-600 hover:text-white transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="form.device_type === type ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             {{ type }}
                         </button>
@@ -175,7 +175,7 @@
                     <div class="max-h-48 overflow-y-auto custom-scrollbar p-1">
                         <button v-for="brand in filteredBrands" :key="brand.id"
                             type="button" @click="form.brand = brand.name; form.brand_icon = brand.path; brandPopover.hide()"
-                            class="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-blue-600 hover:text-white transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="form.brand === brand.name ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             <img :src="brand.path" class="w-6 h-6 object-contain rounded bg-white p-0.5" />
                             {{ brand.name }}
@@ -214,13 +214,13 @@
                     </div>
                     <div class="max-h-48 overflow-y-auto custom-scrollbar p-1">
                         <button type="button" @click="form.parent_id = null; parentPopover.hide()"
-                            class="w-full flex items-center px-4 py-2.5 text-sm text-left rounded-xl hover:bg-blue-600 hover:text-white transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="!form.parent_id ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             Main Gateway (Default)
                         </button>
                         <button v-for="d in filteredPotentialParents" :key="d.id"
                             type="button" @click="form.parent_id = d.id; parentPopover.hide()"
-                            class="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-blue-600 hover:text-white transition-colors border-none bg-transparent cursor-pointer"
+                            class="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-left rounded-xl hover:bg-slate-900 hover:text-white dark:hover:bg-white dark:hover:text-slate-900 transition-colors border-none bg-transparent cursor-pointer"
                             :class="form.parent_id === d.id ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
                             <component :is="getIcon(d.icon)" class="w-4 h-4 mr-3 opacity-70" />
                             <span class="truncate">{{ d.display_name || d.name || d.ip }}</span>
@@ -244,7 +244,7 @@
                     severity="primary" 
                     :loading="isSaving" 
                     type="submit"
-                    :pt="{ root: 'px-4 py-2 rounded-lg text-sm font-semibold shadow-sm flex items-center gap-2 border-none bg-blue-600 hover:bg-blue-750 text-white cursor-pointer' }"
+                    :pt="{ root: 'h-9 px-4 rounded-lg text-xs font-semibold shadow-sm flex items-center gap-1.5 border-none bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 cursor-pointer' }"
                 />
             </div>
         </form>

@@ -1,119 +1,98 @@
 <template>
-  <div class="space-y-6 pb-12">
+  <div class="space-y-4 pb-8">
     <!-- Page Header -->
     <div class="page-header">
       <div>
-        <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Events Log</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Track device connectivity and network activity trends</p>
+        <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">Events Log</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Track device connectivity and network activity trends</p>
       </div>
-      <div class="flex items-center gap-3">
-        <div class="badge-live-label hidden sm:flex h-[34px]">
-          <div class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse flex-shrink-0"></div>
+      <div class="flex items-center gap-2">
+        <div class="hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/50 bg-emerald-50 dark:bg-emerald-900/20 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
+          <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
           <span>{{ onlineNowCount }} Online Now</span>
         </div>
-        <button @click="fetchData(); fetchStats()" class="btn-action" v-tooltip="'Refresh All'">
+        <button @click="fetchData(); fetchStats()" class="btn-action !p-1.5" v-tooltip="'Refresh All'">
           <RefreshCw :class="{ 'animate-spin': loading }" class="h-4 w-4" />
         </button>
       </div>
     </div>
 
     <!-- Summary Stats -->
-    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
-      <!-- Total Events -->
-      <div class="card-base !p-5 !rounded-2xl group">
-        <div class="flex items-start justify-between mb-4">
-          <div class="p-2.5 bg-blue-500/10 rounded-xl">
-            <Activity class="h-4 w-4 text-blue-500" />
-          </div>
-          <span class="text-[9px] font-black uppercase tracking-[0.2em] text-blue-500/80 bg-blue-500/10 px-2 py-1 rounded-lg">All Time</span>
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="card-stat">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Events</span>
+          <div class="p-1.5 bg-blue-500/10 rounded-lg"><Activity class="h-3.5 w-3.5 text-blue-500" /></div>
         </div>
-        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ totalEvents.toLocaleString() }}</div>
-        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Total Events</div>
+        <div class="heading-xl mt-2">{{ totalEvents.toLocaleString() }}</div>
       </div>
 
-      <!-- Online Events -->
-      <div class="card-base !p-5 !rounded-2xl group">
-        <div class="flex items-start justify-between mb-4">
-          <div class="p-2.5 bg-emerald-500/10 rounded-xl">
-            <Wifi class="h-4 w-4 text-emerald-500" />
-          </div>
-          <span class="text-[9px] font-black uppercase tracking-[0.2em] text-emerald-500/80 bg-emerald-500/10 px-2 py-1 rounded-lg">Online</span>
+      <div class="card-stat">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Connect Events</span>
+          <div class="p-1.5 bg-emerald-500/10 rounded-lg"><Wifi class="h-3.5 w-3.5 text-emerald-500" /></div>
         </div>
-        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ onlineCount.toLocaleString() }}</div>
-        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Connect Events</div>
+        <div class="heading-xl mt-2">{{ onlineCount.toLocaleString() }}</div>
       </div>
 
-      <!-- Offline Events -->
-      <div class="card-base !p-5 !rounded-2xl group">
-        <div class="flex items-start justify-between mb-4">
-          <div class="p-2.5 bg-red-500/10 rounded-xl">
-            <WifiOff class="h-4 w-4 text-red-500" />
-          </div>
-          <span class="text-[9px] font-black uppercase tracking-[0.2em] text-red-500/80 bg-red-500/10 px-2 py-1 rounded-lg">Offline</span>
+      <div class="card-stat">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Disconnect Events</span>
+          <div class="p-1.5 bg-red-500/10 rounded-lg"><WifiOff class="h-3.5 w-3.5 text-red-500" /></div>
         </div>
-        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ offlineCount.toLocaleString() }}</div>
-        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Disconnect Events</div>
+        <div class="heading-xl mt-2">{{ offlineCount.toLocaleString() }}</div>
       </div>
 
-      <!-- Online Now -->
-      <div class="card-base !p-5 !rounded-2xl group">
-        <div class="flex items-start justify-between mb-4">
-          <div class="p-2.5 bg-indigo-500/10 rounded-xl">
-            <Network class="h-4 w-4 text-indigo-500" />
-          </div>
-          <div class="flex items-center gap-1.5">
-            <div class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></div>
-            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400">Live</span>
-          </div>
+      <div class="card-stat">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Online Now</span>
+          <div class="p-1.5 bg-indigo-500/10 rounded-lg"><Network class="h-3.5 w-3.5 text-indigo-500" /></div>
         </div>
-        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ onlineNowCount }}</div>
-        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Devices Online Now</div>
+        <div class="heading-xl mt-2">{{ onlineNowCount }}</div>
       </div>
     </div>
 
     <!-- Trend Chart -->
-    <div class="card-base !rounded-2xl">
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div class="flex items-center gap-3">
-          <div class="p-2.5 bg-blue-500/10 rounded-xl">
-            <BarChart2 class="h-5 w-5 text-blue-500" />
+    <div class="card-base">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="p-1.5 bg-blue-500/10 rounded-lg">
+            <BarChart2 class="h-4 w-4 text-blue-500" />
           </div>
           <div>
-            <h3 class="text-base font-black text-slate-900 dark:text-white">Network Activity Trend</h3>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mt-0.5">Hourly aggregation of connectivity events</p>
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Network Activity Trend</h3>
+            <p class="text-[11px] text-slate-500">Hourly aggregation of connectivity events</p>
           </div>
         </div>
-        <div class="flex bg-slate-100/80 dark:bg-slate-900/80 rounded-xl p-1 border border-slate-200/50 dark:border-slate-700/50 self-start sm:self-auto">
+        <div class="seg-tabs self-start sm:self-auto">
           <button v-for="opt in timeOptions" :key="opt.value" @click="statsTimeRange = opt.value; fetchStats()"
-            class="px-4 py-1.5 text-xs font-black uppercase tracking-widest rounded-lg transition-all"
-            :class="statsTimeRange === opt.value
-              ? 'bg-white dark:bg-slate-800 shadow-md text-blue-600 dark:text-blue-400'
-              : 'text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'">
+            class="seg-tab !px-2.5 !py-1 !text-[11px]"
+            :class="{ 'seg-tab-active': statsTimeRange === opt.value }">
             {{ opt.label }}
           </button>
         </div>
       </div>
-      <div class="h-64">
+      <div class="h-56">
         <apexchart v-if="chartSeries[0].data.length > 0" type="line" height="100%" :options="chartOptions" :series="chartSeries" />
         <div v-else-if="!loadingStats" class="h-full flex flex-col items-center justify-center text-slate-400 italic gap-2">
-          <ZapOff class="h-8 w-8 text-slate-300 opacity-40" />
-          <span class="text-sm">No trend data for this period</span>
+          <ZapOff class="h-6 w-6 text-slate-300 opacity-40" />
+          <span class="text-xs">No trend data for this period</span>
         </div>
         <div v-else class="h-full flex items-center justify-center">
-          <Loader2 class="h-8 w-8 animate-spin text-blue-500/30" />
+          <Loader2 class="h-6 w-6 animate-spin text-slate-400" />
         </div>
       </div>
     </div>
 
     <!-- Filters & Events Table -->
-    <div class="card-base !rounded-2xl !p-0 overflow-hidden">
+    <div class="card-base !p-0 overflow-hidden">
       <!-- Filter Bar -->
-      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700/50 flex flex-col md:flex-row gap-3 items-center">
+      <div class="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-col md:flex-row gap-2.5 items-center">
         <!-- Search -->
         <div class="relative flex-1 w-full">
-          <Search class="absolute left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
+          <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
           <input v-model="search" @input="debounceFetch" type="text" placeholder="Search IP, MAC or name..."
-            class="w-full pl-10 pr-4 py-2 bg-slate-50 dark:bg-slate-900/50 border border-slate-200/50 dark:border-slate-700/50 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 text-sm transition-all" />
+            class="input-base" />
         </div>
         <!-- Status Filter -->
         <div class="flex items-center gap-2 flex-shrink-0">
@@ -122,7 +101,7 @@
             @click="statusFilter = opt.value; currentPage = 1; fetchData()"
             class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-black uppercase tracking-widest transition-all border"
             :class="statusFilter === opt.value
-              ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+              ? 'bg-slate-900 text-white border-slate-900 dark:bg-white dark:text-slate-900 dark:border-white shadow-sm'
               : 'bg-transparent text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700 hover:border-blue-500/50'">
             <div v-if="opt.value" class="w-1.5 h-1.5 rounded-full"
               :class="opt.value === 'online' ? 'bg-emerald-400' : 'bg-red-400'"></div>
@@ -211,7 +190,7 @@
                     </button>
                     <!-- View detail -->
                     <button @click="showDeviceDetail(event)"
-                      class="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-black uppercase tracking-widest transition-all shadow-sm opacity-0 group-hover:opacity-100"
+                      class="flex items-center gap-1.5 px-2.5 py-1 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 rounded-lg text-[11px] font-semibold transition-colors opacity-0 group-hover:opacity-100"
                       v-tooltip="'View Device History'">
                       <ArrowRightCircle class="h-3.5 w-3.5" />
                       <span class="hidden sm:inline">History</span>
@@ -248,7 +227,7 @@
                     </div>
                     <div class="col-span-2">
                       <button @click="showDeviceDetail(event)"
-                        class="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-black uppercase tracking-widest transition-all w-full justify-center">
+                        class="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 rounded-lg text-xs font-semibold transition-colors w-full justify-center">
                         <ArrowRightCircle class="h-3.5 w-3.5" />
                         View Full History
                       </button>

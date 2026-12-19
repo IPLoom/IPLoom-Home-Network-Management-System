@@ -83,7 +83,7 @@
               <div class="flex items-center gap-2">
                 <button v-if="device.is_new" 
                         @click="addToInventory(device)"
-                        class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-widest rounded-xl transition-all shadow-lg shadow-blue-500/20 flex items-center gap-2">
+                        class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 text-xs font-semibold rounded-lg transition-colors flex items-center gap-1.5">
                   <Plus class="w-3.5 h-3.5" /> Add to Map
                 </button>
                 <div v-else class="text-[9px] font-black uppercase tracking-widest text-slate-400 px-4">

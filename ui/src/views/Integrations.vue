@@ -1,19 +1,19 @@
 <template>
-  <div class="space-y-6">
+  <div class="space-y-4">
     <!-- Page Title, Description & Tabs Header row -->
     <div class="page-header items-start sm:items-center">
       <div>
-        <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Integrations</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+        <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">Integrations</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           Monitor status, synced clients, and performance metrics for connected systems
         </p>
       </div>
 
-      <!-- Tab Switcher (Custom) -->
-      <div class="flex items-center gap-1.5 p-1 bg-slate-50/80 dark:bg-slate-800/40 rounded-xl border border-slate-200/50 dark:border-slate-700/30 overflow-x-auto whitespace-nowrap shrink-0">
+      <!-- Tab Switcher (Monochrome Standard) -->
+      <div class="seg-tabs shrink-0">
         <button v-for="tab in tabs" :key="tab.id" @click="activeTab = tab.id"
-            class="px-3 h-9 rounded-lg flex items-center gap-2 text-xs font-semibold transition-all border-none outline-none cursor-pointer"
-            :class="activeTab === tab.id ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white bg-transparent'">
+            class="seg-tab"
+            :class="{ 'seg-tab-active': activeTab === tab.id }">
             <component :is="tab.icon" class="w-3.5 h-3.5" />
             <span>{{ tab.name }}</span>
         </button>

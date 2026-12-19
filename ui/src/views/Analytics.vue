@@ -1,23 +1,23 @@
 <template>
-    <div class="space-y-6">
+    <div class="space-y-4">
         <!-- Header -->
         <div class="page-header flex-col lg:flex-row lg:items-center">
             <div>
-                <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Network Analytics</h1>
-                <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">Network Analytics</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     Traffic insights and device distribution
                 </p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto">
-                <!-- Time Range Picker (Standardized) -->
-                <div class="flex p-1 bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/50 dark:border-slate-700/30 rounded-xl overflow-x-auto max-w-full custom-scrollbar"
+            <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                <!-- Time Range Picker (Monochrome Standard) -->
+                <div class="seg-tabs max-w-full custom-scrollbar"
                     v-if="(localConfigured && currentView === 'traffic') || (dnsConfigured && currentView === 'dns')">
                     <button
                         v-for="r in ['24h', 'yesterday', '7d', '30d', '3m', 'mtd', 'last_month', 'ytd', '1y', 'all']"
                         :key="r" @click="timeRange = r"
-                        class="px-3 py-1.5 text-[10px] font-black rounded-lg transition-all whitespace-nowrap uppercase tracking-wider"
-                        :class="timeRange === r ? 'bg-white dark:bg-slate-800 text-blue-600 dark:text-blue-400 shadow-md' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'">
+                        class="seg-tab !px-2.5 !py-1 !text-[11px]"
+                        :class="{ 'seg-tab-active': timeRange === r }">
                         {{ {
                             '24h': '24H', 'yesterday': 'Yest', '7d': '7D', '30d': '30D', '3m': '3M', 'mtd': 'MTD',
                             'last_month': 'Last M', 'ytd': 'YTD', '1y': '1Y', 'all': 'All'
@@ -25,23 +25,23 @@
                     </button>
                 </div>
 
-                <!-- View Switcher (Standardized) -->
-                <div class="flex items-center gap-2 bg-white/80 dark:bg-slate-800/80 backdrop-blur-md p-1 rounded-xl border border-slate-200/50 dark:border-slate-700/50 shadow-sm overflow-x-auto whitespace-nowrap">
+                <!-- View Switcher (Monochrome Standard) -->
+                <div class="seg-tabs">
                     <button @click="currentView = 'traffic'"
-                        class="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all duration-205 border-none outline-none cursor-pointer"
-                        :class="currentView === 'traffic' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 bg-transparent'">
+                        class="seg-tab"
+                        :class="{ 'seg-tab-active': currentView === 'traffic' }">
                         <Activity class="w-3.5 h-3.5" />
                         Traffic
                     </button>
                     <button @click="currentView = 'dns'"
-                        class="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all duration-205 border-none outline-none cursor-pointer"
-                        :class="currentView === 'dns' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 bg-transparent'">
+                        class="seg-tab"
+                        :class="{ 'seg-tab-active': currentView === 'dns' }">
                         <ShieldCheck class="w-3.5 h-3.5" />
                         DNS Security
                     </button>
                     <button @click="currentView = 'security'"
-                        class="flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-all duration-205 border-none outline-none cursor-pointer"
-                        :class="currentView === 'security' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 bg-transparent'">
+                        class="seg-tab"
+                        :class="{ 'seg-tab-active': currentView === 'security' }">
                         <ShieldAlert class="w-3.5 h-3.5" />
                         Security
                     </button>
@@ -51,58 +51,51 @@
 
         <!-- View Container -->
         <div v-if="currentView === 'dns'">
-            <!-- DNS Analytics Component (To be added) -->
-            <div v-if="dnsConfigured" class="space-y-6">
+            <div v-if="dnsConfigured" class="space-y-4">
                 <!-- DNS KPIs -->
-
-                <!-- DNS KPIs -->
-                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <!-- Total Queries -->
-                    <div class="card-base group">
-                        <div class="flex items-start justify-between mb-4">
-                            <div class="p-2.5 bg-blue-500/10 rounded-xl">
-                                <Activity class="h-4 w-4 text-blue-500" />
+                    <div class="card-stat">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Queries</span>
+                            <div class="p-1.5 bg-blue-500/10 rounded-lg">
+                                <Activity class="h-3.5 w-3.5 text-blue-500" />
                             </div>
-                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-blue-500/80 bg-blue-500/10 px-2 py-1 rounded-lg">Queries</span>
                         </div>
-                        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ dnsStats.total_queries.toLocaleString() }}</div>
-                        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Total Queries</div>
+                        <div class="heading-xl mt-2">{{ dnsStats.total_queries.toLocaleString() }}</div>
                     </div>
 
                     <!-- Blocked -->
-                    <div class="card-base group">
-                        <div class="flex items-start justify-between mb-4">
-                            <div class="p-2.5 bg-red-500/10 rounded-xl">
-                                <ShieldAlert class="h-4 w-4 text-red-500" />
+                    <div class="card-stat">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Blocked Queries</span>
+                            <div class="p-1.5 bg-red-500/10 rounded-lg">
+                                <ShieldAlert class="h-3.5 w-3.5 text-red-500" />
                             </div>
-                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-red-500/80 bg-red-500/10 px-2 py-1 rounded-lg">Blocked</span>
                         </div>
-                        <div class="text-3xl font-black text-red-600 dark:text-red-400 tabular-nums">{{ dnsStats.blocked_queries.toLocaleString() }}</div>
-                        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Blocked Queries</div>
+                        <div class="heading-xl !text-red-600 dark:!text-red-400 mt-2">{{ dnsStats.blocked_queries.toLocaleString() }}</div>
                     </div>
 
                     <!-- Block Rate -->
-                    <div class="card-base group">
-                        <div class="flex items-start justify-between mb-4">
-                            <div class="p-2.5 bg-amber-500/10 rounded-xl">
-                                <ShieldCheck class="h-4 w-4 text-amber-500" />
+                    <div class="card-stat">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Block Rate</span>
+                            <div class="p-1.5 bg-amber-500/10 rounded-lg">
+                                <ShieldCheck class="h-3.5 w-3.5 text-amber-500" />
                             </div>
-                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-amber-500/80 bg-amber-500/10 px-2 py-1 rounded-lg">Rate</span>
                         </div>
-                        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ dnsStats.block_percentage }}%</div>
-                        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Block Rate</div>
+                        <div class="heading-xl mt-2">{{ dnsStats.block_percentage }}%</div>
                     </div>
 
                     <!-- Avg Response -->
-                    <div class="card-base group">
-                        <div class="flex items-start justify-between mb-4">
-                            <div class="p-2.5 bg-indigo-500/10 rounded-xl">
-                                <Clock class="h-4 w-4 text-indigo-500" />
+                    <div class="card-stat">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Avg Response</span>
+                            <div class="p-1.5 bg-indigo-500/10 rounded-lg">
+                                <Clock class="h-3.5 w-3.5 text-indigo-500" />
                             </div>
-                            <span class="text-[9px] font-black uppercase tracking-[0.2em] text-indigo-500/80 bg-indigo-500/10 px-2 py-1 rounded-lg">Latency</span>
                         </div>
-                        <div class="text-3xl font-black text-slate-900 dark:text-white tabular-nums">{{ dnsStats.avg_response_time }} ms</div>
-                        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Avg Response</div>
+                        <div class="heading-xl mt-2">{{ dnsStats.avg_response_time }} ms</div>
                     </div>
                 </div>
 

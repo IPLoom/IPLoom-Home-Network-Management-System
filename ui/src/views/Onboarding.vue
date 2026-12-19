@@ -1,26 +1,24 @@
 <template>
-  <div class="min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-blue-100">
+  <div class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans selection:bg-slate-200 dark:selection:bg-slate-800">
     <!-- Header -->
-    <header class="max-w-6xl mx-auto px-6 py-8 flex items-center justify-between">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl overflow-hidden shadow-lg shadow-blue-600/20 bg-white p-1">
+    <header class="max-w-3xl mx-auto px-6 py-6 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1">
           <img src="/brand/icon.png" alt="IPLoom" class="w-full h-full object-contain" />
         </div>
-        <h1 class="text-lg font-bold tracking-tight text-slate-900">IPLoom <span class="text-blue-600">Onboarding</span></h1>
+        <h1 class="text-base font-semibold tracking-tight text-slate-900 dark:text-white">IPLoom <span class="text-slate-400 font-normal">Setup</span></h1>
       </div>
-      <div class="flex items-center gap-4">
-        <div class="px-3 py-1 rounded-full bg-white border border-slate-200 shadow-sm text-[10px] font-black uppercase tracking-widest text-slate-500">
+      <div class="flex items-center gap-3">
+        <div class="px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-[11px] font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
           Step {{ currentStep }} of {{ totalSteps }}
         </div>
       </div>
     </header>
 
-    <main class="max-w-3xl mx-auto px-6 pb-20">
+    <main class="max-w-3xl mx-auto px-6 pb-16">
 
       <!-- Step Content -->
-      <div class="bg-white/80 backdrop-blur-xl border border-slate-200 rounded-3xl p-8 shadow-xl shadow-slate-200/50 relative overflow-hidden group">
-        <!-- Decoration -->
-        <div class="absolute -top-24 -right-24 w-48 h-48 bg-blue-600/5 rounded-full blur-3xl group-hover:bg-blue-600/10 transition-all duration-1000"></div>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm relative overflow-hidden">
 
         <!-- Step 1: Subnet (Required) -->
         <div v-if="currentStep === 1" class="animate-in">
@@ -285,24 +283,23 @@
         </div>
 
         <!-- Navigation Buttons -->
-        <div class="flex items-center justify-between mt-10 pt-8 border-t border-slate-100">
-          <button 
-            @click="prevStep" 
-            class="px-6 py-2.5 rounded-xl border border-slate-200 text-slate-400 font-bold text-[11px] uppercase tracking-widest hover:bg-slate-50 hover:text-slate-600 hover:border-slate-300 transition-all flex items-center gap-2 shadow-sm"
+        <div class="flex items-center justify-between mt-8 pt-5 border-t border-slate-200 dark:border-slate-800">
+          <button
+            @click="prevStep"
+            class="h-9 px-4 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-medium text-xs hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5"
           >
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M12.707 5.293a1 1 0 010 1.414L9.414 10l3.293 3.293a1 1 0 01-1.414 1.414l-4-4a1 1 0 010-1.414l4-4a1 1 0 011.414 0z" clip-rule="evenodd" /></svg>
             {{ currentStep === 1 ? 'Back to Login' : 'Back' }}
           </button>
-          <div></div>
 
-          <button 
+          <button
             @click="nextStep"
             :disabled="saving || !canContinue"
-            class="px-8 py-3 bg-blue-600 hover:bg-blue-700 text-white font-black rounded-xl shadow-lg shadow-blue-600/20 transform transition-all active:scale-[0.98] flex items-center gap-2 disabled:opacity-30 disabled:cursor-not-allowed text-[11px] uppercase tracking-widest"
+            class="h-9 px-5 bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 font-semibold rounded-lg transition-colors flex items-center gap-1.5 disabled:opacity-30 disabled:cursor-not-allowed text-xs"
           >
-            <span v-if="saving" class="animate-spin h-3.5 w-3.5 border-2 border-white/30 border-t-white rounded-full"></span>
+            <span v-if="saving" class="animate-spin h-3.5 w-3.5 border-2 border-current border-t-transparent rounded-full"></span>
             {{ currentStep === totalSteps ? 'Launch Dashboard' : 'Continue' }}
-            <svg v-if="currentStep < totalSteps" xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" /></svg>
+            <svg v-if="currentStep < totalSteps" xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.293 14.707a1 1 0 010-1.414L10.586 10 7.293 6.707a1 1 0 011.414-1.414l4 4a1 1 0 010 1.414l-4 4a1 1 0 01-1.414 0z" clip-rule="evenodd" /></svg>
           </button>
         </div>
       </div>
@@ -314,7 +311,10 @@
 import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
+import { useTheme } from '@/composables/useTheme'
 import api from '@/utils/api'
+
+useTheme()
 
 import Select from 'primevue/select'
 import ToggleSwitch from 'primevue/toggleswitch'

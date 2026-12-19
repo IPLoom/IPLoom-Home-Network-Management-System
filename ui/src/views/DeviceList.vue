@@ -1,71 +1,71 @@
 <template>
-  <div class="space-y-4">
+  <div class="space-y-3">
     <!-- Header -->
     <div class="page-header">
       <div>
-        <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Devices</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">{{ globalStats.total }} devices discovered</p>
+        <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">Devices</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{{ globalStats.total }} devices discovered</p>
       </div>
-      <div class="flex items-center gap-1.5 p-1 bg-slate-50/80 dark:bg-slate-800/40 rounded-xl border border-slate-200/50 dark:border-slate-700/30">
+      <div class="flex items-center gap-1 p-1 bg-white dark:bg-slate-800 rounded-lg border border-slate-200 dark:border-slate-700/80">
         <!-- Export -->
         <button
           @click="exportDevices"
-          class="px-3 h-9 rounded-lg hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-all text-slate-600 dark:text-slate-400 flex items-center gap-2 text-xs font-semibold cursor-pointer border-none bg-transparent"
+          class="px-2.5 h-7 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 flex items-center gap-1.5 text-xs font-medium cursor-pointer border-none bg-transparent"
           v-tooltip="'Export Devices to JSON'"
         >
-          <Download class="h-4 w-4" />
+          <Download class="h-3.5 w-3.5" />
           <span class="hidden sm:inline">Export</span>
         </button>
 
-        <div class="w-px h-5 bg-slate-200 dark:bg-slate-700/60 mx-0.5"></div>
+        <div class="w-px h-4 bg-slate-200 dark:bg-slate-700"></div>
 
         <!-- Import -->
         <button
           @click="$refs.importInput.click()"
-          class="px-3 h-9 rounded-lg hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-all text-slate-600 dark:text-slate-400 flex items-center gap-2 text-xs font-semibold cursor-pointer border-none bg-transparent"
+          class="px-2.5 h-7 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 flex items-center gap-1.5 text-xs font-medium cursor-pointer border-none bg-transparent"
           v-tooltip="'Import Devices from JSON'"
         >
-          <Upload class="h-4 w-4" />
+          <Upload class="h-3.5 w-3.5" />
           <span class="hidden sm:inline">Import</span>
         </button>
         <input type="file" ref="importInput" class="hidden" @change="handleImport" accept=".json" />
 
-        <div class="w-px h-5 bg-slate-200 dark:bg-slate-700/60 mx-0.5"></div>
+        <div class="w-px h-4 bg-slate-200 dark:bg-slate-700"></div>
 
         <!-- Find New -->
         <button
           @click="isDiscoveryOpen = true"
-          class="px-3 h-9 rounded-lg hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-all text-slate-600 dark:text-slate-400 flex items-center gap-2 text-xs font-semibold cursor-pointer border-none bg-transparent"
+          class="px-2.5 h-7 rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 flex items-center gap-1.5 text-xs font-medium cursor-pointer border-none bg-transparent"
           v-tooltip="'Quick Scan for New Devices'"
         >
-          <Radar class="w-4 h-4" />
+          <Radar class="w-3.5 h-3.5" />
           <span class="hidden sm:inline">Find New</span>
         </button>
 
-        <div class="w-px h-5 bg-slate-200 dark:bg-slate-700/60 mx-0.5"></div>
+        <div class="w-px h-4 bg-slate-200 dark:bg-slate-700"></div>
 
         <!-- Scan Network -->
         <button
           @click="triggerScan"
           :disabled="isScanning"
-          class="h-9 w-9 flex items-center justify-center rounded-lg hover:bg-white dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-all text-slate-600 dark:text-slate-400 cursor-pointer border-none bg-transparent"
+          class="h-7 w-7 flex items-center justify-center rounded-md hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 cursor-pointer border-none bg-transparent"
           v-tooltip="isScanning ? 'Scanning Network...' : 'Scan Network'"
         >
-          <component :is="isScanning ? Loader2 : RefreshCw" class="w-4 h-4" :class="{ 'animate-spin': isScanning }" />
+          <component :is="isScanning ? Loader2 : RefreshCw" class="w-3.5 h-3.5" :class="{ 'animate-spin': isScanning }" />
         </button>
       </div>
     </div>
 
     <!-- Quick Stats -->
-    <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
       <template v-if="loading && devices.length === 0">
         <div v-for="i in 4" :key="'skel-stat-' + i" class="card-stat">
           <div class="relative z-10 flex items-center justify-between w-full">
             <Skeleton width="1.75rem" height="1.75rem" borderRadius="8px" />
             <Skeleton width="3.5rem" height="1rem" borderRadius="9999px" />
           </div>
-          <div class="relative z-10 flex flex-col items-center text-center mt-2">
-            <Skeleton width="2.5rem" height="1.75rem" class="mb-1" />
+          <div class="relative z-10 mt-2.5">
+            <Skeleton width="2.5rem" height="1.5rem" class="mb-1" />
             <Skeleton width="4rem" height="0.625rem" />
           </div>
         </div>
@@ -77,28 +77,28 @@
 
           <!-- Header Row -->
           <div class="relative z-10 flex items-center justify-between w-full">
-            <div :class="[stat.bgClass, 'p-1.5 rounded-lg shadow-sm border border-white/10']">
+            <div :class="[stat.bgClass, 'p-1.5 rounded-lg']">
               <component :is="stat.icon" class="h-4 w-4" />
             </div>
             <Tag v-if="stat.change"
               :pt="{
-                root: 'bg-white/50 dark:bg-slate-900/40 px-2 py-0.5 rounded-full border border-slate-200/50 dark:border-slate-700/50'
+                root: 'bg-slate-50 dark:bg-slate-900/60 px-2 py-0.5 rounded-md border border-slate-200/80 dark:border-slate-700/80'
               }"
             >
               <template #default>
-                <span :class="[stat.changeType === 'down' ? 'text-rose-500' : 'text-emerald-600', 'text-[10px] font-bold']">
+                <span :class="[stat.changeType === 'down' ? 'text-rose-500' : 'text-emerald-600', 'text-[11px] font-semibold tabular-nums']">
                   {{ stat.change }}
                 </span>
               </template>
             </Tag>
           </div>
 
-          <!-- Center Content -->
-          <div class="relative z-10 flex flex-col items-center text-center -mt-1">
-            <p class="text-2xl font-black text-slate-900 dark:text-white tracking-tight leading-none">
+          <!-- Content -->
+          <div class="relative z-10 mt-2">
+            <p class="heading-xl">
               {{ stat.value }}
             </p>
-            <p :class="stat.textColor" class="text-[9px] font-black uppercase tracking-[0.2em] opacity-80 mt-1">
+            <p class="subtext-caps">
               {{ stat.label }}
             </p>
           </div>
@@ -107,90 +107,58 @@
     </div>
 
     <!-- Unified Filters & Devices Grid -->
-    <div class="card-base shadow-xl border-none !rounded-2xl !p-0 overflow-hidden w-full max-w-full">
+    <div class="card-base !p-0 overflow-hidden w-full max-w-full">
       <!-- Filter Bar -->
-      <div class="px-6 py-4 border-b border-slate-100 dark:border-slate-700/50 flex flex-col md:flex-row gap-4 items-center">
+      <div class="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-col md:flex-row gap-2.5 items-center">
         <!-- Search -->
         <div class="relative flex-1 w-full">
-          <Search class="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+          <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
           <input
             v-model="search"
             @input="debounceFetch"
             type="text"
-            placeholder="Search IP, Mac, Vendor or Name..."
+            placeholder="Search IP, MAC, Vendor or Name..."
             class="input-base"
           />
         </div>
-        <div class="flex flex-col sm:flex-row items-center gap-3 w-full md:w-auto">
-          <!-- Status Filter -->
-          <div class="relative flex-1 md:w-44 group" v-click-outside="() => isStatusOpen = false">
-            <button @click="isStatusOpen = !isStatusOpen"
-              class="w-full flex items-center justify-between pl-4 pr-3.5 h-[38px] bg-slate-100/50 dark:bg-slate-900/50 border border-slate-200/50 dark:border-slate-700/50 rounded-xl outline-none hover:ring-2 hover:ring-blue-500/10 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition-all text-sm font-medium text-slate-700 dark:text-slate-300">
-              <div class="flex items-center gap-2.5">
-                <Filter class="h-3.5 w-3.5" :class="statusFilter ? 'text-blue-500' : 'text-slate-400'" />
-                <span>{{ statusOptions.find(opt => opt.value === statusFilter)?.label || 'All Statuses' }}</span>
-              </div>
-              <ChevronDown class="h-4 w-4 text-slate-400 transition-transform duration-200"
-                :class="{ 'rotate-180': isStatusOpen }" />
-            </button>
+        <div class="flex flex-col sm:flex-row items-center gap-2 w-full md:w-auto">
+          <!-- Status Filter (PrimeVue Select for keyboard/ARIA accessibility) -->
+          <Select
+            v-model="statusFilter"
+            :options="statusOptions"
+            optionLabel="label"
+            optionValue="value"
+            @change="fetchDevices"
+            placeholder="All Statuses"
+            class="w-full sm:w-40 text-xs"
+            :pt="{
+              root: { class: 'h-[34px] px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-slate-900/20 dark:focus:ring-white/20' }
+            }"
+          />
 
-            <transition enter-active-class="transition duration-100 ease-out"
-              enter-from-class="transform scale-95 opacity-0"
-              enter-to-class="transform scale-100 opacity-100"
-              leave-active-class="transition duration-75 ease-in"
-              leave-from-class="transform scale-100 opacity-100"
-              leave-to-class="transform scale-95 opacity-0">
-              <div v-if="isStatusOpen"
-                class="absolute z-[60] mt-2 w-full bg-white/95 dark:bg-slate-800/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl py-1.5 overflow-hidden">
-                <button v-for="opt in statusOptions" :key="opt.value"
-                  @click="statusFilter = opt.value; isStatusOpen = false; fetchDevices()"
-                  class="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-left hover:bg-blue-600 hover:text-white transition-colors whitespace-nowrap"
-                  :class="statusFilter === opt.value ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
-                  {{ opt.label }}
-                </button>
-              </div>
-            </transition>
-          </div>
-
-          <!-- Type Filter -->
-          <div class="relative flex-1 md:w-44 group" v-click-outside="() => isTypeOpen = false">
-            <button @click="isTypeOpen = !isTypeOpen"
-              class="w-full flex items-center justify-between pl-4 pr-3.5 h-[38px] bg-slate-100/50 dark:bg-slate-900/50 border border-slate-200/50 dark:border-slate-700/50 rounded-xl outline-none hover:ring-2 hover:ring-blue-500/10 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500/50 transition-all text-sm font-medium text-slate-700 dark:text-slate-300">
-              <div class="flex items-center gap-2.5">
-                <Layers class="h-3.5 w-3.5" :class="typeFilter ? 'text-blue-500' : 'text-slate-400'" />
-                <span class="truncate max-w-[120px]">{{ typeOptions.find(opt => opt.value === typeFilter)?.label || 'All Types' }}</span>
-              </div>
-              <ChevronDown class="h-4 w-4 text-slate-400 transition-transform duration-200"
-                :class="{ 'rotate-180': isTypeOpen }" />
-            </button>
-
-            <transition enter-active-class="transition duration-100 ease-out"
-              enter-from-class="transform scale-95 opacity-0"
-              enter-to-class="transform scale-100 opacity-100"
-              leave-active-class="transition duration-75 ease-in"
-              leave-from-class="transform scale-100 opacity-100"
-              leave-to-class="transform scale-95 opacity-0">
-              <div v-if="isTypeOpen"
-                class="absolute z-[60] mt-2 w-full bg-white/95 dark:bg-slate-800/95 backdrop-blur-xl border border-slate-200 dark:border-slate-700 rounded-xl shadow-2xl py-1.5 overflow-y-auto max-h-60">
-                <button v-for="opt in typeOptions" :key="opt.value"
-                  @click="typeFilter = opt.value; isTypeOpen = false; fetchDevices()"
-                  class="w-full flex items-center gap-2.5 px-4 py-2 text-sm text-left hover:bg-blue-600 hover:text-white transition-colors whitespace-nowrap"
-                  :class="typeFilter === opt.value ? 'bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400' : 'text-slate-600 dark:text-slate-300'">
-                  {{ opt.label }}
-                </button>
-              </div>
-            </transition>
-          </div>
+          <!-- Type Filter (PrimeVue Select) -->
+          <Select
+            v-model="typeFilter"
+            :options="typeOptions"
+            optionLabel="label"
+            optionValue="value"
+            @change="fetchDevices"
+            placeholder="All Types"
+            class="w-full sm:w-40 text-xs"
+            :pt="{
+              root: { class: 'h-[34px] px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-slate-900/20 dark:focus:ring-white/20' }
+            }"
+          />
         </div>
       </div>
-      
+
       <!-- Display Info Line -->
-      <div class="px-6 py-2.5 bg-slate-50/50 dark:bg-slate-900/10 border-b border-slate-100 dark:border-slate-700/50 flex items-center justify-between text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-        <div class="flex items-center gap-2">
+      <div class="px-4 py-1.5 bg-slate-50/70 dark:bg-slate-900/30 border-b border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
+        <div class="flex items-center gap-1.5">
           <Activity class="h-3.5 w-3.5 text-blue-500" />
-          <span>Showing <b>{{ devices.length }}</b> of <b>{{ totalDevices }}</b> devices matching current filters</span>
+          <span>Showing <b class="text-slate-700 dark:text-slate-200">{{ devices.length }}</b> of <b class="text-slate-700 dark:text-slate-200">{{ totalDevices }}</b> devices</span>
         </div>
-        <div v-if="sortBy" class="hidden sm:block text-[10px] uppercase tracking-wider opacity-60">
+        <div v-if="sortBy" class="hidden sm:block text-[11px] text-slate-400">
           Sorted by {{ sortBy }} ({{ sortOrder }})
         </div>
       </div>
@@ -212,11 +180,11 @@
 
       <!-- Pagination -->
       <div v-if="totalPages > 1"
-        class="flex justify-end items-center gap-2 p-4 border-t border-slate-100 dark:border-slate-700/50 bg-slate-50/50 dark:bg-slate-900/30">
+        class="flex justify-end items-center gap-2 px-4 py-2.5 border-t border-slate-200/60 dark:border-slate-700/60 bg-slate-50/50 dark:bg-slate-900/30">
         <button @click="changePage(currentPage - 1)" :disabled="currentPage <= 1" class="pagination-btn">
           Previous
         </button>
-        <div class="px-4 py-2 bg-slate-900 dark:bg-white rounded-lg text-sm font-medium text-white dark:text-slate-900">
+        <div class="px-3 py-1.5 bg-slate-900 dark:bg-white rounded-lg text-xs font-semibold text-white dark:text-slate-900 tabular-nums">
           {{ currentPage }} / {{ totalPages }}
         </div>
         <button @click="changePage(currentPage + 1)" :disabled="currentPage >= totalPages" class="pagination-btn">
@@ -326,8 +294,7 @@ const toggleRow = (id) => {
 const search = ref('')
 const statusFilter = ref('')
 const typeFilter = ref('')
-const isStatusOpen = ref(false)
-const isTypeOpen = ref(false)
+
 const sortBy = ref('ip')
 const sortOrder = ref('asc')
 

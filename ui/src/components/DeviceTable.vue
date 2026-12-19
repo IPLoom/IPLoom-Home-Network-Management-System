@@ -77,99 +77,89 @@
             
             <!-- Device Column -->
             <td v-if="columns.includes('device')" class="table-data-cell">
-              <div class="flex items-center gap-3">
+              <div class="flex items-center gap-2.5">
                 <div class="relative flex-shrink-0">
-                  <div class="p-2 bg-slate-100 dark:bg-slate-700 rounded-lg group-hover:bg-white dark:group-hover:bg-slate-600 transition-colors">
-                    <img v-if="device.icon && device.icon.startsWith('/static/')" :src="device.icon" class="h-5 w-5 object-contain" />
-                    <component v-else :is="getIcon(device.icon || 'help-circle')" class="h-5 w-5 text-slate-600 dark:text-slate-400" />
+                  <div class="p-1.5 bg-slate-100 dark:bg-slate-700/80 rounded-lg group-hover:bg-white dark:group-hover:bg-slate-600 transition-colors">
+                    <img v-if="device.icon && device.icon.startsWith('/static/')" :src="device.icon" class="h-4 w-4 object-contain" />
+                    <component v-else :is="getIcon(device.icon || 'help-circle')" class="h-4 w-4 text-slate-600 dark:text-slate-300" />
                   </div>
-                  <span class="absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-white dark:border-slate-800"
+                  <span class="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white dark:border-slate-800"
                         :class="getDeviceStatusColor(device)"></span>
                 </div>
                 <div class="min-w-0">
                   <div class="flex items-center gap-1.5 truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                    <img v-if="device.brand_icon" :src="device.brand_icon" class="w-4 h-4 object-contain rounded-sm" />
-                    <span class="text-sm font-medium text-slate-900 dark:text-white truncate">
+                    <img v-if="device.brand_icon" :src="device.brand_icon" class="w-3.5 h-3.5 object-contain rounded-sm" />
+                    <span class="text-[13px] font-medium text-slate-900 dark:text-white truncate">
                       {{ device.display_name || 'Unnamed Device' }}
                     </span>
+                    <component v-if="device.is_trusted" :is="ShieldCheck" class="h-3.5 w-3.5 text-emerald-500 shrink-0" v-tooltip="'Trusted Device'" />
                     <span v-if="isNewDevice(device.first_seen)"
-                          class="px-1 py-0.5 rounded text-[8px] font-black uppercase tracking-wider bg-emerald-500 text-white shadow-sm shadow-emerald-500/20">
+                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
                       New
                     </span>
                   </div>
-                  <div class="flex flex-wrap items-center gap-2 mt-0.5">
-                    <div class="text-xs text-slate-500 font-mono">{{ device.ip }}</div>
-                    
-                    <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider border"
-                          :class="device.ip_type === 'static'
-                            ? 'bg-indigo-50 text-indigo-600 dark:bg-indigo-900/40 dark:text-indigo-400 border-indigo-100 dark:border-indigo-800'
-                            : device.ip_type === 'dynamic'
-                            ? 'bg-amber-50 text-amber-600 dark:bg-amber-900/40 dark:text-amber-400 border-amber-100 dark:border-amber-800'
-                            : 'bg-slate-50 text-slate-500 dark:bg-slate-800/40 dark:text-slate-400 border-slate-200 dark:border-slate-700'">
-                      {{ device.ip_type || 'UNKNOWN' }}
+                  <div class="flex flex-wrap items-center gap-1.5 mt-0.5">
+                    <span class="text-xs text-slate-500 font-mono tabular-nums">{{ device.ip }}</span>
+
+                    <span v-if="device.ip_type === 'static'"
+                          class="text-[10px] font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.2 rounded">
+                      Static
                     </span>
-                    
+
+                    <span v-if="device.attributes?.connection_type === 'wireless'"
+                          class="inline-flex items-center gap-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400"
+                          v-tooltip="device.attributes.wlan_ssid ? `Connected to ${device.attributes.wlan_ssid}` : 'Connected via Wi-Fi Wireless'">
+                      <component :is="Wifi" class="h-3 w-3 text-blue-500" /> {{ device.attributes.wlan_band || 'Wi-Fi' }}
+                      <span v-if="device.attributes.wlan_rssi" class="opacity-75">({{ device.attributes.wlan_rssi }} dBm)</span>
+                    </span>
+                    <span v-else-if="device.attributes?.connection_type === 'wired'"
+                          class="inline-flex items-center gap-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400"
+                          v-tooltip="'Connected via Ethernet LAN'">
+                      <component :is="Network" class="h-3 w-3 text-emerald-500" /> LAN
+                    </span>
+
                     <span v-if="!device.is_trusted"
-                          class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/30 border border-red-200 dark:border-red-800 flex items-center gap-1">
+                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 inline-flex items-center gap-1">
                       <component :is="ShieldAlert" class="h-3 w-3" /> Untrusted
                     </span>
-                    <span v-else
-                          class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1">
-                      <component :is="ShieldCheck" class="h-3 w-3" /> Trusted
-                    </span>
-                    
+
                     <span v-if="device.is_blocked"
-                          class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider text-red-600 dark:text-red-400 bg-red-100 dark:bg-red-900/30 border border-red-200 dark:border-red-800 flex items-center gap-1"
+                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 inline-flex items-center gap-1"
                           v-tooltip="'Internet Access Blocked'">
                       <component :is="Ban" class="h-3 w-3" /> Blocked
                     </span>
 
                     <span v-if="device.is_manual_unblock && (device.is_scheduled_block || device.is_quota_exceeded)"
-                          class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 bg-emerald-100 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-800 flex items-center gap-1"
+                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 inline-flex items-center gap-1"
                           v-tooltip="'Access manually restored by administrator override'">
-                      <component :is="ShieldCheck" class="h-3 w-3" /> Override Active
+                      <component :is="ShieldCheck" class="h-3 w-3" /> Override
                     </span>
-                    
+
                     <span v-if="device.has_schedule"
-                          class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider text-rose-600 dark:text-rose-400 bg-rose-100 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-800 flex items-center gap-1"
-                          :class="{ 'animate-pulse ring-1 ring-rose-500/50': device.is_scheduled_block && !device.is_manual_unblock }"
+                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 border border-rose-500/20 inline-flex items-center gap-1"
                           v-tooltip="device.is_scheduled_block ? (device.is_manual_unblock ? 'Scheduled block is bypassed by manual override' : 'Currently blocked by schedule') : 'Has recurring schedules defined'">
-                      <component :is="Clock" class="h-3 w-3" /> 
-                      {{ device.is_scheduled_block ? (device.is_manual_unblock ? 'Scheduled (Bypassed)' : 'Scheduled (Active)') : 'Scheduled' }}
+                      <component :is="Clock" class="h-3 w-3" />
+                      {{ device.is_scheduled_block ? (device.is_manual_unblock ? 'Bypassed' : 'Scheduled') : 'Schedule' }}
                     </span>
-                    
-                    <div v-if="device.is_quota_exceeded"
-                          class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 bg-amber-100 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-800 flex items-center gap-1"
+
+                    <span v-if="device.is_quota_exceeded"
+                          class="px-1.5 py-0.2 rounded text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 inline-flex items-center gap-1"
                           v-tooltip="device.is_manual_unblock ? 'Quota block is bypassed by manual override' : 'Internet Data Quota Exceeded'">
                       <component :is="Zap" class="h-3 w-3" />
-                      {{ device.is_manual_unblock ? 'Quota (Bypassed)' : 'Quota' }}
-                    </div>
-
-                    <span v-if="device.attributes?.connection_type === 'wireless'"
-                          class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-blue-50 text-blue-600 dark:bg-blue-900/40 dark:text-blue-400 border border-blue-100 dark:border-blue-800 flex items-center gap-1"
-                          v-tooltip="device.attributes.wlan_ssid ? `Connected to ${device.attributes.wlan_ssid}` : 'Connected via Wi-Fi Wireless'">
-                      <component :is="Wifi" class="h-3 w-3" /> {{ device.attributes.wlan_band || 'Wi-Fi' }} 
-                      <span v-if="device.attributes.wlan_rssi" class="opacity-80 ml-0.5">({{ device.attributes.wlan_rssi }} dBm)</span>
-                    </span>
-                    <span v-if="device.attributes?.connection_type === 'wired'"
-                          class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-600 dark:bg-emerald-900/40 dark:text-emerald-400 border border-emerald-100 dark:border-emerald-800 flex items-center gap-1"
-                          v-tooltip="'Connected via Ethernet LAN'">
-                      <component :is="Network" class="h-3 w-3" /> LAN
+                      {{ device.is_manual_unblock ? 'Quota Bypass' : 'Quota' }}
                     </span>
                   </div>
 
-                  <!-- Quota Mini Progress Bar -->
-                  <div class="min-h-[14px]">
-                    <div v-if="device.quota" class="mt-1.5 flex items-center gap-2" v-tooltip="`${formatBytes(device.quota.current_usage)} / ${formatBytes(device.quota.limit_bytes)} used`">
-                      <div class="w-16 h-1 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-                        <div class="h-full transition-all duration-500" 
-                             :class="device.is_quota_exceeded ? 'bg-red-500' : 'bg-blue-500'"
-                             :style="{ width: Math.min((device.quota.current_usage / device.quota.limit_bytes) * 100, 100) + '%' }"></div>
-                      </div>
-                      <span class="text-[8px] font-black uppercase tracking-tighter" :class="device.is_quota_exceeded ? 'text-red-500' : 'text-slate-500'">
-                        {{ Math.round((device.quota.current_usage / device.quota.limit_bytes) * 100) }}%
-                      </span>
+                  <!-- Quota Mini Progress Bar (only when quota configured) -->
+                  <div v-if="device.quota" class="mt-1 flex items-center gap-1.5" v-tooltip="`${formatBytes(device.quota.current_usage)} / ${formatBytes(device.quota.limit_bytes)} used`">
+                    <div class="w-16 h-1 bg-slate-200 dark:bg-slate-700 rounded-full overflow-hidden">
+                      <div class="h-full transition-all duration-300"
+                           :class="device.is_quota_exceeded ? 'bg-red-500' : 'bg-blue-500'"
+                           :style="{ width: Math.min((device.quota.current_usage / device.quota.limit_bytes) * 100, 100) + '%' }"></div>
                     </div>
+                    <span class="text-[10px] font-semibold tabular-nums" :class="device.is_quota_exceeded ? 'text-red-500' : 'text-slate-500'">
+                      {{ Math.round((device.quota.current_usage / device.quota.limit_bytes) * 100) }}%
+                    </span>
                   </div>
                 </div>
               </div>

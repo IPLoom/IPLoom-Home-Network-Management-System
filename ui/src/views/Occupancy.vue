@@ -1,80 +1,44 @@
 <template>
-    <div class="space-y-6 !overflow-visible">
+    <div class="space-y-4 !overflow-visible">
         <!-- Header -->
         <div class="page-header flex-col lg:flex-row lg:items-center relative z-20">
             <div>
-                <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">IP Occupancy</h1>
-                <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Network map for {{ selectedSubnet }}.0/24</p>
+                <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">IP Occupancy</h1>
+                <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Network map for {{ selectedSubnet }}.0/24</p>
             </div>
 
-            <div class="flex flex-wrap items-center gap-3 w-full lg:w-auto mt-4 lg:mt-0">
-                <div class="flex p-1 bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/50 dark:border-slate-700/30 rounded-xl items-center gap-2 w-full sm:w-auto">
-                    <!-- Filter Dropdown -->
-                    <div class="relative flex-1 sm:flex-none sm:min-w-[120px]"
-                        v-click-outside="() => isFilterOpen = false">
-                        <button @click="isFilterOpen = !isFilterOpen"
-                            class="w-full flex items-center justify-between px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200/50 dark:border-slate-700/30 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm transition-all">
-                            <span class="truncate mr-2">
-                                {{ filterStatus === 'all' ? 'All Status' : (filterStatus === 'online'
-                                    ? 'Online'
-                                    : (filterStatus === 'offline' ? 'Offline' : 'Available')) }}
-                            </span>
-                            <ChevronDown class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
-                                :class="{ 'rotate-180': isFilterOpen }" />
-                        </button>
+            <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto">
+                <div class="flex p-1 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-xl items-center gap-1.5 w-full sm:w-auto">
+                    <!-- Filter Select (PrimeVue) -->
+                    <Select
+                        v-model="filterStatus"
+                        :options="occupancyStatusOptions"
+                        optionLabel="label"
+                        optionValue="value"
+                        class="flex-1 sm:flex-none sm:w-32 text-xs"
+                        :pt="{
+                            root: { class: 'h-8 px-2.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-200 outline-none' }
+                        }"
+                    />
 
-                        <transition enter-active-class="transition duration-100 ease-out"
-                            enter-from-class="transform scale-95 opacity-0"
-                            enter-to-class="transform scale-100 opacity-100"
-                            leave-active-class="transition duration-75 ease-in"
-                            leave-from-class="transform scale-100 opacity-100"
-                            leave-to-class="transform scale-95 opacity-0">
-                            <div v-if="isFilterOpen" class="dropdown-menu top-full mt-1.5 left-0 w-full min-w-[140px]">
-                                <button v-for="opt in ['all', 'online', 'offline', 'available']" :key="opt"
-                                    @click="filterStatus = opt; isFilterOpen = false" class="dropdown-item group"
-                                    :class="filterStatus === opt ? 'text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-900/10 font-bold' : 'text-slate-600 dark:text-slate-300'">
-                                    <span class="capitalize text-xs">{{ opt }}</span>
-                                    <Check v-if="filterStatus === opt" class="w-3.5 h-3.5" />
-                                </button>
-                            </div>
-                        </transition>
-                    </div>
-
-                    <!-- Subnet Dropdown -->
-                    <div class="relative flex-1 sm:flex-none sm:min-w-[160px]"
-                        v-click-outside="() => isSubnetOpen = false">
-                        <button @click="isSubnetOpen = !isSubnetOpen"
-                            class="w-full flex items-center justify-between px-3 py-1.5 bg-white dark:bg-slate-800 border border-slate-200/50 dark:border-slate-700/30 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 shadow-sm transition-all">
-                            <span class="truncate mr-2 font-mono">
-                                {{ selectedSubnet ? `${selectedSubnet}.0/24` : 'Subnet' }}
-                            </span>
-                            <ChevronDown class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200"
-                                :class="{ 'rotate-180': isSubnetOpen }" />
-                        </button>
-
-                        <transition enter-active-class="transition duration-100 ease-out"
-                            enter-from-class="transform scale-95 opacity-0"
-                            enter-to-class="transform scale-100 opacity-100"
-                            leave-active-class="transition duration-75 ease-in"
-                            leave-from-class="transform scale-100 opacity-100"
-                            leave-to-class="transform scale-95 opacity-0">
-                            <div v-if="isSubnetOpen"
-                                class="dropdown-menu top-full mt-1.5 left-0 w-full min-w-[200px] max-h-60 overflow-y-auto custom-scrollbar">
-                                <button v-for="sub in availableSubnets" :key="sub"
-                                    @click="selectedSubnet = sub; isSubnetOpen = false" class="dropdown-item group"
-                                    :class="selectedSubnet === sub ? 'text-blue-600 dark:text-blue-400 bg-blue-50/50 dark:bg-blue-900/10 font-bold' : 'text-slate-600 dark:text-slate-300'">
-                                    <span class="font-mono text-xs">{{ sub }}.0/24</span>
-                                    <Check v-if="selectedSubnet === sub" class="w-3.5 h-3.5" />
-                                </button>
-                            </div>
-                        </transition>
-                    </div>
+                    <!-- Subnet Select (PrimeVue) -->
+                    <Select
+                        v-model="selectedSubnet"
+                        :options="subnetSelectOptions"
+                        optionLabel="label"
+                        optionValue="value"
+                        placeholder="Subnet"
+                        class="flex-1 sm:flex-none sm:w-40 text-xs font-mono"
+                        :pt="{
+                            root: { class: 'h-8 px-2.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center justify-between text-xs font-mono font-medium text-slate-700 dark:text-slate-200 outline-none' }
+                        }"
+                    />
 
                     <!-- Refresh Button -->
                     <button @click="fetchOccupancy" :disabled="loading"
-                        class="p-1.5 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg border border-slate-200/50 dark:border-slate-700/30 transition-all flex items-center justify-center shadow-sm disabled:opacity-50"
+                        class="h-8 w-8 bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors flex items-center justify-center disabled:opacity-50"
                         v-tooltip="'Refresh Occupancy Data'">
-                        <component :is="refreshIcon" class="w-4 h-4"
+                        <component :is="refreshIcon" class="w-3.5 h-3.5"
                             :class="{ 'animate-spin': loading, 'text-emerald-500': showSuccess }" />
                     </button>
                 </div>
@@ -176,15 +140,24 @@ import { ref, onMounted, computed, watch } from 'vue'
 import api from '@/utils/api'
 import { useRouter } from 'vue-router'
 import { Network, ChevronDown, Database, Wifi, ZapOff, CheckCircle, RefreshCw, Check } from 'lucide-vue-next'
+import Select from 'primevue/select'
 import Sparkline from '@/components/Sparkline.vue'
 import { formatRelativeTime } from '@/utils/date'
 
 const devices = ref([])
 const router = useRouter()
 const selectedSubnet = ref('')
-const isSubnetOpen = ref(false)
 const filterStatus = ref('all')
-const isFilterOpen = ref(false)
+
+const occupancyStatusOptions = [
+    { value: 'all', label: 'All Status' },
+    { value: 'online', label: 'Online' },
+    { value: 'offline', label: 'Offline' },
+    { value: 'available', label: 'Available' }
+]
+const subnetSelectOptions = computed(() =>
+    availableSubnets.value.map(sub => ({ value: sub, label: `${sub}.0/24` }))
+)
 
 const availableSubnets = computed(() => {
     const subnets = new Set()

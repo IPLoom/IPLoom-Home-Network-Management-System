@@ -43,7 +43,7 @@
                 @click="confirm"
                 :pt="{ 
                     root: 'px-4 py-2 rounded-lg text-sm font-semibold shadow-sm flex items-center gap-2 border-none ' + 
-                    (type === 'danger' ? 'bg-red-600 hover:bg-red-750 text-white' : 'bg-blue-600 hover:bg-blue-750 text-white')
+                    (type === 'danger' ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900')
                 }"
             />
         </template>

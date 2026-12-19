@@ -1,18 +1,18 @@
 <template>
-  <div class="space-y-4">
+  <div class="space-y-3">
     <!-- Header -->
     <div class="page-header">
       <div>
-        <h1 class="text-2xl font-bold text-slate-900 dark:text-white leading-tight">Dashboard</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">Network overview and real-time monitoring</p>
+        <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">Dashboard</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Network overview and real-time monitoring</p>
       </div>
-      <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2">
         <div
-          class="hidden md:inline-flex items-center h-9 px-3 rounded-lg border border-emerald-200 dark:border-emerald-800/50 bg-emerald-50 dark:bg-emerald-900/20 shadow-sm"
+          class="hidden md:inline-flex items-center h-8 px-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/50 bg-emerald-50 dark:bg-emerald-900/20"
         >
-          <div class="flex items-center gap-2">
-            <div class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></div>
-            <span class="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider">Scanner Active</span>
+          <div class="flex items-center gap-1.5">
+            <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
+            <span class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Scanner Active</span>
           </div>
         </div>
         <Button
@@ -21,134 +21,180 @@
           severity="secondary"
           text
           v-tooltip="'Refresh All Data'"
-          :pt="{ root: 'h-9 w-9 p-0 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm flex items-center justify-center bg-white/60 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-700/50' }"
+          :pt="{ root: 'h-8 w-8 p-0 rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700/50' }"
         >
           <template #icon>
-            <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />
+            <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
           </template>
         </Button>
       </div>
     </div>
 
-    <!-- Stats Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <!-- Combined 4 KPI Cards with Inline Mini-Charts -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
       <template v-if="loading && !statsLoaded">
-        <div v-for="i in 4" :key="'skel-stat-' + i" class="card-stat">
-          <div class="flex items-start justify-between">
-            <Skeleton width="2.5rem" height="2.5rem" borderRadius="12px" />
-            <Skeleton width="4rem" height="1.25rem" borderRadius="9999px" />
-          </div>
-          <div class="mt-4">
-            <Skeleton width="3rem" height="2rem" class="mb-1" />
+        <div v-for="i in 4" :key="'skel-stat-' + i" class="card-stat min-h-[108px]">
+          <div class="flex items-center justify-between">
             <Skeleton width="5rem" height="0.75rem" />
+            <Skeleton width="3rem" height="1rem" borderRadius="6px" />
           </div>
-        </div>
-      </template>
-      <template v-else>
-        <div v-for="stat in mainStats" :key="stat.label" class="card-stat group">
-          <!-- Decoration -->
-          <div
-            class="absolute -right-4 -top-4 w-24 h-24 opacity-[0.03] group-hover:opacity-[0.05] transition-opacity text-slate-900 dark:text-white">
-            <component :is="stat.icon" class="w-full h-full" />
-          </div>
-
-          <div class="flex items-start justify-between relative z-10">
-            <div :class="[stat.bgClass, 'p-2.5 rounded-xl shadow-sm border border-white/10']">
-              <component :is="stat.icon" class="h-5 w-5" />
+          <div class="mt-2 flex items-end justify-between gap-2">
+            <div class="space-y-1.5">
+              <Skeleton width="4rem" height="1.5rem" />
+              <Skeleton width="6rem" height="0.65rem" />
             </div>
-            <Tag v-if="stat.trend"
-              :pt="{
-                root: 'bg-white/50 dark:bg-slate-900/40 px-2 py-0.5 rounded-full border border-slate-200/50 dark:border-slate-700/50'
-              }"
-            >
-              <template #default>
-                <span class="text-[10px] font-bold" :class="stat.trendColor">{{ stat.trend }}</span>
-              </template>
-            </Tag>
-          </div>
-
-          <div class="mt-4 relative z-10">
-            <p class="heading-xl">
-              {{ stat.value }}
-            </p>
-            <p class="subtext-caps">
-              {{ stat.label }}
-            </p>
-          </div>
-        </div>
-      </template>
-    </div>
-
-    <!-- Insights Row -->
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
-      <template v-if="loading && !statsLoaded">
-        <div v-for="i in 4" :key="'skel-insight-' + i" class="insight-card bg-slate-200 dark:bg-slate-700">
-          <Skeleton width="3rem" height="3rem" borderRadius="12px" />
-          <div class="flex-1 space-y-2">
-            <Skeleton width="4rem" height="0.625rem" />
-            <Skeleton width="6rem" height="1.25rem" />
+            <Skeleton width="3.5rem" height="2.25rem" borderRadius="8px" />
           </div>
         </div>
       </template>
       <template v-else>
-        <div class="insight-card-blue group">
-          <div class="p-3 bg-white/20 rounded-xl">
-            <Layers class="w-6 h-6" />
+        <!-- 1. Devices & Online -->
+        <div class="card-stat min-h-[108px]">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <div class="p-1 rounded-md bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                <Wifi class="h-3.5 w-3.5" />
+              </div>
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Devices Online</span>
+            </div>
+            <span class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded tabular-nums">
+              {{ onlinePercent }}%
+            </span>
           </div>
-          <div class="relative z-10">
-            <p class="text-[10px] font-black uppercase tracking-widest opacity-70">Inventory</p>
-            <p class="text-lg font-bold">{{ globalStats.unique_vendors || 0 }} Brands</p>
-          </div>
-          <div class="absolute -right-2 -bottom-2 opacity-10 group-hover:scale-110 transition-transform">
-            <Layers class="w-16 h-16" />
+
+          <div class="mt-2 flex items-end justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-baseline gap-1">
+                <span class="heading-xl">{{ globalStats.online }}</span>
+                <span class="text-xs font-medium text-slate-400 tabular-nums">/ {{ globalStats.total }}</span>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
+                {{ globalStats.unique_vendors || 0 }} brands · {{ globalStats.offline }} offline
+              </p>
+            </div>
+            <!-- Mini Radial Ring -->
+            <svg class="w-11 h-11 shrink-0 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+              <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="3.5"
+                class="text-slate-100 dark:text-slate-700/80" />
+              <circle cx="18" cy="18" r="14" fill="none" stroke="#10b981" stroke-width="3.5"
+                stroke-linecap="round" :stroke-dasharray="`${onlinePercent * 0.88} 88`" />
+            </svg>
           </div>
         </div>
 
-        <div class="insight-card-indigo group">
-          <div class="p-3 bg-white/20 rounded-xl">
-            <Globe class="w-6 h-6" />
+        <!-- 2. Security & Ports -->
+        <div class="card-stat min-h-[108px]">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <div class="p-1 rounded-md" :class="globalStats.untrusted > 0 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'">
+                <ShieldAlert v-if="globalStats.untrusted > 0" class="h-3.5 w-3.5" />
+                <ShieldCheck v-else class="h-3.5 w-3.5" />
+              </div>
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Network Trust</span>
+            </div>
+            <span class="text-[11px] font-semibold px-1.5 py-0.5 rounded tabular-nums"
+              :class="globalStats.untrusted > 0 ? 'bg-rose-500/10 text-rose-600 dark:text-rose-400' : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'">
+              {{ globalStats.untrusted > 0 ? `${globalStats.untrusted} Untrusted` : 'Secure' }}
+            </span>
           </div>
-          <div class="relative z-10">
-            <p class="text-[10px] font-black uppercase tracking-widest opacity-70">DNS Queries</p>
-            <p class="text-lg font-bold">{{ summary.dns?.total?.toLocaleString() || 0 }} <span
-                class="text-xs font-normal opacity-60 ml-0.5">24h</span></p>
-          </div>
-          <div class="absolute -right-2 -bottom-2 opacity-10 group-hover:scale-110 transition-transform">
-            <Globe class="w-16 h-16" />
+
+          <div class="mt-2 flex items-end justify-between gap-3">
+            <div class="min-w-0">
+              <div class="flex items-baseline gap-1">
+                <span class="heading-xl">{{ trustedPercent }}%</span>
+                <span class="text-xs font-medium text-slate-400">trusted</span>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate tabular-nums">
+                {{ globalStats.total_ports || 0 }} open ports audited
+              </p>
+            </div>
+            <!-- Mini Radial Ring -->
+            <svg class="w-11 h-11 shrink-0 -rotate-90" viewBox="0 0 36 36" aria-hidden="true">
+              <circle cx="18" cy="18" r="14" fill="none" stroke="currentColor" stroke-width="3.5"
+                class="text-slate-100 dark:text-slate-700/80" />
+              <circle cx="18" cy="18" r="14" fill="none"
+                :stroke="globalStats.untrusted > 0 ? '#f43f5e' : '#3b82f6'" stroke-width="3.5"
+                stroke-linecap="round" :stroke-dasharray="`${trustedPercent * 0.88} 88`" />
+            </svg>
           </div>
         </div>
 
-        <div class="insight-card-rose group">
-          <div class="p-3 bg-white/20 rounded-xl">
-            <ShieldAlert class="w-6 h-6" />
+        <!-- 3. 24h Throughput -->
+        <div class="card-stat min-h-[108px]">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <div class="p-1 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                <Activity class="h-3.5 w-3.5" />
+              </div>
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Traffic (24h)</span>
+            </div>
+            <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums truncate">
+              ↓{{ formatBytes(aggregateTotals.download, 1) }} · ↑{{ formatBytes(aggregateTotals.upload, 1) }}
+            </span>
           </div>
-          <div class="relative z-10">
-            <p class="text-[10px] font-black uppercase tracking-widest opacity-70">Block Rate</p>
-            <p class="text-lg font-bold">{{ summary.dns?.block_rate || 0 }}% <span
-                class="text-xs font-normal opacity-60 ml-0.5">Threats</span></p>
-          </div>
-          <div class="absolute -right-2 -bottom-2 opacity-10 group-hover:scale-110 transition-transform">
-            <ShieldAlert class="w-16 h-16" />
+
+          <div class="mt-2 flex items-end justify-between gap-2">
+            <div class="min-w-0">
+              <p class="heading-xl">{{ formatBytes(aggregateTotals.download + aggregateTotals.upload, 1) }}</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
+                Aggregate throughput
+              </p>
+            </div>
+            <!-- Mini Area Sparkline -->
+            <svg v-if="trafficSparkPath.line" class="w-24 h-10 shrink-0 overflow-visible" viewBox="0 0 96 36" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="kpi-traffic-grad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.28" />
+                  <stop offset="100%" stop-color="#3b82f6" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <path :d="trafficSparkPath.area" fill="url(#kpi-traffic-grad)" />
+              <path :d="trafficSparkPath.line" fill="none" stroke="#3b82f6" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span v-else class="text-[10px] text-slate-400 italic shrink-0">No data</span>
           </div>
         </div>
 
-        <div class="insight-card-slate group">
-          <div class="p-3 bg-white/10 rounded-xl">
-            <Zap class="w-6 h-6" />
+        <!-- 4. DNS Queries & Threats -->
+        <div class="card-stat min-h-[108px]">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5">
+              <div class="p-1 rounded-md bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+                <Globe class="h-3.5 w-3.5" />
+              </div>
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400">DNS Queries (24h)</span>
+            </div>
+            <span class="text-[11px] font-semibold text-rose-600 dark:text-rose-400 bg-rose-500/10 px-1.5 py-0.5 rounded tabular-nums">
+              {{ summary.dns?.block_rate || 0 }}% blocked
+            </span>
           </div>
-          <div class="relative z-10">
-            <p class="text-[10px] font-black uppercase tracking-widest opacity-70">Top DNS Client</p>
-            <p class="text-xs font-bold truncate max-w-[120px]">{{ summary.dns?.top_client || 'None' }}</p>
-          </div>
-          <div class="absolute -right-2 -bottom-2 opacity-10 group-hover:scale-110 transition-transform">
-            <Activity class="w-16 h-16" />
+
+          <div class="mt-2 flex items-end justify-between gap-2">
+            <div class="min-w-0">
+              <p class="heading-xl">{{ summary.dns?.total?.toLocaleString() || 0 }}</p>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate" :title="summary.dns?.top_client || 'None'">
+                Top: {{ summary.dns?.top_client || 'None' }}
+              </p>
+            </div>
+            <!-- Mini Area Sparkline -->
+            <svg v-if="dnsSparkPath.line" class="w-24 h-10 shrink-0 overflow-visible" viewBox="0 0 96 36" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="kpi-dns-grad" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#6366f1" stop-opacity="0.28" />
+                  <stop offset="100%" stop-color="#6366f1" stop-opacity="0" />
+                </linearGradient>
+              </defs>
+              <path :d="dnsSparkPath.area" fill="url(#kpi-dns-grad)" />
+              <path :d="dnsSparkPath.line" fill="none" stroke="#6366f1" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span v-else class="text-[10px] text-slate-400 italic shrink-0">No data</span>
           </div>
         </div>
       </template>
     </div>
 
     <!-- Charts Row -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
       <!-- Aggregate Traffic Chart -->
       <Card
         class="lg:col-span-2"
@@ -159,37 +205,29 @@
         }"
       >
         <template #content>
-          <div class="flex items-center justify-between mb-6">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-lg">
-                <Activity class="w-5 h-5" />
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2.5">
+              <div class="p-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg">
+                <Activity class="w-4 h-4" />
               </div>
               <div>
-                <h2 class="text-lg font-bold text-slate-900 dark:text-white">Network Throughput</h2>
-                <p class="text-xs text-slate-500">Aggregate traffic across all devices (24h)</p>
+                <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Network Throughput</h2>
+                <p class="text-[11px] text-slate-500">Aggregate traffic across all devices (24h)</p>
               </div>
             </div>
-            <div class="hidden sm:flex items-center gap-4">
-              <Tag :pt="{ root: 'bg-transparent border-0 px-0 py-0' }">
-                <template #default>
-                  <div class="flex items-center gap-2">
-                    <div class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
-                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300">Download</span>
-                  </div>
-                </template>
-              </Tag>
-              <Tag :pt="{ root: 'bg-transparent border-0 px-0 py-0' }">
-                <template #default>
-                  <div class="flex items-center gap-2">
-                    <div class="w-2.5 h-2.5 rounded-full bg-blue-500"></div>
-                    <span class="text-[10px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300">Upload</span>
-                  </div>
-                </template>
-              </Tag>
+            <div class="hidden sm:flex items-center gap-3">
+              <div class="flex items-center gap-1.5">
+                <div class="w-2 h-2 rounded-full bg-emerald-500"></div>
+                <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Download</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <div class="w-2 h-2 rounded-full bg-blue-500"></div>
+                <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Upload</span>
+              </div>
             </div>
           </div>
 
-          <div class="h-[300px] w-full">
+          <div class="h-[250px] w-full">
             <template v-if="loading && trafficSeries[0].data.length === 0">
               <div class="skeleton-chart h-full flex flex-col justify-end gap-1 p-4">
                 <Skeleton width="100%" height="60%" />
@@ -218,28 +256,28 @@
         }"
       >
         <template #content>
-          <h2 class="text-lg font-bold text-slate-900 dark:text-white mb-1">Device Types</h2>
-          <p class="text-xs text-slate-500 mb-6">Inventory by category</p>
+          <h2 class="text-sm font-semibold text-slate-900 dark:text-white mb-0.5">Device Types</h2>
+          <p class="text-[11px] text-slate-500 mb-3">Inventory by category</p>
 
-          <div class="h-[250px] flex items-center justify-center">
+          <div class="h-[200px] flex items-center justify-center">
             <template v-if="loading && distributionSeries.length === 0">
-              <Skeleton shape="circle" size="12rem" />
+              <Skeleton shape="circle" size="10rem" />
             </template>
             <template v-else>
               <apexchart v-if="distributionSeries.length > 0" type="donut" height="100%" :options="distributionOptions"
                 :series="distributionSeries" />
-              <div v-else class="text-slate-400 text-sm italic">Insufficient data</div>
+              <div v-else class="text-slate-400 text-xs italic">Insufficient data</div>
             </template>
           </div>
 
-          <div class="mt-6 space-y-2">
+          <div class="mt-3 space-y-1.5">
             <div v-for="(item, index) in distributionData.types.slice(0, 4)" :key="item.label"
               class="flex items-center justify-between">
               <div class="flex items-center gap-2">
                 <div class="w-2 h-2 rounded-full" :class="categoryColorClasses[index]"></div>
                 <span class="text-xs text-slate-600 dark:text-slate-400 capitalize">{{ item.label }}</span>
               </div>
-              <span class="text-xs font-bold text-slate-900 dark:text-white">{{ item.value }}</span>
+              <span class="text-xs font-semibold text-slate-900 dark:text-white tabular-nums">{{ item.value }}</span>
             </div>
           </div>
         </template>
@@ -255,37 +293,29 @@
       }"
     >
       <template #content>
-        <div class="flex items-center justify-between mb-6">
-          <div class="flex items-center gap-3">
-            <div class="p-2 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg">
-              <ShieldCheck class="w-5 h-5" />
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-2.5">
+            <div class="p-1.5 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-lg">
+              <ShieldCheck class="w-4 h-4" />
             </div>
             <div>
-              <h2 class="text-lg font-bold text-slate-900 dark:text-white">DNS Security Pulse</h2>
-              <p class="text-xs text-slate-500">Global DNS activity and blocked threats (24h)</p>
+              <h2 class="text-sm font-semibold text-slate-900 dark:text-white">DNS Security Pulse</h2>
+              <p class="text-[11px] text-slate-500">Global DNS activity and blocked threats (24h)</p>
             </div>
           </div>
-          <div class="hidden sm:flex items-center gap-4">
-            <Tag :pt="{ root: 'bg-transparent border-0 px-0 py-0' }">
-              <template #default>
-                <div class="flex items-center gap-2">
-                  <div class="w-2.5 h-2.5 rounded-full bg-emerald-500"></div>
-                  <span class="text-[10px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300">Passed</span>
-                </div>
-              </template>
-            </Tag>
-            <Tag :pt="{ root: 'bg-transparent border-0 px-0 py-0' }">
-              <template #default>
-                <div class="flex items-center gap-2">
-                  <div class="w-2.5 h-2.5 rounded-full bg-rose-500"></div>
-                  <span class="text-[10px] font-black uppercase tracking-widest text-slate-600 dark:text-slate-300">Blocked</span>
-                </div>
-              </template>
-            </Tag>
+          <div class="hidden sm:flex items-center gap-3">
+            <div class="flex items-center gap-1.5">
+              <div class="w-2 h-2 rounded-full bg-emerald-500"></div>
+              <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Passed</span>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <div class="w-2 h-2 rounded-full bg-rose-500"></div>
+              <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Blocked</span>
+            </div>
           </div>
         </div>
 
-        <div class="h-[200px] w-full">
+        <div class="h-[180px] w-full">
           <template v-if="loading && dnsHistory.length === 0">
             <div class="skeleton-chart h-full flex flex-col justify-end gap-1 p-4">
               <Skeleton width="100%" height="50%" />
@@ -440,16 +470,11 @@
             </template>
           </div>
 
-          <!-- Summary Card -->
+          <!-- Total Throughput Footer -->
           <div v-if="topConsumers.length > 0"
-            class="mt-8 p-4 bg-blue-600 rounded-2xl text-white overflow-hidden relative group">
-            <Zap class="absolute -right-4 -bottom-4 w-24 h-24 text-white/10 group-hover:scale-110 transition-transform" />
-            <p class="text-[10px] font-black uppercase tracking-[0.2em] opacity-80">Total Throughput</p>
-            <div class="mt-1 flex items-baseline gap-2">
-              <span class="text-3xl font-black">{{ formatBytes(aggregateTotals.download + aggregateTotals.upload)
-              }}</span>
-              <span class="text-xs font-bold opacity-70">processed in 24h</span>
-            </div>
+            class="mt-5 pt-3 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-xs">
+            <span class="text-slate-500 dark:text-slate-400">Total 24h Throughput</span>
+            <span class="font-semibold text-slate-900 dark:text-white tabular-nums">{{ formatBytes(aggregateTotals.download + aggregateTotals.upload) }}</span>
           </div>
         </template>
       </Card>
@@ -462,8 +487,8 @@ import { ref, onMounted, computed, onUnmounted, watch } from 'vue'
 import api from '@/utils/api'
 import { getIcon } from '@/utils/icons'
 import {
-  Database, Wifi, WifiOff, ShieldAlert, Activity, RefreshCw,
-  Layers, ArrowDown, ArrowUp, Zap, HelpCircle, Lock, ShieldCheck, Search, Globe
+  Wifi, WifiOff, ShieldAlert, Activity, RefreshCw,
+  ArrowDown, ArrowUp, Zap, HelpCircle, ShieldCheck, Search, Globe
 } from 'lucide-vue-next'
 import { formatRelativeTime, parseUTC } from '@/utils/date'
 import { useWebSockets } from '@/composables/useWebSockets'
@@ -509,40 +534,37 @@ const summary = ref({
   dns: { total: 0, blocked: 0, block_rate: 0, top_client: 'None' }
 })
 
-const mainStats = computed(() => [
-  {
-    label: 'Total Devices',
-    value: globalStats.value.total,
-    icon: Database,
-    bgClass: 'bg-blue-100 text-blue-600 dark:bg-blue-900/30 dark:text-blue-400',
-    trend: `${Math.round((globalStats.value.trusted / (globalStats.value.total || 1)) * 100)}% Trusted`,
-    trendColor: 'text-blue-600 dark:text-blue-400'
-  },
-  {
-    label: 'Online Now',
-    value: globalStats.value.online,
-    icon: Wifi,
-    bgClass: 'bg-emerald-100 text-emerald-600 dark:bg-emerald-900/30 dark:text-emerald-400',
-    trend: `${Math.round((globalStats.value.online / (globalStats.value.total || 1)) * 100)}% Active`,
-    trendColor: 'text-emerald-600 dark:text-emerald-400'
-  },
-  {
-    label: 'Open Ports',
-    value: globalStats.value.total_ports || 0,
-    icon: Lock,
-    bgClass: 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400',
-    trend: 'Audited',
-    trendColor: 'text-amber-600'
-  },
-  {
-    label: 'Untrusted',
-    value: globalStats.value.untrusted,
-    icon: ShieldAlert,
-    bgClass: 'bg-rose-100 text-rose-600 dark:bg-rose-900/30 dark:text-rose-400',
-    trend: globalStats.value.untrusted > 0 ? `${globalStats.value.untrusted} Verify` : 'Secure',
-    trendColor: globalStats.value.untrusted > 0 ? 'text-rose-600' : 'text-emerald-600'
-  }
-])
+const onlinePercent = computed(() =>
+  Math.round((globalStats.value.online / (globalStats.value.total || 1)) * 100)
+)
+
+const trustedPercent = computed(() =>
+  Math.round((globalStats.value.trusted / (globalStats.value.total || 1)) * 100)
+)
+
+const buildSparkPaths = (values, width = 96, height = 36) => {
+  if (!values || values.length < 2) return { line: '', area: '' }
+  const max = Math.max(...values)
+  const min = Math.min(...values)
+  const range = (max - min) || 1
+  const padY = 4
+  const pts = values.map((v, i) => {
+    const x = (i / (values.length - 1)) * width
+    const y = height - padY - ((v - min) / range) * (height - padY * 2)
+    return `${x.toFixed(1)},${y.toFixed(1)}`
+  })
+  const line = `M ${pts.join(' L ')}`
+  const area = `${line} L ${width},${height} L 0,${height} Z`
+  return { line, area }
+}
+
+const trafficSparkPath = computed(() =>
+  buildSparkPaths(trafficData.value.map(d => (d.download || 0) + (d.upload || 0)))
+)
+
+const dnsSparkPath = computed(() =>
+  buildSparkPaths(dnsHistory.value.map(d => d.total || 0))
+)
 
 const categoryColorClasses = [
   'bg-blue-500',
