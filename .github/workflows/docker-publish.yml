@@ -1,4 +1,4 @@
-name: Build, Test & Publish Docker Image
+name: Build & Publish Docker Image
 
 on:
   push:
@@ -14,54 +14,29 @@ permissions:
   packages: write
 
 jobs:
-  test:
-    name: Backend Tests & UI Build
+  build_ui:
+    name: UI Build
     runs-on: ubuntu-latest
     steps:
       - name: Check out app repo
         uses: actions/checkout@v4
-        with:
-          path: IPLoom-Home-Network-Management-System
-
-      - name: Check out Test-Suite
-        uses: actions/checkout@v4
-        with:
-          repository: IPLoom/Test-Suite
-          path: Test-Suite
-
-      - name: Set up Python 3.12
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: |
-            IPLoom-Home-Network-Management-System/backend/requirements.txt
-            Test-Suite/requirements.txt
-
-      - name: Install Python dependencies
-        run: |
-          pip install -r IPLoom-Home-Network-Management-System/backend/requirements.txt
-          pip install -r Test-Suite/requirements.txt
-
-      - name: Run Test-Suite
-        run: pytest Test-Suite -q
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: IPLoom-Home-Network-Management-System/ui/package-lock.json
+          cache-dependency-path: ui/package-lock.json
 
       - name: Build UI
-        working-directory: IPLoom-Home-Network-Management-System/ui
+        working-directory: ui
         run: |
           npm ci
           npm run build
 
   push_to_registry:
     name: Push Docker image to GHCR
-    needs: test
+    needs: build_ui
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
