@@ -10,7 +10,6 @@ scans_output.json
 __pycache__/
 *.pyc
 backend/mqtt_debug.log
-iploom_deploy.tar.gz
 
 # Runtime-generated static assets (user uploads, seeded icons)
 backend/app/static/brand_icons/*

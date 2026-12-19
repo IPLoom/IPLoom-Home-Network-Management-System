@@ -3,7 +3,7 @@ version: "3.9"
 services:
   app:
     # build: .
-    image: wglabz/iploom:latest
+    image: ghcr.io/iploom/iploom:latest
     container_name: iploom-monolith
     # Use host networking on Linux for best Nmap results
     network_mode: "host" 
