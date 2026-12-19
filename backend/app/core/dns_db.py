@@ -29,17 +29,26 @@ def get_dns_connection() -> duckdb.DuckDBPyConnection:
             dns_db_path.parent.mkdir(parents=True, exist_ok=True)
             
             logger.info(f"Opening DNS database at {dns_db_path}")
-            _shared_conn = duckdb.connect(str(dns_db_path))
-            
-            # Keep DuckDB thread count bounded to avoid multi-core CPU spikes on Pi/ARM
+            # Pass DuckDB settings at connect() time so WAL replay uses temp_directory & low RAM
             threads = max(1, int(settings.duckdb_threads))
             temp_dir = dns_db_path.parent / ".duckdb_dns_tmp"
             temp_dir.mkdir(parents=True, exist_ok=True)
-            _shared_conn.execute(f"SET threads TO {threads}")
-            # Maybe lower memory limit if main DB is heavy
-            _shared_conn.execute("SET memory_limit = '256MB'")
-            _shared_conn.execute("SET preserve_insertion_order = false")
-            _shared_conn.execute(f"SET temp_directory = '{str(temp_dir).replace(chr(39), chr(39) * 2)}'")
+            base_cfg = {
+                "threads": threads,
+                "preserve_insertion_order": False,
+                "temp_directory": str(temp_dir),
+                "checkpoint_threshold": "10MB",
+            }
+            try:
+                _shared_conn = duckdb.connect(
+                    str(dns_db_path),
+                    config={**base_cfg, "memory_limit": "256MB"},
+                )
+            except duckdb.OutOfMemoryException:
+                logger.warning("DNS DB WAL replay exceeded 256MB; recovering with CHECKPOINT before capping memory_limit")
+                _shared_conn = duckdb.connect(str(dns_db_path), config=base_cfg)
+                _shared_conn.execute("CHECKPOINT")
+                _shared_conn.execute("SET memory_limit = '256MB'")
             _shared_conn.execute("SET TimeZone='UTC'")
             
             _init_schema(_shared_conn)

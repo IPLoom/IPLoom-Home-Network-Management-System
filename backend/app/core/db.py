@@ -29,20 +29,28 @@ def get_connection() -> duckdb.DuckDBPyConnection:
             db_path = Path(settings.db_path)
             db_path.parent.mkdir(parents=True, exist_ok=True)
             
-            # Open the master connection for the process
-            _shared_conn = duckdb.connect(str(db_path))
-            
-            # Optimize DuckDB for concurrency and consistency (keep threads low on Pi/ARM)
+            # Pass DuckDB settings at connect() time so WAL replay uses temp_directory & low RAM
             threads = max(1, int(settings.duckdb_threads))
             temp_dir = db_path.parent / ".duckdb_tmp"
             temp_dir.mkdir(parents=True, exist_ok=True)
-            _shared_conn.execute(f"SET threads TO {threads}")
-            _shared_conn.execute("SET memory_limit = '512MB'")
-            _shared_conn.execute("SET preserve_insertion_order = false")
-            _shared_conn.execute(f"SET temp_directory = '{str(temp_dir).replace(chr(39), chr(39) * 2)}'")
+            base_cfg = {
+                "threads": threads,
+                "preserve_insertion_order": False,
+                "temp_directory": str(temp_dir),
+                "checkpoint_threshold": "10MB",
+            }
+            try:
+                _shared_conn = duckdb.connect(
+                    str(db_path),
+                    config={**base_cfg, "memory_limit": "512MB"},
+                )
+            except duckdb.OutOfMemoryException:
+                # Recover from an oversized pre-existing WAL: replay with spilling, flush via CHECKPOINT, then cap RAM
+                logger.warning("Main DB WAL replay exceeded 512MB; recovering with CHECKPOINT before capping memory_limit")
+                _shared_conn = duckdb.connect(str(db_path), config=base_cfg)
+                _shared_conn.execute("CHECKPOINT")
+                _shared_conn.execute("SET memory_limit = '512MB'")
             _shared_conn.execute("SET TimeZone='UTC'")
-            # Persistent settings for consistency
-            _shared_conn.execute("PRAGMA checkpoint_threshold='10MB'")
         
         # Return a cursor based on the master connection
         return _shared_conn.cursor()
