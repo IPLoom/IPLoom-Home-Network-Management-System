@@ -130,7 +130,7 @@ import {
 
 const sidebarCollapsed = ref(true)
 const mobileMenuOpen = ref(false)
-const version = import.meta.env.VITE_APP_VERSION || 'v1.0.1'
+const version = import.meta.env.VITE_APP_VERSION || 'v1.0.3'
 
 import { useDeviceStore } from '@/stores/devices'
 const deviceStore = useDeviceStore()
