@@ -1,887 +1,732 @@
 <template>
-  <div class="space-y-6">
-    <!-- Header -->
+  <div class="space-y-4">
+    <!-- Header (no global save button) -->
     <div class="page-header">
       <div>
-        <h1 class="text-2xl font-semibold text-slate-900 dark:text-white">Settings</h1>
-        <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">System configuration and preferences</p>
-      </div>
-      <div class="flex items-center gap-2">
-        <button @click="saveSettings" :disabled="saveStatus === 'saving'" class="btn-action"
-          :class="{ '!text-emerald-500 !dark:text-emerald-400 !border-emerald-200 !dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-900/20': saveStatus === 'saved' }"
-          v-tooltip="saveStatus === 'saved' ? 'Saved' : 'Save Configuration'">
-          <Loader2 v-if="saveStatus === 'saving'" class="w-5 h-5 animate-spin" />
-          <Check v-else-if="saveStatus === 'saved'" class="w-5 h-5" />
-          <Save v-else class="w-5 h-5" />
-        </button>
+        <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">Settings</h1>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">System configuration, integrations, and maintenance</p>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-      <!-- Main Content (Left Column) -->
-      <div class="lg:col-span-2 space-y-6">
-
-        <!-- Automated Discovery -->
-        <Card
-          :pt="{
-            root: 'glass-panel overflow-hidden !p-5',
-            body: 'p-0',
-            content: 'p-0'
-          }"
+    <!-- Modern 2-Pane Settings Shell -->
+    <div class="grid grid-cols-1 lg:grid-cols-[200px_1fr] gap-5 items-start">
+      <!-- Left Navigation Rail -->
+      <nav class="flex lg:flex-col gap-1 overflow-x-auto pb-1 lg:pb-0 lg:sticky lg:top-4">
+        <button
+          v-for="section in settingsSections"
+          :key="section.id"
+          @click="activeSection = section.id"
+          class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] font-medium whitespace-nowrap transition-colors text-left"
+          :class="activeSection === section.id
+            ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-semibold shadow-sm'
+            : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'"
         >
-          <template #content>
-            <div class="flex items-center gap-3 mb-6">
-              <div class="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-blue-600 dark:text-blue-400">
-                <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
+          <span class="flex items-center gap-2.5">
+            <component :is="section.icon" class="w-4 h-4 shrink-0" />
+            <span>{{ section.label }}</span>
+          </span>
+          <span v-if="sectionHasDirty(section.id)" class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" v-tooltip="'Unsaved changes'"></span>
+        </button>
+      </nav>
+
+      <!-- Right Content Area -->
+      <div class="min-w-0 space-y-4">
+
+        <!-- ==================== GENERAL ==================== -->
+        <template v-if="activeSection === 'general'">
+          <!-- Automated Discovery -->
+          <div class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-blue-500/10 rounded-lg text-blue-600 dark:text-blue-400">
+                  <Clock class="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Automated Discovery</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Configure background network scanning and target subnets</p>
+                </div>
               </div>
-              <div>
-                <h2 class="text-base font-semibold text-slate-900 dark:text-white">Automated Discovery</h2>
-                <p class="text-xs text-slate-500">Configure background network scanning</p>
+              <div class="flex items-center gap-2 shrink-0">
+                <button v-if="isDirty('discovery')" @click="discardSection('discovery')"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Discard
+                </button>
+                <button @click="saveCoreSection('discovery', 'Discovery settings')"
+                  :disabled="savingSection.discovery === 'saving' || (!isDirty('discovery') && savingSection.discovery === 'idle')"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="savingSection.discovery === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="savingSection.discovery === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="savingSection.discovery === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ savingSection.discovery === 'saved' ? 'Saved' : 'Save' }}</span>
+                </button>
               </div>
             </div>
 
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <!-- Left: Subnets -->
-              <div class="space-y-3">
-                <label class="label-caps">
-                  Target Subnets
-                </label>
-                <div class="flex gap-2">
-                  <InputText v-model="newSubnet" @keyup.enter="addSubnet" placeholder="e.g. 192.168.1.0/24"
-                    class="w-full pl-3 pr-4 py-2 bg-slate-100/50 dark:bg-slate-900/50 border border-slate-200/50 dark:border-slate-700/50 rounded-xl outline-none focus:ring-2 focus:ring-blue-500/20 transition-all text-sm" :class="{ 'border-red-500': subnetError }" />
-                  <button @click="addSubnet"
-                    class="p-2 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg hover:opacity-90 transition-opacity"
-                    v-tooltip="'Add Subnet'">
-                    <Plus class="w-5 h-5" />
-                  </button>
+            <div class="p-5 space-y-5">
+              <!-- Compact Discovery Metrics Strip -->
+              <div v-if="gist" class="grid grid-cols-3 gap-3">
+                <div class="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/60">
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">Total Scans</div>
+                  <div class="text-base font-semibold text-slate-900 dark:text-white tabular-nums mt-0.5">{{ gist.total_scans }}</div>
                 </div>
-                <p v-if="subnetError" class="text-xs text-red-500 font-medium animate-pulse">{{ subnetError }}</p>
-
-                <div class="flex flex-wrap gap-2 pt-1">
-                  <div v-for="s in subnetList" :key="s" class="badge-pill !px-3 !py-1 flex items-center gap-2">
-                    <span>{{ s }}</span>
-                    <button @click="removeSubnet(s)" class="text-slate-400 hover:text-red-500 transition-colors"
-                      v-tooltip="'Remove Subnet'">
-                      <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2">
-                        <path d="M6 18L18 6M6 6l12 12" />
-                      </svg>
-                    </button>
-                  </div>
-                  <div v-if="subnetList.length === 0" class="text-sm text-slate-400 italic">
-                    No subnets configured
+                <div class="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/60">
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">Completed</div>
+                  <div class="text-base font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">{{ gist.scans_done }}</div>
+                </div>
+                <div class="px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-700/60">
+                  <div class="text-[11px] text-slate-500 dark:text-slate-400">Active Jobs</div>
+                  <div class="text-base font-semibold text-blue-600 dark:text-blue-400 tabular-nums mt-0.5 flex items-center gap-1.5">
+                    <span v-if="gist.scans_running > 0" class="h-2 w-2 rounded-full bg-blue-500 animate-pulse"></span>
+                    {{ gist.scans_running }}
                   </div>
                 </div>
               </div>
 
-              <!-- Right: Schedule -->
-              <div class="space-y-4">
-                <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-                    Scan Interval
-                  </label>
-                  <div class="relative">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <!-- Left: Subnets -->
+                <div class="space-y-2.5">
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Target Subnets</label>
+                  <div class="flex gap-2">
+                    <InputText v-model="newSubnet" @keyup.enter="addSubnet" placeholder="e.g. 192.168.1.0/24"
+                      class="box-input" :class="{ '!border-red-500': subnetError }" />
+                    <button @click="addSubnet"
+                      class="px-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg hover:opacity-90 transition-opacity shrink-0"
+                      v-tooltip="'Add Subnet'">
+                      <Plus class="w-4 h-4" />
+                    </button>
+                  </div>
+                  <p v-if="subnetError" class="text-xs text-red-500 font-medium">{{ subnetError }}</p>
+
+                  <div class="flex flex-wrap gap-1.5 pt-1">
+                    <div v-for="s in subnetList" :key="s"
+                      class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-200">
+                      <span>{{ s }}</span>
+                      <button @click="removeSubnet(s)" class="text-slate-400 hover:text-red-500 transition-colors" v-tooltip="'Remove Subnet'">
+                        <X class="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                    <div v-if="subnetList.length === 0" class="text-xs text-slate-400 italic">
+                      No subnets configured
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Right: Schedule -->
+                <div class="space-y-3">
+                  <div>
+                    <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Scan Interval</label>
                     <Select v-model="settings.scan_interval"
                       :options="scanIntervalOptions"
                       optionLabel="label"
                       optionValue="value"
                       class="w-full text-sm"
                       :pt="{
-                          root: { class: 'h-10 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' }
+                        root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' }
                       }"
                     />
                   </div>
-                </div>
-
-                <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
-                    Last Run
-                  </label>
-                  <div
-                    class="px-3 py-2 bg-slate-50 dark:bg-slate-900/50 rounded-lg border border-slate-200 dark:border-slate-700 text-sm text-slate-600 dark:text-slate-400 flex items-center gap-2">
-                    <div class="w-2 h-2 rounded-full bg-emerald-500"></div>
-                    {{ formatLastRun(settings.last_discovery_run_at) }}
+                  <div>
+                    <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Last Discovery Run</label>
+                    <div class="px-3 py-1.5 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2">
+                      <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
+                      {{ formatLastRun(settings.last_discovery_run_at) }}
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
-          </template>
-        </Card>
+          </div>
 
-        <!-- MQTT Configuration -->
-        <Card
-          :pt="{
-            root: 'glass-panel overflow-hidden !p-5',
-            body: 'p-0',
-            content: 'p-0'
-          }"
-        >
-          <template #content>
-            <div class="flex items-center gap-3 mb-6">
-              <div class="p-2 bg-purple-50 dark:bg-purple-900/20 rounded-lg text-purple-600 dark:text-purple-400">
-                <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2">
-                  <path
-                    d="M8.25 3v1.5M4.5 8.25H3m12.375-3.75a8.25 8.25 0 018.25 8.25H21M6.75 3a12 12 0 0112 12H16.5M3 13.5a8.25 8.25 0 018.25-8.25V6a7.5 7.5 0 00-7.5 7.5v.75m17.625 0V15a6 6 0 01-6 6H12m0 0V21" />
-                </svg>
-              </div>
-              <div>
-                <h2 class="text-base font-semibold text-slate-900 dark:text-white">MQTT Configuration</h2>
-                <p class="text-xs text-slate-500">Integration with Home Assistant</p>
-              </div>
-              <div class="ml-auto flex items-center gap-3">
-                <div class="flex items-center gap-3 mr-2">
-                  <span class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Enabled</span>
-                  <ToggleSwitch v-model="settings.mqtt_enabled" />
+          <!-- UI Appearance (Auto-saves on toggle) -->
+          <div class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-emerald-500/10 rounded-lg text-emerald-600 dark:text-emerald-400">
+                  <Layout class="w-4 h-4" />
                 </div>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">UI Appearance</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Display preferences (saved automatically)</p>
+                </div>
+              </div>
+            </div>
+            <div class="p-5">
+              <div class="flex items-center justify-between gap-4">
+                <div>
+                  <div class="text-sm font-medium text-slate-900 dark:text-white">Hide Offline Devices</div>
+                  <div class="text-xs text-slate-500 dark:text-slate-400">Only show currently active network nodes in device views</div>
+                </div>
+                <ToggleSwitch v-model="settings.hide_offline" trueValue="true" falseValue="false" @update:modelValue="saveAppearance" />
+              </div>
+            </div>
+          </div>
+        </template>
 
-                <div v-if="mqttStatus"
-                  class="flex items-center gap-2 px-3 py-1.5 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 mr-2">
-                  <div class="w-2 h-2 rounded-full"
-                    :class="mqttStatus === 'online' ? 'bg-emerald-500 animate-pulse' : 'bg-red-500'"></div>
-                  <span class="text-xs font-medium"
-                    :class="mqttStatus === 'online' ? 'text-emerald-600' : 'text-red-500'">
-                    {{ mqttStatus === 'online' ? 'Online' : 'Offline' }}
-                  </span>
+        <!-- ==================== INTEGRATIONS ==================== -->
+        <template v-if="activeSection === 'integrations'">
+          <!-- Integration Selector Pills -->
+          <div class="flex flex-wrap items-center gap-1.5 p-1 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700/80 rounded-xl">
+            <button
+              v-for="tab in integrationTabs"
+              :key="tab.id"
+              @click="activeIntegration = tab.id"
+              class="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors"
+              :class="activeIntegration === tab.id
+                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700/60 hover:text-slate-900 dark:hover:text-white'"
+            >
+              <span class="w-1.5 h-1.5 rounded-full shrink-0" :class="tab.status === 'online' ? 'bg-emerald-500' : (tab.status === 'error' ? 'bg-red-500' : 'bg-slate-400')"></span>
+              <component :is="tab.icon" class="w-3.5 h-3.5" />
+              <span>{{ tab.label }}</span>
+              <span v-if="isDirty(tab.id)" class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0" v-tooltip="'Unsaved changes'"></span>
+            </button>
+          </div>
+
+          <!-- MQTT -->
+          <div v-if="activeIntegration === 'mqtt'" class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-purple-500/10 rounded-lg text-purple-600 dark:text-purple-400">
+                  <Radio class="w-4 h-4" />
                 </div>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">MQTT Broker</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Home Assistant discovery & presence publishing</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span v-if="mqttStatus" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                  :class="mqttStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/10 text-red-600 dark:text-red-400'">
+                  <span class="w-1.5 h-1.5 rounded-full" :class="mqttStatus === 'online' ? 'bg-emerald-500' : 'bg-red-500'"></span>
+                  {{ mqttStatus === 'online' ? 'Online' : 'Offline' }}
+                </span>
+                <ToggleSwitch v-model="settings.mqtt_enabled" />
                 <button @click="openMqttDetails" type="button"
-                  class="px-3 py-1.5 bg-slate-50 hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-800 text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300 rounded-lg border border-slate-200 dark:border-slate-700 transition-all flex items-center gap-1.5 mr-2"
-                  v-tooltip="'View MQTT Broker Live Status'">
-                  <svg viewBox="0 0 24 24" class="h-3.5 w-3.5 text-purple-500" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M8.25 3v1.5M4.5 8.25H3m12.375-3.75a8.25 8.25 0 018.25 8.25H21M6.75 3a12 12 0 0112 12H16.5M3 13.5a8.25 8.25 0 018.25-8.25V6a7.5 7.5 0 00-7.5 7.5v.75m17.625 0V15a6 6 0 01-6 6H12m0 0V21" />
-                  </svg>
-                  <span>Details</span>
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 transition-colors">
+                  Status
                 </button>
                 <button @click="testMqtt" :disabled="testLoading"
-                  class="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-500 dark:text-slate-400"
-                  v-tooltip="'Test Connection'">
-                  <Loader2 v-if="testLoading" class="w-4 h-4 animate-spin" />
-                  <svg v-else viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <Loader2 v-if="testLoading" class="w-3.5 h-3.5 animate-spin" />
+                  <Zap v-else class="w-3.5 h-3.5" />
+                  <span>Test</span>
+                </button>
+                <button v-if="isDirty('mqtt')" @click="discardSection('mqtt')"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Discard
+                </button>
+                <button @click="saveCoreSection('mqtt', 'MQTT settings')"
+                  :disabled="savingSection.mqtt === 'saving' || (!isDirty('mqtt') && savingSection.mqtt === 'idle')"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="savingSection.mqtt === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="savingSection.mqtt === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="savingSection.mqtt === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ savingSection.mqtt === 'saved' ? 'Saved' : 'Save' }}</span>
                 </button>
               </div>
             </div>
-            <div class="space-y-4">
-              <!-- Connection Details -->
+            <div class="p-5 space-y-4">
+              <p v-if="validationErrors.mqtt" class="text-xs text-red-500 font-medium">{{ validationErrors.mqtt }}</p>
               <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div class="md:col-span-2">
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Broker
-                    Address</label>
-                  <InputText v-model="settings.mqtt_broker" placeholder="localhost" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Broker Address</label>
+                  <InputText v-model="settings.mqtt_broker" placeholder="localhost" class="box-input" />
                 </div>
                 <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Port</label>
-                  <InputText v-model="settings.mqtt_port" placeholder="1883" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Port</label>
+                  <InputText v-model="settings.mqtt_port" placeholder="1883" class="box-input tabular-nums" />
                 </div>
               </div>
-
-              <!-- Authentication & Topic -->
-              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 border-t border-slate-100 dark:border-slate-700 pt-4">
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dark:border-slate-700/60">
                 <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Username
-                    (Optional)</label>
-                  <InputText v-model="settings.mqtt_username" placeholder="mqtt_user" autocomplete="off"
-                    class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username (Optional)</label>
+                  <InputText v-model="settings.mqtt_username" placeholder="mqtt_user" autocomplete="off" class="box-input" />
                 </div>
                 <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Password
-                    (Optional)</label>
-                  <InputText v-model="settings.mqtt_password" type="password" placeholder="••••••••"
-                    autocomplete="new-password" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password (Optional)</label>
+                  <div class="relative">
+                    <InputText v-model="settings.mqtt_password" :type="showSecret.mqtt ? 'text' : 'password'" placeholder="••••••••" autocomplete="new-password" class="box-input !pr-9" />
+                    <button type="button" @click="showSecret.mqtt = !showSecret.mqtt"
+                      class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                      <EyeOff v-if="showSecret.mqtt" class="w-3.5 h-3.5" />
+                      <Eye v-else class="w-3.5 h-3.5" />
+                    </button>
+                  </div>
                 </div>
                 <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Base
-                    Topic</label>
-                  <InputText v-model="settings.mqtt_base_topic" placeholder="network_scanner" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Base Topic</label>
+                  <InputText v-model="settings.mqtt_base_topic" placeholder="network_scanner" class="box-input" />
                 </div>
               </div>
             </div>
-          </template>
-        </Card>
+          </div>
 
-        <!-- OpenWRT Integration -->
-        <Card
-          :pt="{
-            root: 'glass-panel overflow-hidden !p-5',
-            body: 'p-0',
-            content: 'p-0'
-          }"
-        >
-          <template #content>
-            <div class="flex items-center gap-3 mb-6">
-              <div class="p-2 bg-slate-100 dark:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-400">
-                <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2">
-                  <path
-                    d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z" />
-                </svg>
-              </div>
-              <div>
-                <h2 class="text-base font-semibold text-slate-900 dark:text-white">OpenWRT Integration</h2>
-                <p class="text-xs text-slate-500">Sync leases & traffic from Router (Pull Model)</p>
-              </div>
-              <!-- Status Badge & Toggle -->
-              <div class="ml-auto flex items-center gap-3">
-                <div class="flex items-center gap-3 mr-2">
-                  <span class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Enabled</span>
-                  <ToggleSwitch v-model="settings.openwrt_enabled" />
+          <!-- OpenWRT -->
+          <div v-if="activeIntegration === 'openwrt'" class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-slate-100 dark:bg-slate-700 rounded-lg text-slate-600 dark:text-slate-300">
+                  <Router class="w-4 h-4" />
                 </div>
-
-                <div v-if="settings.openwrt_url"
-                  class="flex items-center gap-2 px-3 py-1.5 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700">
-                  <div class="w-2 h-2 rounded-full" :class="{
-                    'bg-emerald-500 animate-pulse': openWrtStatus === 'online',
-                    'bg-red-500': openWrtStatus === 'error',
-                    'bg-slate-400': !openWrtStatus
-                  }"></div>
-                  <span class="text-xs font-medium" :class="{
-                    'text-emerald-600': openWrtStatus === 'online',
-                    'text-red-500': openWrtStatus === 'error',
-                    'text-slate-500': !openWrtStatus
-                  }">
-                    {{ openWrtStatus === 'online' ? 'Connected' : (openWrtStatus === 'error' ? 'Error' : 'Not Verified')
-                    }}
-                  </span>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">OpenWRT Router</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Sync DHCP leases, traffic stats, and firewall controls</p>
                 </div>
-
+              </div>
+              <div class="flex items-center gap-2">
+                <span v-if="settings.openwrt_url" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                  :class="openWrtStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : (openWrtStatus === 'error' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500')">
+                  <span class="w-1.5 h-1.5 rounded-full" :class="openWrtStatus === 'online' ? 'bg-emerald-500' : (openWrtStatus === 'error' ? 'bg-red-500' : 'bg-slate-400')"></span>
+                  {{ openWrtStatus === 'online' ? 'Connected' : (openWrtStatus === 'error' ? 'Error' : 'Not Verified') }}
+                </span>
+                <ToggleSwitch v-model="settings.openwrt_enabled" />
                 <button @click="syncOpenWRT" :disabled="syncOpenWrtLoading"
-                  class="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-500 dark:text-slate-400"
-                  v-tooltip="'Sync Now'">
-                  <Loader2 v-if="syncOpenWrtLoading" class="w-4 h-4 animate-spin" />
-                  <svg v-else viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2">
-                    <path
-                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': syncOpenWrtLoading }" />
+                  <span>Sync</span>
                 </button>
-
                 <button @click="testOpenWRT" :disabled="testOpenWrtLoading"
-                  class="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-500 dark:text-slate-400"
-                  v-tooltip="'Test Connection'">
-                  <Loader2 v-if="testOpenWrtLoading" class="w-4 h-4 animate-spin" />
-                  <svg v-else viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <Loader2 v-if="testOpenWrtLoading" class="w-3.5 h-3.5 animate-spin" />
+                  <Zap v-else class="w-3.5 h-3.5" />
+                  <span>Test</span>
+                </button>
+                <button v-if="isDirty('openwrt')" @click="discardSection('openwrt')"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Discard
+                </button>
+                <button @click="saveOpenWRT"
+                  :disabled="savingSection.openwrt === 'saving' || (!isDirty('openwrt') && savingSection.openwrt === 'idle')"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="savingSection.openwrt === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="savingSection.openwrt === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="savingSection.openwrt === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ savingSection.openwrt === 'saved' ? 'Saved' : 'Save' }}</span>
                 </button>
               </div>
             </div>
-
-            <div class="space-y-4">
-              <!-- Access Point Toggle -->
-              <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700/50">
+            <div class="p-5 space-y-4">
+              <p v-if="validationErrors.openwrt" class="text-xs text-red-500 font-medium">{{ validationErrors.openwrt }}</p>
+              <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200/80 dark:border-slate-700/60">
                 <div>
-                  <div class="text-sm font-semibold text-slate-900 dark:text-white">Use as Wireless Access Point</div>
-                  <div class="text-xs text-slate-500">Query OpenWRT's radios for Wi-Fi client details, RSSI signals, and bands</div>
+                  <div class="text-xs font-semibold text-slate-900 dark:text-white">Use as Wireless Access Point</div>
+                  <div class="text-[11px] text-slate-500">Query OpenWRT radios for Wi-Fi client details, RSSI signals, and bands</div>
                 </div>
                 <ToggleSwitch v-model="settings.openwrt_is_access_point" />
               </div>
-
-              <!-- URL & Usage -->
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Router
-                    URL</label>
-                  <InputText v-model="settings.openwrt_url" placeholder="http://192.168.1.1" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Router URL</label>
+                  <InputText v-model="settings.openwrt_url" placeholder="http://192.168.1.1" class="box-input" />
                 </div>
                 <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Interval
-                    (Minutes)</label>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Sync Interval</label>
+                  <Select v-model="settings.openwrt_interval" :options="openWrtIntervalOptions" optionLabel="label" optionValue="value" class="w-full text-sm"
+                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' } }" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">RPC Username</label>
+                  <InputText v-model="settings.openwrt_username" placeholder="root" class="box-input" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">RPC Password (Optional)</label>
                   <div class="relative">
-                    <Select v-model="settings.openwrt_interval"
-                      :options="openWrtIntervalOptions"
-                      optionLabel="label"
-                      optionValue="value"
-                      class="w-full text-sm"
-                      :pt="{
-                          root: { class: 'h-10 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' }
-                      }"
-                    />
+                    <InputText v-model="settings.openwrt_password" :type="showSecret.openwrt ? 'text' : 'password'" placeholder="••••••••" class="box-input !pr-9" />
+                    <button type="button" @click="showSecret.openwrt = !showSecret.openwrt"
+                      class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                      <EyeOff v-if="showSecret.openwrt" class="w-3.5 h-3.5" />
+                      <Eye v-else class="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               </div>
-
-              <!-- Creds -->
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">RPC
-                    Username</label>
-                  <InputText v-model="settings.openwrt_username" placeholder="root" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
-                </div>
-                <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">RPC
-                    Password (Optional)</label>
-                  <InputText v-model="settings.openwrt_password" type="password" placeholder="••••••••" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
-                </div>
-              </div>
             </div>
-          </template>
-        </Card>
+          </div>
 
-        <!-- AdGuard Integration -->
-        <Card
-          :pt="{
-            root: 'glass-panel overflow-hidden !p-5',
-            body: 'p-0',
-            content: 'p-0'
-          }"
-        >
-          <template #content>
-            <div class="flex items-center gap-3 mb-6">
-              <div class="p-2 bg-green-100 dark:bg-green-700 rounded-lg text-green-600 dark:text-green-400">
-                <ShieldCheck class="w-5 h-5" />
-              </div>
-              <div>
-                <h2 class="text-base font-semibold text-slate-900 dark:text-white">AdGuard Home Integration</h2>
-                <p class="text-xs text-slate-500">Sync blocked domains and DNS stats</p>
-              </div>
-              <!-- Status Badge & Toggle -->
-              <div class="ml-auto flex items-center gap-3">
-                <div class="flex items-center gap-3 mr-2">
-                  <span class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Enabled</span>
-                  <ToggleSwitch v-model="settings.adguard_enabled" />
+          <!-- AdGuard Home -->
+          <div v-if="activeIntegration === 'adguard'" class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-emerald-500/10 rounded-lg text-emerald-600 dark:text-emerald-400">
+                  <ShieldCheck class="w-4 h-4" />
                 </div>
-
-                <div v-if="settings.adguard_url"
-                  class="flex items-center gap-2 px-3 py-1.5 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700">
-                  <div class="w-2 h-2 rounded-full" :class="{
-                    'bg-emerald-500 animate-pulse': adguardStatus === 'online',
-                    'bg-red-500': adguardStatus === 'error',
-                    'bg-slate-400': !adguardStatus
-                  }"></div>
-                  <span class="text-xs font-medium" :class="{
-                    'text-emerald-600': adguardStatus === 'online',
-                    'text-red-500': adguardStatus === 'error',
-                    'text-slate-500': !adguardStatus
-                  }">
-                    {{ adguardStatus === 'online' ? 'Connected' : (adguardStatus === 'error' ? 'Error' : 'Not Verified')
-                    }}
-                  </span>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">AdGuard Home</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Sync blocked domains and DNS query analytics</p>
                 </div>
-
+              </div>
+              <div class="flex items-center gap-2">
+                <span v-if="settings.adguard_url" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                  :class="adguardStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : (adguardStatus === 'error' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500')">
+                  <span class="w-1.5 h-1.5 rounded-full" :class="adguardStatus === 'online' ? 'bg-emerald-500' : (adguardStatus === 'error' ? 'bg-red-500' : 'bg-slate-400')"></span>
+                  {{ adguardStatus === 'online' ? 'Connected' : (adguardStatus === 'error' ? 'Error' : 'Not Verified') }}
+                </span>
+                <ToggleSwitch v-model="settings.adguard_enabled" />
                 <button @click="syncAdguard" :disabled="syncAdguardLoading"
-                  class="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-500 dark:text-slate-400"
-                  v-tooltip="'Sync Now'">
-                  <Loader2 v-if="syncAdguardLoading" class="w-4 h-4 animate-spin" />
-                  <svg v-else viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2">
-                    <path
-                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': syncAdguardLoading }" />
+                  <span>Sync</span>
                 </button>
-
                 <button @click="testAdguard" :disabled="testAdguardLoading"
-                  class="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-500 dark:text-slate-400"
-                  v-tooltip="'Test Connection'">
-                  <Loader2 v-if="testAdguardLoading" class="w-4 h-4 animate-spin" />
-                  <svg v-else viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <Loader2 v-if="testAdguardLoading" class="w-3.5 h-3.5 animate-spin" />
+                  <Zap v-else class="w-3.5 h-3.5" />
+                  <span>Test</span>
+                </button>
+                <button v-if="isDirty('adguard')" @click="discardSection('adguard')"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Discard
+                </button>
+                <button @click="saveAdguard"
+                  :disabled="savingSection.adguard === 'saving' || (!isDirty('adguard') && savingSection.adguard === 'idle')"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="savingSection.adguard === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="savingSection.adguard === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="savingSection.adguard === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ savingSection.adguard === 'saved' ? 'Saved' : 'Save' }}</span>
                 </button>
               </div>
             </div>
-
-            <div class="space-y-4">
+            <div class="p-5 space-y-4">
+              <p v-if="validationErrors.adguard" class="text-xs text-red-500 font-medium">{{ validationErrors.adguard }}</p>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">AdGuard
-                    URL</label>
-                  <InputText v-model="settings.adguard_url" placeholder="http://192.168.1.50:80"
-                    class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">AdGuard URL</label>
+                  <InputText v-model="settings.adguard_url" placeholder="http://192.168.1.50:80" class="box-input" />
                 </div>
                 <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Interval
-                    (Minutes)</label>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Sync Interval</label>
+                  <Select v-model="settings.adguard_interval" :options="openWrtIntervalOptions" optionLabel="label" optionValue="value" class="w-full text-sm"
+                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' } }" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Username</label>
+                  <InputText v-model="settings.adguard_username" placeholder="admin" class="box-input" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password</label>
                   <div class="relative">
-                    <Select v-model="settings.adguard_interval"
-                      :options="openWrtIntervalOptions"
-                      optionLabel="label"
-                      optionValue="value"
-                      class="w-full text-sm"
-                      :pt="{
-                          root: { class: 'h-10 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' }
-                      }"
-                    />
+                    <InputText v-model="settings.adguard_password" :type="showSecret.adguard ? 'text' : 'password'" placeholder="••••••••" class="box-input !pr-9" />
+                    <button type="button" @click="showSecret.adguard = !showSecret.adguard"
+                      class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                      <EyeOff v-if="showSecret.adguard" class="w-3.5 h-3.5" />
+                      <Eye v-else class="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               </div>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Username</label>
-                  <InputText v-model="settings.adguard_username" placeholder="admin" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
-                </div>
-                <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Password</label>
-                  <InputText v-model="settings.adguard_password" type="password" placeholder="••••••••" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
-                </div>
-              </div>
             </div>
-          </template>
-        </Card>
+          </div>
 
-        <!-- TP-Link Deco Integration -->
-        <Card
-          :pt="{
-            root: 'glass-panel overflow-hidden !p-5',
-            body: 'p-0',
-            content: 'p-0'
-          }"
-        >
-          <template #content>
-            <div class="flex items-center gap-3 mb-6">
-              <div class="p-2 bg-teal-100 dark:bg-teal-700 rounded-lg text-teal-600 dark:text-teal-400">
-                <Wifi class="w-5 h-5" />
-              </div>
-              <div>
-                <h2 class="text-base font-semibold text-slate-900 dark:text-white">TP-Link Deco Mesh</h2>
-                <p class="text-xs text-slate-500">Sync signal strength (RSSI), client nodes & bands</p>
-              </div>
-              <!-- Status Badge & Toggle -->
-              <div class="ml-auto flex items-center gap-3">
-                <div class="flex items-center gap-3 mr-2">
-                  <span class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Enabled</span>
-                  <ToggleSwitch v-model="settings.deco_enabled" />
+          <!-- TP-Link Deco -->
+          <div v-if="activeIntegration === 'deco'" class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-teal-500/10 rounded-lg text-teal-600 dark:text-teal-400">
+                  <Wifi class="w-4 h-4" />
                 </div>
-
-                <div v-if="settings.deco_host"
-                  class="flex items-center gap-2 px-3 py-1.5 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700">
-                  <div class="w-2 h-2 rounded-full" :class="{
-                    'bg-emerald-500 animate-pulse': decoStatus === 'online',
-                    'bg-red-500': decoStatus === 'error',
-                    'bg-slate-400': !decoStatus
-                  }"></div>
-                  <span class="text-xs font-medium" :class="{
-                    'text-emerald-600': decoStatus === 'online',
-                    'text-red-500': decoStatus === 'error',
-                    'text-slate-500': !decoStatus
-                  }">
-                    {{ decoStatus === 'online' ? 'Connected' : (decoStatus === 'error' ? 'Error' : 'Not Verified') }}
-                  </span>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">TP-Link Deco Mesh</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Sync signal strength (RSSI), mesh nodes, and bands</p>
                 </div>
-
+              </div>
+              <div class="flex items-center gap-2">
+                <span v-if="settings.deco_host" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                  :class="decoStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : (decoStatus === 'error' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500')">
+                  <span class="w-1.5 h-1.5 rounded-full" :class="decoStatus === 'online' ? 'bg-emerald-500' : (decoStatus === 'error' ? 'bg-red-500' : 'bg-slate-400')"></span>
+                  {{ decoStatus === 'online' ? 'Connected' : (decoStatus === 'error' ? 'Error' : 'Not Verified') }}
+                </span>
+                <ToggleSwitch v-model="settings.deco_enabled" />
                 <button @click="syncDeco" :disabled="syncDecoLoading"
-                  class="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-500 dark:text-slate-400"
-                  v-tooltip="'Sync Now'">
-                  <Loader2 v-if="syncDecoLoading" class="w-4 h-4 animate-spin" />
-                  <svg v-else viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2">
-                    <path
-                      d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': syncDecoLoading }" />
+                  <span>Sync</span>
                 </button>
-
                 <button @click="testDeco" :disabled="testDecoLoading"
-                  class="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-500 dark:text-slate-400"
-                  v-tooltip="'Test Connection'">
-                  <Loader2 v-if="testDecoLoading" class="w-4 h-4 animate-spin" />
-                  <svg v-else viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <Loader2 v-if="testDecoLoading" class="w-3.5 h-3.5 animate-spin" />
+                  <Zap v-else class="w-3.5 h-3.5" />
+                  <span>Test</span>
+                </button>
+                <button v-if="isDirty('deco')" @click="discardSection('deco')"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Discard
+                </button>
+                <button @click="saveDeco"
+                  :disabled="savingSection.deco === 'saving' || (!isDirty('deco') && savingSection.deco === 'idle')"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="savingSection.deco === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="savingSection.deco === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="savingSection.deco === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ savingSection.deco === 'saved' ? 'Saved' : 'Save' }}</span>
                 </button>
               </div>
             </div>
-
-            <!-- Session Warning Notice -->
-            <div class="mb-4 p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-lg flex items-start gap-2.5">
-              <AlertTriangle class="w-4 h-4 text-amber-600 dark:text-amber-500 shrink-0 mt-0.5" />
-              <div class="text-xs text-amber-800 dark:text-amber-300 leading-normal">
-                <strong>Admin Session Restriction:</strong> TP-Link Deco only supports a single active administrator session. Running background syncs may temporarily sign you out of the official Deco mobile app.
+            <div class="p-5 space-y-4">
+              <div class="p-3 bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-900/50 rounded-lg flex items-start gap-2.5">
+                <AlertTriangle class="w-4 h-4 text-amber-600 dark:text-amber-500 shrink-0 mt-0.5" />
+                <div class="text-xs text-amber-800 dark:text-amber-300 leading-normal">
+                  <strong>Admin Session Restriction:</strong> TP-Link Deco only supports a single active administrator session. Background syncs may temporarily sign you out of the Deco mobile app.
+                </div>
               </div>
-            </div>
-
-            <div class="space-y-4">
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Deco Host / IP</label>
-                  <InputText v-model="settings.deco_host" placeholder="192.168.1.1"
-                    class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
-                  <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-1 leading-normal">
-                    Must be the IP of your <strong>Main/Master Deco Router</strong>. Satellite nodes only expose local state.
-                  </p>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Deco Host / IP</label>
+                  <InputText v-model="settings.deco_host" placeholder="192.168.1.1" class="box-input" />
+                  <p class="text-[11px] text-slate-400 mt-1">Must be the IP of your Main/Master Deco router.</p>
                 </div>
                 <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Interval
-                    (Minutes)</label>
-                  <div class="relative">
-                    <Select v-model="settings.deco_interval"
-                      :options="openWrtIntervalOptions"
-                      optionLabel="label"
-                      optionValue="value"
-                      class="w-full text-sm"
-                      :pt="{
-                          root: { class: 'h-10 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' }
-                      }"
-                    />
-                  </div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Sync Interval</label>
+                  <Select v-model="settings.deco_interval" :options="openWrtIntervalOptions" optionLabel="label" optionValue="value" class="w-full text-sm"
+                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' } }" />
                 </div>
-              </div>
-              <div class="grid grid-cols-1">
-                <div>
-                  <label
-                    class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Password</label>
-                  <InputText v-model="settings.deco_password" type="password" placeholder="••••••••" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
-                </div>
-              </div>
-            </div>
-          </template>
-        </Card>
-
-        <!-- Tailscale VPN Integration -->
-        <Card
-          :pt="{
-            root: 'glass-panel overflow-hidden !p-5',
-            body: 'p-0',
-            content: 'p-0'
-          }"
-        >
-          <template #content>
-            <div class="flex items-center gap-3 mb-6">
-              <div class="p-2 bg-blue-100 dark:bg-blue-900/40 rounded-lg text-blue-600 dark:text-blue-400">
-                <Cloud class="w-5 h-5" />
               </div>
               <div>
-                <h2 class="text-base font-semibold text-slate-900 dark:text-white">Tailscale VPN</h2>
-                <p class="text-xs text-slate-500">Sync VPN nodes & Tailnet topology</p>
-              </div>
-              <!-- Status Badge & Toggle -->
-              <div class="ml-auto flex items-center gap-3">
-                <div class="flex items-center gap-3 mr-2">
-                  <span class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Enabled</span>
-                  <ToggleSwitch v-model="settings.tailscale_enabled" />
-                </div>
-
-                <div v-if="settings.tailscale_api_key"
-                  class="flex items-center gap-2 px-3 py-1.5 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700">
-                  <div class="w-2 h-2 rounded-full" :class="{
-                    'bg-emerald-500 animate-pulse': tailscaleStatus === 'online',
-                    'bg-red-500': tailscaleStatus === 'error',
-                    'bg-slate-400': !tailscaleStatus
-                  }"></div>
-                  <span class="text-xs font-medium" :class="{
-                    'text-emerald-600': tailscaleStatus === 'online',
-                    'text-red-500': tailscaleStatus === 'error',
-                    'text-slate-500': !tailscaleStatus
-                  }">
-                    {{ tailscaleStatus === 'online' ? 'Connected' : (tailscaleStatus === 'error' ? 'Error' : 'Not Verified') }}
-                  </span>
-                </div>
-
-                <button @click="syncTailscale" :disabled="syncTailscaleLoading"
-                  class="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-500 dark:text-slate-400"
-                  v-tooltip="'Sync Now'">
-                  <Loader2 v-if="syncTailscaleLoading" class="w-4 h-4 animate-spin" />
-                  <svg v-else viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                </button>
-
-                <button @click="testTailscale" :disabled="testTailscaleLoading"
-                  class="p-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors text-slate-500 dark:text-slate-400"
-                  v-tooltip="'Test Connection'">
-                  <Loader2 v-if="testTailscaleLoading" class="w-4 h-4 animate-spin" />
-                  <svg v-else viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                </button>
-              </div>
-            </div>
-
-            <div class="space-y-4">
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Tailscale API Key</label>
-                  <InputText v-model="settings.tailscale_api_key" type="password" placeholder="tskey-api-..." class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
-                </div>
-                <div>
-                  <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Interval (Minutes)</label>
-                  <div class="relative">
-                    <Select v-model="settings.tailscale_interval"
-                      :options="openWrtIntervalOptions"
-                      optionLabel="label"
-                      optionValue="value"
-                      class="w-full text-sm"
-                      :pt="{
-                          root: { class: 'h-10 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' }
-                      }"
-                    />
-                  </div>
-                </div>
-              </div>
-              <div class="grid grid-cols-1">
-                <div>
-                  <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-1">Tailnet Name (Optional)</label>
-                  <InputText v-model="settings.tailscale_tailnet" placeholder="example.ts.net (Leave empty for default)" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none text-sm transition-all" />
-                </div>
-              </div>
-            </div>
-          </template>
-        </Card>
-
-      </div>
-
-      <!-- Sidebar (Right Column) -->
-      <div class="space-y-6">
-
-        <!-- UI Appearance -->
-        <Card
-          :pt="{
-            root: 'glass-panel overflow-hidden !p-5',
-            body: 'p-0',
-            content: 'p-0'
-          }"
-        >
-          <template #content>
-            <div class="flex items-center gap-3 mb-6">
-              <div class="p-2 bg-emerald-50 dark:bg-emerald-900/20 rounded-lg text-emerald-600 dark:text-emerald-400">
-                <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2">
-                  <path
-                    d="M4 5a1 1 0 011-1h14a1 1 0 011 1v2a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM4 13a1 1 0 011-1h6a1 1 0 011 1v6a1 1 0 01-1 1H5a1 1 0 01-1-1v-6zM16 13a1 1 0 011-1h2a1 1 0 011 1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-6z" />
-                </svg>
-              </div>
-              <div>
-                <h2 class="text-base font-semibold text-slate-900 dark:text-white">UI Appearance</h2>
-                <p class="text-xs text-slate-500">Configure dashboard visibility</p>
-              </div>
-            </div>
-            <div class="space-y-4">
-              <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700/50">
-                <div>
-                  <div class="text-sm font-semibold text-slate-900 dark:text-white">Hide Offline Devices</div>
-                  <div class="text-xs text-slate-500">Only show active network nodes</div>
-                </div>
-                <ToggleSwitch v-model="settings.hide_offline" trueValue="true" falseValue="false" />
-              </div>
-            </div>
-          </template>
-        </Card>
-
-        <!-- Discovery Metrics -->
-        <div class="glass-panel">
-          <h3 class="text-sm font-semibold text-slate-900 dark:text-white mb-4">Discovery Metrics</h3>
-          <div v-if="gist" class="space-y-4">
-            <div class="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-700">
-              <span class="text-xs text-slate-500">Total Scans Run</span>
-              <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ gist.total_scans }}</span>
-            </div>
-            <div class="flex justify-between items-center py-2 border-b border-slate-100 dark:border-slate-700">
-              <span class="text-xs text-slate-500">Discovery Jobs</span>
-              <span class="text-sm font-semibold text-emerald-600">{{ gist.scans_done }}</span>
-            </div>
-            <div class="flex justify-between items-center py-2">
-              <span class="text-xs text-slate-500">Currently Active</span>
-              <span class="flex items-center gap-2">
-                <span v-if="gist.scans_running > 0" class="flex h-2 w-2 rounded-full bg-blue-500 animate-pulse"></span>
-                <span class="text-sm font-semibold text-blue-600">{{ gist.scans_running }}</span>
-              </span>
-            </div>
-          </div>
-          <div v-else class="text-sm text-slate-500 italic">No metrics available</div>
-        </div>
-
-        <!-- Port Lookup Engine -->
-        <div class="glass-panel">
-          <div class="flex items-center gap-3 mb-4">
-            <div class="p-2 bg-indigo-50 dark:bg-indigo-900/20 rounded-lg text-indigo-600 dark:text-indigo-400">
-              <Search class="w-5 h-5" />
-            </div>
-            <div>
-              <h2 class="text-base font-semibold text-slate-900 dark:text-white">Port Lookup</h2>
-              <p class="text-xs text-slate-500">Device identification engine</p>
-            </div>
-          </div>
-
-          <div class="space-y-3 mb-4">
-            <div class="flex justify-between items-center py-1.5 border-b border-slate-100 dark:border-slate-700/50">
-              <span class="text-xs text-slate-500">Active Rules</span>
-              <span class="text-sm font-semibold text-slate-900 dark:text-white">{{ rules.length }}</span>
-            </div>
-            <div class="flex justify-between items-center py-1.5 border-b border-slate-100 dark:border-slate-700/50">
-              <span class="text-xs text-slate-500">Engine Type</span>
-              <span
-                class="text-xs px-2 py-0.5 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-full font-medium uppercase tracking-wider">Dynamic</span>
-            </div>
-          </div>
-
-          <button @click="openRulesModal"
-            class="w-full flex items-center justify-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold transition-all shadow-sm">
-            <Settings2 class="w-4 h-4" />
-            <span>Manage Lookup Rules</span>
-          </button>
-        </div>
-
-        <!-- Brand & Device Assets -->
-        <div class="glass-panel">
-          <div class="flex items-center justify-between mb-4">
-            <div class="flex items-center gap-3">
-              <div class="p-2 bg-pink-50 dark:bg-pink-900/20 rounded-lg text-pink-600 dark:text-pink-400">
-                <Tag class="w-4 h-4" />
-              </div>
-              <div>
-                <h2 class="text-sm font-bold text-slate-900 dark:text-white">Assets</h2>
-                <p class="text-[10px] text-slate-500">Custom brand & device icons</p>
-              </div>
-            </div>
-            <button @click="openUploadModal('brand')" 
-              class="group relative flex items-center gap-2.5 px-5 py-2.5 bg-gradient-to-br from-indigo-500 to-indigo-600 hover:from-indigo-600 hover:to-indigo-700 text-white rounded-2xl transition-all shadow-lg shadow-indigo-200 dark:shadow-indigo-900/40 hover:shadow-indigo-400/30 active:scale-95 overflow-hidden"
-              v-tooltip="'Add New Branding or Device Icon'"
-            >
-              <div class="absolute inset-0 bg-white/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-              <Plus class="w-4 h-4 group-hover:rotate-90 transition-transform duration-500 relative z-10" />
-              <span class="text-xs font-black uppercase tracking-[0.1em] relative z-10">Add Asset</span>
-            </button>
-          </div>
-
-          <div class="space-y-4">
-            <div v-if="assetsLoading" class="flex justify-center py-4">
-              <Loader2 class="w-5 h-5 animate-spin text-slate-400" />
-            </div>
-            <div v-else-if="assets.length > 0" class="grid grid-cols-5 gap-3 max-h-48 overflow-y-auto overflow-x-hidden custom-scrollbar p-2">
-              <div v-for="asset in assets" :key="asset.id" 
-                class="group relative aspect-square bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-700 p-2.5 flex items-center justify-center shadow-sm hover:shadow-md hover:border-indigo-500/50 transition-all duration-300"
-              >
-                <img :src="asset.path" class="max-w-full max-h-full object-contain" :alt="asset.name" v-tooltip="asset.name" />
-                
-                <!-- Hover Overlay -->
-                <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-[2px] opacity-0 group-hover:opacity-100 transition-all duration-300 rounded-2xl flex items-center justify-center">
-                  <button @click="deleteAsset(asset.id)" 
-                    class="p-2 bg-white/10 hover:bg-red-500 text-white rounded-xl transition-all hover:scale-110 active:scale-90"
-                    v-tooltip="'Delete Asset'"
-                  >
-                    <Trash2 class="w-4 h-4" />
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password</label>
+                <div class="relative">
+                  <InputText v-model="settings.deco_password" :type="showSecret.deco ? 'text' : 'password'" placeholder="••••••••" class="box-input !pr-9" />
+                  <button type="button" @click="showSecret.deco = !showSecret.deco"
+                    class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                    <EyeOff v-if="showSecret.deco" class="w-3.5 h-3.5" />
+                    <Eye v-else class="w-3.5 h-3.5" />
                   </button>
                 </div>
+              </div>
+            </div>
+          </div>
 
-                <!-- Type Badge -->
-                <div class="absolute -top-1.5 -right-1.5 px-2 py-0.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-[8px] font-black uppercase tracking-widest shadow-sm group-hover:bg-indigo-500 group-hover:text-white group-hover:border-indigo-400 transition-colors">
-                  {{ asset.type === 'brand' ? 'Brand' : 'Device' }}
+          <!-- Tailscale -->
+          <div v-if="activeIntegration === 'tailscale'" class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-blue-500/10 rounded-lg text-blue-600 dark:text-blue-400">
+                  <Cloud class="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Tailscale VPN</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Sync Tailnet nodes and overlay topology</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span v-if="settings.tailscale_api_key" class="inline-flex items-center gap-1.5 px-2 py-1 rounded-md text-[11px] font-semibold"
+                  :class="tailscaleStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : (tailscaleStatus === 'error' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500')">
+                  <span class="w-1.5 h-1.5 rounded-full" :class="tailscaleStatus === 'online' ? 'bg-emerald-500' : (tailscaleStatus === 'error' ? 'bg-red-500' : 'bg-slate-400')"></span>
+                  {{ tailscaleStatus === 'online' ? 'Connected' : (tailscaleStatus === 'error' ? 'Error' : 'Not Verified') }}
+                </span>
+                <ToggleSwitch v-model="settings.tailscale_enabled" />
+                <button @click="syncTailscale" :disabled="syncTailscaleLoading"
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': syncTailscaleLoading }" />
+                  <span>Sync</span>
+                </button>
+                <button @click="testTailscale" :disabled="testTailscaleLoading"
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <Loader2 v-if="testTailscaleLoading" class="w-3.5 h-3.5 animate-spin" />
+                  <Zap v-else class="w-3.5 h-3.5" />
+                  <span>Test</span>
+                </button>
+                <button v-if="isDirty('tailscale')" @click="discardSection('tailscale')"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Discard
+                </button>
+                <button @click="saveTailscale"
+                  :disabled="savingSection.tailscale === 'saving' || (!isDirty('tailscale') && savingSection.tailscale === 'idle')"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="savingSection.tailscale === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="savingSection.tailscale === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="savingSection.tailscale === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ savingSection.tailscale === 'saved' ? 'Saved' : 'Save' }}</span>
+                </button>
+              </div>
+            </div>
+            <div class="p-5 space-y-4">
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Tailscale API Key</label>
+                  <div class="relative">
+                    <InputText v-model="settings.tailscale_api_key" :type="showSecret.tailscale ? 'text' : 'password'" placeholder="tskey-api-..." class="box-input !pr-9" />
+                    <button type="button" @click="showSecret.tailscale = !showSecret.tailscale"
+                      class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                      <EyeOff v-if="showSecret.tailscale" class="w-3.5 h-3.5" />
+                      <Eye v-else class="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Sync Interval</label>
+                  <Select v-model="settings.tailscale_interval" :options="openWrtIntervalOptions" optionLabel="label" optionValue="value" class="w-full text-sm"
+                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' } }" />
+                </div>
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Tailnet Name (Optional)</label>
+                <InputText v-model="settings.tailscale_tailnet" placeholder="example.ts.net (Leave empty for default)" class="box-input" />
+              </div>
+            </div>
+          </div>
+        </template>
+
+        <!-- ==================== PORT LOOKUP ==================== -->
+        <LookupRulesTab v-if="activeSection === 'lookup'" />
+
+        <!-- ==================== ASSETS ==================== -->
+        <AssetsTab v-if="activeSection === 'assets'" />
+
+        <!-- ==================== STORAGE & MAINTENANCE ==================== -->
+        <template v-if="activeSection === 'storage'">
+          <!-- Data Retention -->
+          <div class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-amber-500/10 rounded-lg text-amber-600 dark:text-amber-400">
+                  <Database class="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Data Retention</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Runs nightly at 00:00 · Telemetry rolls to hourly after 7d (0 = keep forever)</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button v-if="isDirty('retention')" @click="discardSection('retention')"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Discard
+                </button>
+                <button @click="saveCoreSection('retention', 'Retention settings')"
+                  :disabled="savingSection.retention === 'saving' || (!isDirty('retention') && savingSection.retention === 'idle')"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="savingSection.retention === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="savingSection.retention === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="savingSection.retention === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ savingSection.retention === 'saved' ? 'Saved' : 'Save' }}</span>
+                </button>
+              </div>
+            </div>
+            <div class="p-5 space-y-4">
+              <p v-if="validationErrors.retention" class="text-xs text-red-500 font-medium">{{ validationErrors.retention }}</p>
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Scan History (d)</label>
+                  <input type="number" min="0" v-model.number="settings.retention_scans_days" class="box-input tabular-nums" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1" v-tooltip="'Device online/offline status history'">Device Status (d)</label>
+                  <input type="number" min="0" v-model.number="settings.retention_status_history_days" class="box-input tabular-nums" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1" v-tooltip="'Traffic & Wi-Fi signal history'">Telemetry (d)</label>
+                  <input type="number" min="0" v-model.number="settings.retention_history_days" class="box-input tabular-nums" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">DNS Logs (d)</label>
+                  <input type="number" min="0" v-model.number="settings.retention_dns_days" class="box-input tabular-nums" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Notifications (d)</label>
+                  <input type="number" min="0" v-model.number="settings.retention_notifications_days" class="box-input tabular-nums" />
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+                <div v-if="storageStats" class="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  <span>Main: <strong class="text-slate-800 dark:text-slate-200">{{ formatStorageBytes(storageStats.main_bytes) }}</strong></span>
+                  <span v-if="storageStats.dns_bytes > 0">DNS: <strong class="text-slate-800 dark:text-slate-200">{{ formatStorageBytes(storageStats.dns_bytes) }}</strong></span>
+                  <span>Free: <strong class="text-slate-800 dark:text-slate-200">{{ formatStorageBytes(storageStats.free_bytes) }}</strong></span>
+                </div>
+                <div class="flex items-center gap-2 ml-auto">
+                  <button @click="runRetentionCleanup" :disabled="pruningData || compactingDb"
+                    class="h-8 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors disabled:opacity-50">
+                    <Loader2 v-if="pruningData" class="w-3.5 h-3.5 animate-spin" />
+                    <Trash2 v-else class="w-3.5 h-3.5" />
+                    <span>{{ pruningData ? 'Cleaning...' : 'Run Cleanup' }}</span>
+                  </button>
+                  <button @click="runCompactDb" :disabled="compactingDb || pruningData"
+                    class="h-8 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors disabled:opacity-50"
+                    v-tooltip="'Rebuild DuckDB files to reclaim unused disk space'">
+                    <Loader2 v-if="compactingDb" class="w-3.5 h-3.5 animate-spin" />
+                    <Database v-else class="w-3.5 h-3.5" />
+                    <span>{{ compactingDb ? 'Compacting...' : 'Compact DB' }}</span>
+                  </button>
                 </div>
               </div>
             </div>
-            <div v-else class="text-center py-6 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
-              <p class="text-[10px] text-slate-400 italic">Empty Asset Library</p>
-            </div>
-          </div>
-        </div>
-
-        <!-- Data Retention -->
-        <div class="glass-panel">
-          <div class="flex items-center gap-3 mb-4">
-            <div class="p-2 bg-amber-50 dark:bg-amber-900/20 rounded-lg text-amber-600 dark:text-amber-400">
-              <Trash2 class="w-5 h-5" />
-            </div>
-            <div>
-              <h2 class="text-base font-semibold text-slate-900 dark:text-white">Data Retention</h2>
-              <p class="text-xs text-slate-500">Runs nightly at 00:00 · Telemetry rolls to hourly after 7d (0 = keep forever)</p>
-            </div>
           </div>
 
-          <div class="space-y-3">
-            <div class="grid grid-cols-2 gap-3">
-              <div>
-                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Scan History</label>
-                <input type="number" min="0" v-model.number="settings.retention_scans_days"
-                  class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white" />
+          <!-- Database Backup & Restore -->
+          <div class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center gap-2.5">
+              <div class="p-1.5 bg-blue-500/10 rounded-lg text-blue-600 dark:text-blue-400">
+                <Download class="w-4 h-4" />
               </div>
               <div>
-                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-                  v-tooltip="'Device online/offline status history'">Device Status</label>
-                <input type="number" min="0" v-model.number="settings.retention_status_history_days"
-                  class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white" />
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
-                  v-tooltip="'Traffic & Wi-Fi signal history'">Device Telemetry</label>
-                <input type="number" min="0" v-model.number="settings.retention_history_days"
-                  class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white" />
-              </div>
-              <div>
-                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">DNS Logs</label>
-                <input type="number" min="0" v-model.number="settings.retention_dns_days"
-                  class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white" />
-              </div>
-              <div class="col-span-2">
-                <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Notifications</label>
-                <input type="number" min="0" v-model.number="settings.retention_notifications_days"
-                  class="w-full px-3 py-1.5 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white" />
+                <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Backup & Restore</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Export or restore the complete DuckDB database file</p>
               </div>
             </div>
-
-            <div v-if="storageStats" class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 px-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-700/60">
-              <span>Main: <strong class="text-slate-700 dark:text-slate-200">{{ formatStorageBytes(storageStats.main_bytes) }}</strong></span>
-              <span v-if="storageStats.dns_bytes > 0">DNS: <strong class="text-slate-700 dark:text-slate-200">{{ formatStorageBytes(storageStats.dns_bytes) }}</strong></span>
-              <span>Free: <strong class="text-slate-700 dark:text-slate-200">{{ formatStorageBytes(storageStats.free_bytes) }}</strong></span>
-            </div>
-
-            <div class="grid grid-cols-2 gap-2">
-              <button @click="runRetentionCleanup" :disabled="pruningData || compactingDb" class="btn-outline justify-center">
-                <Loader2 v-if="pruningData" class="w-4 h-4 animate-spin" />
-                <Trash2 v-else class="w-4 h-4" />
-                <span>{{ pruningData ? 'Cleaning...' : 'Run Cleanup' }}</span>
+            <div class="p-5 flex flex-wrap items-center gap-3">
+              <button @click="downloadBackup"
+                class="h-8 px-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+                <Download class="w-3.5 h-3.5" />
+                <span>Download Backup</span>
               </button>
-              <button @click="runCompactDb" :disabled="compactingDb || pruningData" class="btn-outline justify-center"
-                v-tooltip="'Rebuild DuckDB files to reclaim unused disk space'">
-                <Loader2 v-if="compactingDb" class="w-4 h-4 animate-spin" />
-                <Database v-else class="w-4 h-4" />
-                <span>{{ compactingDb ? 'Compacting...' : 'Compact DB' }}</span>
+              <button @click="triggerRestore"
+                class="h-8 px-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+                <Upload class="w-3.5 h-3.5" />
+                <span>Restore Database</span>
+              </button>
+              <input type="file" ref="restoreFileInput" @change="handleRestoreUpload" accept=".duckdb" class="hidden" />
+            </div>
+          </div>
+
+          <!-- Danger Zone -->
+          <div class="card-base !p-0 !border-red-200 dark:!border-red-900/40">
+            <div class="px-5 py-3.5 border-b border-red-100 dark:border-red-900/30 flex items-center gap-2.5">
+              <div class="p-1.5 bg-red-500/10 rounded-lg text-red-600 dark:text-red-400">
+                <AlertTriangle class="w-4 h-4" />
+              </div>
+              <div>
+                <h2 class="text-sm font-semibold text-red-600 dark:text-red-400">Danger Zone</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Irreversible configuration resets and factory cleanup</p>
+              </div>
+            </div>
+            <div class="p-5 flex flex-wrap items-center gap-3">
+              <button @click="resetConfig" :disabled="loading"
+                class="h-8 px-3.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors disabled:opacity-50">
+                <RotateCcw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
+                <span>Restore Default Config</span>
+              </button>
+              <button @click="clearAllData"
+                class="h-8 px-3.5 bg-red-500/10 hover:bg-red-600 text-red-600 dark:text-red-400 hover:text-white border border-red-500/20 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors">
+                <Trash2 class="w-3.5 h-3.5" />
+                <span>Factory Reset</span>
               </button>
             </div>
           </div>
-        </div>
-
-        <!-- Database Management -->
-        <div class="glass-panel">
-          <div class="flex items-center gap-3 mb-4">
-            <div class="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg text-blue-600 dark:text-blue-400">
-              <Database class="w-5 h-5" />
-            </div>
-            <div>
-              <h2 class="text-base font-semibold text-slate-900 dark:text-white">Database Management</h2>
-              <p class="text-xs text-slate-500">Backup and restore system data</p>
-            </div>
-          </div>
-
-          <div class="space-y-3">
-            <button @click="downloadBackup" class="btn-outline">
-              <Download class="w-4 h-4" />
-              <span>Download Backup</span>
-            </button>
-            <button @click="triggerRestore" class="btn-outline">
-              <Upload class="w-4 h-4" />
-              <span>Restore Database</span>
-            </button>
-            <input type="file" ref="restoreFileInput" @change="handleRestoreUpload" accept=".duckdb" class="hidden" />
-          </div>
-        </div>
-
-        <!-- System Maintenance -->
-
-        <div class="glass-panel border-red-200 dark:border-red-900/20">
-          <h3 class="text-sm font-semibold text-red-600 dark:text-red-400 mb-2">System Maintenance</h3>
-          <p class="text-xs text-slate-500 mb-4">Cleanup tools and data management</p>
-          <div class="flex items-center gap-2">
-            <button @click="clearAllData" class="btn-danger" v-tooltip="'Factory Reset (Delete All Data)'">
-              <Trash2 class="w-5 h-5" />
-            </button>
-            <button @click="resetConfig" :disabled="loading" class="btn-action !p-2"
-              v-tooltip="'Restore Default Configuration'">
-              <RotateCcw class="w-5 h-5" :class="{ 'animate-spin': loading }" />
-            </button>
-          </div>
-        </div>
+        </template>
 
       </div>
     </div>
@@ -964,253 +809,60 @@
     </div>
   </div>
 
-  <!-- Classification Rules Modal -->
-  <div v-if="isRulesModalOpen" class="fixed inset-0 z-50 overflow-y-auto" @click.self="isRulesModalOpen = false">
-    <div class="flex min-h-screen items-center justify-center p-4">
-      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity" @click="isRulesModalOpen = false">
-      </div>
-      <div class="modal-container">
-        <!-- Header -->
-        <div
-          class="px-6 py-4 border-b border-slate-200 dark:border-slate-700 flex items-center justify-between bg-slate-50/50 dark:bg-slate-900/20">
-          <div class="flex items-center gap-3">
-            <div class="p-2 bg-indigo-50 dark:bg-indigo-900/20 rounded-lg text-indigo-600 dark:text-indigo-400">
-              <Fingerprint class="w-5 h-5" />
-            </div>
-            <div>
-              <h3 class="text-lg font-bold text-slate-900 dark:text-white">Port Lookup Rules</h3>
-              <p class="text-xs text-slate-500">Define how devices are identified via port probing</p>
-            </div>
-          </div>
-          <div class="flex items-center gap-2">
-            <button @click="openAddRule"
-              class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-semibold flex items-center gap-2 transition-all">
-              <Plus class="w-4 h-4" />
-              Add New Rule
-            </button>
-            <button @click="isRulesModalOpen = false"
-              class="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors">
-              <X class="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        <!-- List -->
-        <div class="flex-1 overflow-auto p-6 scrollbar-thin scrollbar-thumb-slate-200 dark:scrollbar-thumb-slate-700">
-          <div v-if="rulesLoading" class="flex flex-col items-center justify-center py-12 gap-4">
-            <Loader2 class="w-8 h-8 animate-spin text-indigo-500" />
-            <p class="text-sm text-slate-500 animate-pulse font-medium">Loading rules engine...</p>
-          </div>
-          <div v-else-if="rules.length === 0" class="text-center py-12">
-            <div class="inline-flex p-4 bg-slate-50 dark:bg-slate-900/50 rounded-full mb-4">
-              <Search class="w-8 h-8 text-slate-300 dark:text-slate-600" />
-            </div>
-            <h4 class="text-slate-900 dark:text-white font-semibold">No rules found</h4>
-            <p class="text-sm text-slate-500 max-w-xs mx-auto mt-1">Start by adding a classification rule to better
-              identify devices on your network.</p>
-          </div>
-          <div v-else class="space-y-4">
-            <div v-for="rule in rules" :key="rule.id"
-              class="group bg-slate-50 dark:bg-slate-900/50 rounded-xl border border-slate-200 dark:border-slate-700 p-4 transition-all hover:border-indigo-500/50 hover:shadow-md">
-              <div class="flex items-start justify-between gap-4">
-                <div class="flex items-center gap-4">
-                  <div
-                    class="p-3 bg-white dark:bg-slate-800 rounded-lg shadow-sm border border-slate-100 dark:border-slate-700 text-indigo-600 dark:text-indigo-400">
-                    <component :is="getIconComponent(rule.icon)" class="w-6 h-6" />
-                  </div>
-                  <div>
-                    <div class="flex items-center gap-2 mb-1">
-                      <h4 class="font-bold text-slate-900 dark:text-white">{{ rule.name }}</h4>
-                      <span v-if="rule.is_builtin"
-                        class="px-2 py-0.5 bg-slate-200 dark:bg-slate-700 text-[10px] font-bold text-slate-600 dark:text-slate-400 rounded uppercase tracking-tighter">System</span>
-                      <span
-                        class="px-2 py-0.5 bg-indigo-100 dark:bg-indigo-900/30 text-[10px] font-bold text-indigo-600 dark:text-indigo-400 rounded uppercase tracking-tighter">Prio:
-                        {{ rule.priority }}</span>
-                    </div>
-                    <div class="flex flex-wrap gap-2">
-                      <span v-if="rule.pattern_hostname"
-                        class="px-2 py-0.5 bg-blue-50 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400 rounded text-[10px] font-medium border border-blue-100/50 dark:border-blue-900/30">Host:
-                        {{ rule.pattern_hostname }}</span>
-                      <span v-if="rule.pattern_vendor"
-                        class="px-2 py-0.5 bg-purple-50 dark:bg-purple-900/20 text-purple-600 dark:text-purple-400 rounded text-[10px] font-medium border border-purple-100/50 dark:border-purple-900/30">Vendor:
-                        {{ rule.pattern_vendor }}</span>
-                      <span v-if="rule.ports && rule.ports.length"
-                        class="px-2 py-0.5 bg-amber-50 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400 rounded text-[10px] font-medium border border-amber-100/50 dark:border-amber-900/30">Ports:
-                        {{ rule.ports.join(', ') }}</span>
-                    </div>
-                  </div>
-                </div>
-                <div class="flex items-center gap-2 self-start">
-                  <button @click="editRule(rule)"
-                    class="p-2 text-slate-400 hover:text-indigo-500 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 rounded-lg transition-all"
-                    v-tooltip="'Edit Rule'">
-                    <Pencil class="w-4 h-4" />
-                  </button>
-                  <button v-if="!rule.is_builtin" @click="deleteRule(rule.id)"
-                    class="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-all"
-                    v-tooltip="'Delete Rule'">
-                    <Trash class="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Rule Form Modal -->
-  <div v-if="isRuleFormOpen" class="fixed inset-0 z-[60] overflow-y-auto" @click.self="isRuleFormOpen = false">
-    <div class="flex min-h-screen items-center justify-center p-4">
-      <div class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm transition-opacity" @click="isRuleFormOpen = false">
-      </div>
-      <div
-        class="relative bg-white dark:bg-slate-800 rounded-2xl shadow-2xl max-w-lg w-full p-6 border border-slate-200 dark:border-slate-700">
-        <div class="flex items-center justify-between mb-6">
-          <h3 class="text-xl font-bold text-slate-900 dark:text-white">{{ editingRule ? 'Edit' : 'Create' }}
-            Classification Rule</h3>
-          <button @click="isRuleFormOpen = false" class="p-2 text-slate-400 hover:text-slate-600 rounded-lg">
-            <X class="w-5 h-5" />
-          </button>
-        </div>
-
-        <div class="space-y-4">
-          <div>
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Rule Name</label>
-            <InputText v-model="ruleForm.name" type="text" placeholder="e.g. My Custom Router"
-              class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none" />
-          </div>
-
-          <div class="grid grid-cols-2 gap-4">
-            <div>
-              <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Device Type</label>
-              <Select v-model="ruleForm.device_type"
-                :options="deviceTypes"
-                class="w-full text-sm"
-                :pt="{
-                    root: { class: 'h-10 px-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-indigo-500' }
-                }"
-              />
-            </div>
-            <div>
-              <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Priority</label>
-              <InputText v-model.number="ruleForm.priority" type="number"
-                class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none" />
-            </div>
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Hostname Pattern
-              (Regex)</label>
-            <InputText v-model="ruleForm.pattern_hostname" type="text" placeholder="e.g. asus-.*"
-              class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white outline-none" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Vendor Pattern
-              (Regex)</label>
-            <InputText v-model="ruleForm.pattern_vendor" type="text" placeholder="e.g. huawei|zte"
-              class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white outline-none" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-1">Ports (Comma
-              separated)</label>
-            <InputText v-model="portInput" type="text" placeholder="e.g. 80, 443, 8080"
-              class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm text-slate-900 dark:text-white outline-none" />
-          </div>
-
-          <div>
-            <label class="block text-xs font-bold text-slate-500 uppercase tracking-widest mb-2">Select Icon</label>
-            <div
-              class="grid grid-cols-6 gap-2 p-3 bg-slate-50 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 max-h-40 overflow-y-auto overflow-x-hidden custom-scrollbar">
-              <button v-for="icon in availableIcons" :key="icon" @click="ruleForm.icon = icon"
-                class="p-2 rounded-lg transition-all flex items-center justify-center border border-transparent"
-                :class="ruleForm.icon === icon ? 'bg-indigo-100 dark:bg-indigo-900/40 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800' : 'hover:bg-white dark:hover:bg-slate-800 text-slate-400 dark:text-slate-600'">
-                <component :is="getIconComponent(icon)" class="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          <div class="flex gap-3 pt-4">
-            <button @click="isRuleFormOpen = false"
-              class="flex-1 px-4 py-2 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-semibold text-slate-600 hover:bg-slate-50 transition-colors">Cancel</button>
-            <button @click="saveRule"
-              class="flex-1 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-sm font-semibold shadow-lg transition-all">Save
-              Rule</button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Asset Upload Modal -->
-  <AssetUploadModal 
-    :is-open="isUploadModalOpen" 
-    :type="uploadType" 
-    @close="isUploadModalOpen = false" 
-    @uploaded="fetchAssets" 
-  />
-
   <!-- MQTT Details Modal -->
   <div v-if="isMqttDetailsOpen" class="fixed inset-0 z-50 overflow-y-auto" @click.self="isMqttDetailsOpen = false">
     <div class="flex min-h-screen items-center justify-center p-4">
-      <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"></div>
-      
-      <div class="modal-container-sm !max-w-lg bg-white dark:bg-slate-800 rounded-2xl border border-slate-200 dark:border-slate-700/80 shadow-2xl p-6 relative z-10">
+      <div class="fixed inset-0 bg-slate-900/50 backdrop-blur-sm transition-opacity" @click="isMqttDetailsOpen = false"></div>
+
+      <div class="modal-container-sm !max-w-lg bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shadow-2xl p-5 relative z-10">
         <!-- Modal Header -->
-        <div class="flex items-center justify-between pb-4 border-b border-slate-100 dark:border-slate-700/50 mb-6">
-          <div class="flex items-center gap-3">
-            <div class="p-2 bg-purple-50 dark:bg-purple-900/20 rounded-xl text-purple-600 dark:text-purple-400">
-              <svg viewBox="0 0 24 24" class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M8.25 3v1.5M4.5 8.25H3m12.375-3.75a8.25 8.25 0 018.25 8.25H21M6.75 3a12 12 0 0112 12H16.5M3 13.5a8.25 8.25 0 018.25-8.25V6a7.5 7.5 0 00-7.5 7.5v.75m17.625 0V15a6 6 0 01-6 6H12m0 0V21" />
-              </svg>
+        <div class="flex items-center justify-between pb-3 border-b border-slate-100 dark:border-slate-800 mb-4">
+          <div class="flex items-center gap-2.5">
+            <div class="p-1.5 bg-purple-500/10 rounded-lg text-purple-600 dark:text-purple-400">
+              <Radio class="w-4 h-4" />
             </div>
             <div>
-              <h3 class="text-lg font-bold text-slate-900 dark:text-white">MQTT Broker Live Status</h3>
-              <p class="text-xs text-slate-500 dark:text-slate-400">Current connection status and details</p>
+              <h3 class="text-base font-semibold text-slate-900 dark:text-white">MQTT Broker Status</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Live connection diagnostics</p>
             </div>
           </div>
-          
-          <button @click="isMqttDetailsOpen = false" class="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg text-slate-400 dark:text-slate-500 transition-colors">
-            <X class="h-5 w-5" />
+
+          <button @click="isMqttDetailsOpen = false" class="p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg text-slate-400 transition-colors">
+            <X class="h-4 w-4" />
           </button>
         </div>
 
         <!-- Loading state -->
-        <div v-if="mqttDetailsLoading" class="flex flex-col items-center justify-center py-12 space-y-3">
-          <Loader2 class="h-8 w-8 animate-spin text-purple-500" />
-          <p class="text-sm text-slate-500 dark:text-slate-400">Fetching live MQTT status...</p>
+        <div v-if="mqttDetailsLoading" class="flex flex-col items-center justify-center py-10 space-y-2.5">
+          <Loader2 class="h-6 w-6 animate-spin text-purple-500" />
+          <p class="text-xs text-slate-500 dark:text-slate-400">Fetching live MQTT status...</p>
         </div>
 
-        <div v-else-if="mqttDetails" class="space-y-6">
+        <div v-else-if="mqttDetails" class="space-y-4">
           <!-- Connection Status -->
-          <div class="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-900/50 rounded-2xl border border-slate-100 dark:border-slate-800">
+          <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/60 rounded-lg border border-slate-200/70 dark:border-slate-700/60">
             <div>
-              <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider">Broker Connection</span>
-              <p class="text-sm font-mono text-slate-700 dark:text-slate-300 mt-0.5">
+              <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Broker</span>
+              <p class="text-xs font-mono text-slate-800 dark:text-slate-200 mt-0.5 tabular-nums">
                 {{ mqttDetails.broker || 'localhost' }}:{{ mqttDetails.port || 1883 }}
               </p>
             </div>
             <span :class="[
-              'px-3 py-1 text-xs font-bold rounded-full uppercase tracking-wider',
+              'px-2 py-0.5 text-[11px] font-semibold rounded-md',
               mqttDetails.reachable
-                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/20 dark:text-emerald-400'
-                : 'bg-rose-100 text-rose-800 dark:bg-rose-500/20 dark:text-rose-400'
+                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400'
+                : 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
             ]">
               {{ mqttDetails.reachable ? 'Connected' : 'Disconnected' }}
             </span>
           </div>
 
           <!-- Error State -->
-          <div v-if="mqttDetails.error" class="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 rounded-2xl p-4 text-rose-700 dark:text-rose-400 text-sm flex items-start gap-3">
-            <svg class="h-5 w-5 mt-0.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-            </svg>
+          <div v-if="mqttDetails.error" class="bg-rose-50 dark:bg-rose-500/10 border border-rose-200 dark:border-rose-500/20 rounded-lg p-3 text-rose-700 dark:text-rose-400 text-xs flex items-start gap-2.5">
+            <AlertTriangle class="h-4 w-4 mt-0.5 shrink-0" />
             <div>
               <h4 class="font-semibold">Connection Error</h4>
-              <p class="mt-0.5 font-mono text-xs">{{ mqttDetails.error }}</p>
+              <p class="mt-0.5 font-mono text-[11px]">{{ mqttDetails.error }}</p>
             </div>
           </div>
 
@@ -1262,13 +914,118 @@
 
 <script setup>
 import { ref, reactive, onMounted, watch, onUnmounted, computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api'
 import { getIcon as getIconComponent } from '@/utils/icons'
-import { Save, RotateCcw, Trash2, AlertTriangle, Loader2, Plus, Fingerprint, Pencil, Trash, X, Check, Search, ShieldCheck, Tag, Settings2, Layout, ChevronDown, Download, Upload, Database, Wifi, Cloud } from 'lucide-vue-next'
+import {
+  Save, RotateCcw, Trash2, AlertTriangle, Loader2, Plus, Fingerprint, Pencil, Trash, X, Check,
+  Search, ShieldCheck, Tag, Layout, ChevronDown, Download, Upload, Database, Wifi, Cloud,
+  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff
+} from 'lucide-vue-next'
+
+const route = useRoute()
+const router = useRouter()
+
+const validSections = ['general', 'integrations', 'lookup', 'assets', 'storage']
+const validProviders = ['mqtt', 'openwrt', 'adguard', 'deco', 'tailscale']
+
+const activeSection = ref(validSections.includes(route.query.tab) ? route.query.tab : 'general')
+const activeIntegration = ref(validProviders.includes(route.query.provider) ? route.query.provider : 'mqtt')
+
+watch(() => route.query, (q) => {
+  if (q.tab && validSections.includes(q.tab) && q.tab !== activeSection.value) {
+    activeSection.value = q.tab
+  }
+  if (q.provider && validProviders.includes(q.provider) && q.provider !== activeIntegration.value) {
+    activeIntegration.value = q.provider
+  }
+})
+
+watch([activeSection, activeIntegration], ([sec, prov]) => {
+  const nextQuery = sec === 'integrations' ? { tab: sec, provider: prov } : { tab: sec }
+  if (route.query.tab !== nextQuery.tab || route.query.provider !== nextQuery.provider) {
+    router.replace({ query: nextQuery })
+  }
+})
+
+const settingsSections = [
+  { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'integrations', label: 'Integrations', icon: Blocks },
+  { id: 'lookup', label: 'Port Lookup', icon: Fingerprint },
+  { id: 'assets', label: 'Assets', icon: Tag },
+  { id: 'storage', label: 'Storage & Data', icon: HardDrive }
+]
+
+const showSecret = reactive({
+  mqtt: false,
+  openwrt: false,
+  adguard: false,
+  deco: false,
+  tailscale: false
+})
+
+const validationErrors = reactive({
+  mqtt: '',
+  openwrt: '',
+  adguard: '',
+  retention: ''
+})
+
+const sectionFields = {
+  discovery: ['scan_subnets', 'scan_interval'],
+  mqtt: ['mqtt_broker', 'mqtt_port', 'mqtt_base_topic', 'mqtt_username', 'mqtt_password', 'mqtt_enabled'],
+  openwrt: ['openwrt_url', 'openwrt_username', 'openwrt_password', 'openwrt_interval', 'openwrt_enabled', 'openwrt_is_access_point'],
+  adguard: ['adguard_url', 'adguard_username', 'adguard_password', 'adguard_interval', 'adguard_enabled'],
+  deco: ['deco_host', 'deco_password', 'deco_interval', 'deco_enabled'],
+  tailscale: ['tailscale_api_key', 'tailscale_tailnet', 'tailscale_interval', 'tailscale_enabled'],
+  retention: ['retention_scans_days', 'retention_status_history_days', 'retention_history_days', 'retention_dns_days', 'retention_notifications_days']
+}
+
+const savedSnapshot = reactive({})
+const snapshotReady = ref(false)
+
+const snapshotSection = (key) => {
+  for (const field of sectionFields[key]) {
+    savedSnapshot[field] = settings[field]
+  }
+}
+
+const snapshotAll = () => {
+  Object.keys(sectionFields).forEach(snapshotSection)
+  snapshotReady.value = true
+}
+
+const isDirty = (key) => {
+  if (!snapshotReady.value) return false
+  return sectionFields[key].some(f => String(settings[f] ?? '') !== String(savedSnapshot[f] ?? ''))
+}
+
+const sectionHasDirty = (tabId) => {
+  if (tabId === 'general') return isDirty('discovery')
+  if (tabId === 'integrations') return ['mqtt', 'openwrt', 'adguard', 'deco', 'tailscale'].some(isDirty)
+  if (tabId === 'storage') return isDirty('retention')
+  return false
+}
+
+const discardSection = (key) => {
+  for (const field of sectionFields[key]) {
+    settings[field] = savedSnapshot[field]
+  }
+  if (key === 'discovery') {
+    try {
+      subnetList.value = JSON.parse(settings.scan_subnets || '[]')
+    } catch {
+      subnetList.value = []
+    }
+    subnetError.value = ''
+  }
+  if (key in validationErrors) validationErrors[key] = ''
+}
 
 import { useNotifications } from '@/composables/useNotifications'
 import { formatDate } from '@/utils/date'
-import AssetUploadModal from '@/components/AssetUploadModal.vue'
+import AssetsTab from '@/components/settings/AssetsTab.vue'
+import LookupRulesTab from '@/components/settings/LookupRulesTab.vue'
 
 // PrimeVue components
 import Card from 'primevue/card'
@@ -1450,6 +1207,7 @@ const fetchSettings = async () => {
       console.error("Tailscale config error", e)
     }
 
+    snapshotAll()
   } catch (e) {
     console.error("Failed to fetch settings:", e)
   }
@@ -1461,7 +1219,28 @@ const syncOpenWrtLoading = ref(false)
 const subnetList = ref([])
 const newSubnet = ref('')
 const gist = ref(null)
-const saveStatus = ref('idle')
+const savingSection = reactive({
+  discovery: 'idle',
+  mqtt: 'idle',
+  openwrt: 'idle',
+  adguard: 'idle',
+  deco: 'idle',
+  tailscale: 'idle',
+  retention: 'idle'
+})
+
+const markSaved = (key) => {
+  savingSection[key] = 'saved'
+  setTimeout(() => { savingSection[key] = 'idle' }, 2000)
+}
+
+const integrationTabs = computed(() => [
+  { id: 'mqtt', label: 'MQTT', icon: Radio, status: mqttStatus.value },
+  { id: 'openwrt', label: 'OpenWRT', icon: Router, status: openWrtStatus.value },
+  { id: 'adguard', label: 'AdGuard Home', icon: ShieldCheck, status: adguardStatus.value },
+  { id: 'deco', label: 'TP-Link Deco', icon: Wifi, status: decoStatus.value },
+  { id: 'tailscale', label: 'Tailscale', icon: Cloud, status: tailscaleStatus.value }
+])
 const loading = ref(false)
 const testLoading = ref(false)
 const mqttStatus = ref(null)
@@ -1476,41 +1255,6 @@ const isDownloading = ref(false)
 const maintenanceStatus = ref('')
 const maintenanceSuccess = ref(false)
 
-
-// Classification Rules State
-const rules = ref([])
-const rulesLoading = ref(false)
-const isRulesModalOpen = ref(false)
-const editingRule = ref(null)
-const isRuleFormOpen = ref(false)
-
-const emptyRule = {
-  name: '',
-  pattern_hostname: '',
-  pattern_vendor: '',
-  ports: [],
-  device_type: 'Generic',
-  icon: 'help-circle',
-  priority: 100
-}
-const ruleForm = reactive({ ...emptyRule })
-const portInput = ref('')
-
-const deviceTypes = [
-  'Smartphone', 'Tablet', 'Laptop', 'Desktop', 'Server',
-  'Router/Gateway', 'Network Bridge', 'Switch', 'Access Point',
-  'TV/Entertainment', 'IoT Device', 'Smart Bulb', 'Smart Plug/Switch',
-  'Microcontroller', 'Security Camera', 'Sensor', 'Audio/Speaker',
-  'Streaming Device', 'Printer', 'NAS/Storage', 'Game Console',
-  'Media Server', 'Home Automation', 'Generic'
-]
-
-const availableIcons = [
-  'smartphone', 'tablet', 'laptop', 'monitor', 'server', 'router', 'network',
-  'layers', 'rss', 'tv', 'cpu', 'lightbulb', 'plug', 'microchip', 'camera',
-  'waves', 'speaker', 'play', 'printer', 'hard-drive', 'gamepad-2',
-  'play-circle', 'home', 'settings', 'shield-check', 'help-circle'
-]
 
 const { notifySuccess, notifyError } = useNotifications()
 
@@ -1553,70 +1297,6 @@ const removeSubnet = (s) => {
 
 
 
-
-const fetchRules = async () => {
-  rulesLoading.value = true
-  try {
-    const res = await api.get('/classification/')
-    rules.value = res.data
-  } catch (e) {
-    notifyError('Failed to fetch classification rules')
-  } finally {
-    rulesLoading.value = false
-  }
-}
-
-const openRulesModal = () => {
-  fetchRules()
-  isRulesModalOpen.value = true
-}
-
-const openAddRule = () => {
-  Object.assign(ruleForm, emptyRule)
-  portInput.value = ''
-  editingRule.value = null
-  isRuleFormOpen.value = true
-}
-
-const editRule = (rule) => {
-  Object.assign(ruleForm, rule)
-  portInput.value = rule.ports.join(', ')
-  editingRule.value = rule.id
-  isRuleFormOpen.value = true
-}
-
-const saveRule = async () => {
-  try {
-    // Parse ports
-    const ports = portInput.value.split(',')
-      .map(p => parseInt(p.trim()))
-      .filter(p => !isNaN(p))
-    ruleForm.ports = ports
-
-    if (editingRule.value) {
-      await api.put(`/classification/${editingRule.value}`, ruleForm)
-      notifySuccess('Rule updated successfully')
-    } else {
-      await api.post('/classification/', ruleForm)
-      notifySuccess('Rule created successfully')
-    }
-    isRuleFormOpen.value = false
-    fetchRules()
-  } catch (e) {
-    notifyError(e.response?.data?.detail || 'Failed to save rule')
-  }
-}
-
-const deleteRule = async (id) => {
-  if (!confirm('Are you sure you want to delete this rule?')) return
-  try {
-    await api.delete(`/classification/${id}`)
-    notifySuccess('Rule deleted successfully')
-    fetchRules()
-  } catch (e) {
-    notifyError(e.response?.data?.detail || 'Failed to delete rule')
-  }
-}
 
 const fetchGist = async () => {
   try {
@@ -1766,67 +1446,134 @@ const syncTailscale = async () => {
   }
 }
 
-const saveSettings = async () => {
-  saveStatus.value = 'saving'
+const saveCoreSection = async (key, label) => {
+  if (key === 'mqtt') {
+    const portNum = Number(settings.mqtt_port)
+    if (settings.mqtt_port && (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535)) {
+      validationErrors.mqtt = 'Port must be a valid number between 1 and 65535'
+      return
+    }
+    validationErrors.mqtt = ''
+  }
+  if (key === 'retention') {
+    const invalid = sectionFields.retention.some(f => Number(settings[f]) < 0 || Number.isNaN(Number(settings[f])))
+    if (invalid) {
+      validationErrors.retention = 'Retention days must be 0 or greater'
+      return
+    }
+    validationErrors.retention = ''
+  }
+
+  savingSection[key] = 'saving'
   try {
     await api.post('/config/', settings)
-
-    // Save OpenWRT config separately only if URL is provided
-    if (settings.openwrt_url) {
-      const owRes = await api.post('/integrations/openwrt/config', {
-        url: settings.openwrt_url,
-        username: settings.openwrt_username,
-        password: settings.openwrt_password,
-        interval: parseInt(settings.openwrt_interval) || 15,
-        enabled: settings.openwrt_enabled,
-        is_access_point: settings.openwrt_is_access_point
-      })
-      // Update status from backend auto-verification
-      openWrtStatus.value = owRes.data.verified ? 'online' : null
+    snapshotSection(key)
+    markSaved(key)
+    notifySuccess(`${label} saved`)
+    if (key === 'mqtt') {
+      setTimeout(fetchMqttStatus, 1000)
     }
-
-    // Save AdGuard config
-    if (settings.adguard_url) {
-      const agRes = await api.post('/integrations/adguard/config', {
-        url: settings.adguard_url,
-        username: settings.adguard_username,
-        password: settings.adguard_password,
-        interval: parseInt(settings.adguard_interval) || 5,
-        enabled: settings.adguard_enabled
-      })
-      adguardStatus.value = agRes.data.verified ? 'online' : null
-    }
-
-    // Save Deco config
-    if (settings.deco_host) {
-      const decoRes = await api.post('/integrations/deco/config', {
-        host: settings.deco_host,
-        password: settings.deco_password,
-        interval: parseInt(settings.deco_interval) || 15,
-        enabled: settings.deco_enabled
-      })
-      decoStatus.value = decoRes.data.verified ? 'online' : null
-    }
-
-    // Save Tailscale config
-    if (settings.tailscale_api_key) {
-      const tsRes = await api.post('/integrations/tailscale/config', {
-        api_key: settings.tailscale_api_key,
-        tailnet: settings.tailscale_tailnet,
-        interval: parseInt(settings.tailscale_interval) || 15,
-        enabled: settings.tailscale_enabled
-      })
-      tailscaleStatus.value = tsRes.data.verified ? 'online' : null
-    }
-
-    saveStatus.value = 'saved'
-    notifySuccess('Settings saved successfully')
-    // Refresh MQTT status after save
-    setTimeout(fetchMqttStatus, 1000)
-    setTimeout(() => { saveStatus.value = 'idle' }, 2000)
   } catch (e) {
-    notifyError('Failed to save settings')
-    saveStatus.value = 'idle'
+    notifyError(`Failed to save ${label.toLowerCase()}`)
+    savingSection[key] = 'idle'
+  }
+}
+
+const saveAppearance = async () => {
+  try {
+    await api.post('/config/', { hide_offline: settings.hide_offline })
+    notifySuccess('Appearance updated')
+  } catch (e) {
+    notifyError('Failed to save appearance')
+  }
+}
+
+const saveOpenWRT = async () => {
+  if (settings.openwrt_url && !/^https?:\/\/.+/i.test(settings.openwrt_url.trim())) {
+    validationErrors.openwrt = 'Router URL must start with http:// or https://'
+    return
+  }
+  validationErrors.openwrt = ''
+  savingSection.openwrt = 'saving'
+  try {
+    const owRes = await api.post('/integrations/openwrt/config', {
+      url: settings.openwrt_url,
+      username: settings.openwrt_username,
+      password: settings.openwrt_password,
+      interval: parseInt(settings.openwrt_interval) || 15,
+      enabled: settings.openwrt_enabled,
+      is_access_point: settings.openwrt_is_access_point
+    })
+    openWrtStatus.value = owRes.data.verified ? 'online' : null
+    snapshotSection('openwrt')
+    markSaved('openwrt')
+    notifySuccess('OpenWRT settings saved')
+  } catch (e) {
+    notifyError('Failed to save OpenWRT settings')
+    savingSection.openwrt = 'idle'
+  }
+}
+
+const saveAdguard = async () => {
+  if (settings.adguard_url && !/^https?:\/\/.+/i.test(settings.adguard_url.trim())) {
+    validationErrors.adguard = 'AdGuard URL must start with http:// or https://'
+    return
+  }
+  validationErrors.adguard = ''
+  savingSection.adguard = 'saving'
+  try {
+    const agRes = await api.post('/integrations/adguard/config', {
+      url: settings.adguard_url,
+      username: settings.adguard_username,
+      password: settings.adguard_password,
+      interval: parseInt(settings.adguard_interval) || 5,
+      enabled: settings.adguard_enabled
+    })
+    adguardStatus.value = agRes.data.verified ? 'online' : null
+    snapshotSection('adguard')
+    markSaved('adguard')
+    notifySuccess('AdGuard Home settings saved')
+  } catch (e) {
+    notifyError('Failed to save AdGuard Home settings')
+    savingSection.adguard = 'idle'
+  }
+}
+
+const saveDeco = async () => {
+  savingSection.deco = 'saving'
+  try {
+    const decoRes = await api.post('/integrations/deco/config', {
+      host: settings.deco_host,
+      password: settings.deco_password,
+      interval: parseInt(settings.deco_interval) || 15,
+      enabled: settings.deco_enabled
+    })
+    decoStatus.value = decoRes.data.verified ? 'online' : null
+    snapshotSection('deco')
+    markSaved('deco')
+    notifySuccess('TP-Link Deco settings saved')
+  } catch (e) {
+    notifyError('Failed to save TP-Link Deco settings')
+    savingSection.deco = 'idle'
+  }
+}
+
+const saveTailscale = async () => {
+  savingSection.tailscale = 'saving'
+  try {
+    const tsRes = await api.post('/integrations/tailscale/config', {
+      api_key: settings.tailscale_api_key,
+      tailnet: settings.tailscale_tailnet,
+      interval: parseInt(settings.tailscale_interval) || 15,
+      enabled: settings.tailscale_enabled
+    })
+    tailscaleStatus.value = tsRes.data.verified ? 'online' : null
+    snapshotSection('tailscale')
+    markSaved('tailscale')
+    notifySuccess('Tailscale settings saved')
+  } catch (e) {
+    notifyError('Failed to save Tailscale settings')
+    savingSection.tailscale = 'idle'
   }
 }
 
@@ -2109,43 +1856,12 @@ const formatLastRun = (dateStr) => {
   return formatDate(dateStr)
 }
 
-const assets = ref([])
-const assetsLoading = ref(false)
-const isUploadModalOpen = ref(false)
-const uploadType = ref('brand')
-
-const fetchAssets = async () => {
-  assetsLoading.value = true
-  try {
-    const res = await api.get('/assets')
-    assets.value = res.data
-  } catch (e) {
-    console.error('Failed to fetch assets:', e)
-  } finally {
-    assetsLoading.value = false
-  }
-}
-
-const openUploadModal = (type) => {
-  uploadType.value = type
-  isUploadModalOpen.value = true
-}
-
-const assetToDelete = ref(null)
-
-const deleteAsset = (id) => {
-  assetToDelete.value = id
-  openConfirmation('delete_asset')
-}
-
 onMounted(async () => {
   await Promise.all([
     fetchSettings(),
     fetchStorageStats(),
     fetchGist(),
-    fetchMqttStatus(),
-    fetchRules(),
-    fetchAssets()
+    fetchMqttStatus()
   ])
 
   // Start polling MQTT status every 10 seconds
