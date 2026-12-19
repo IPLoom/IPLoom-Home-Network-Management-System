@@ -3,7 +3,7 @@
     <div class="flex min-h-screen items-center justify-center p-4">
       <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm transition-opacity"></div>
       
-      <div class="relative bg-white dark:bg-slate-900 w-full max-w-4xl rounded-[2rem] shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="relative bg-white dark:bg-slate-900 w-full max-w-4xl rounded-lg shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col max-h-[90vh]">
         
         <!-- Header -->
         <div class="px-8 py-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-800/30">
@@ -14,7 +14,7 @@
             </h2>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 font-medium">Scanning entire subnet for active devices...</p>
           </div>
-          <button @click="close" class="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-xl transition-colors">
+          <button @click="close" aria-label="Close modal" class="p-2 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors">
             <X class="w-5 h-5 text-slate-500" />
           </button>
         </div>
@@ -52,14 +52,19 @@
              </div>
           </div>
 
+          <!-- Error State -->
+          <div v-if="scanError" class="m-6 p-4 rounded-lg bg-red-500/10 border border-red-500/20 text-xs text-red-600 dark:text-red-400 font-medium">
+            {{ scanError }}
+          </div>
+
           <!-- List -->
-          <div class="flex-1 overflow-y-auto p-6 space-y-3 custom-scrollbar">
+          <div v-else-if="results.length > 0" class="flex-1 overflow-y-auto p-6 space-y-3 custom-scrollbar">
             <div v-for="device in results" :key="device.ip" 
-                 class="group p-4 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-2xl flex items-center justify-between transition-all hover:shadow-lg hover:border-blue-300 dark:hover:border-blue-700"
+                 class="group p-4 bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-lg flex items-center justify-between transition-all hover:shadow-lg hover:border-blue-300 dark:hover:border-blue-700"
                  :class="{ '!bg-blue-50/50 dark:!bg-blue-900/20 !border-blue-200 dark:!border-blue-800': device.is_new }">
               
               <div class="flex items-center gap-4">
-                <div class="p-3 rounded-xl shadow-sm transition-colors"
+                <div class="p-3 rounded-lg shadow-sm transition-colors"
                      :class="device.is_new ? 'bg-blue-500 text-white shadow-blue-500/20' : 'bg-slate-200 dark:bg-slate-700 text-slate-500'">
                   <img v-if="device.icon && device.icon.startsWith('/static/')" :src="device.icon" class="w-5 h-5 object-contain" />
                   <component v-else :is="getIcon(device.icon || 'monitor')" class="w-5 h-5" />
@@ -70,8 +75,8 @@
                     <h4 class="text-sm font-black text-slate-900 dark:text-white truncate max-w-[200px]">
                       {{ device.hostname || 'Unknown Device' }}
                     </h4>
-                    <span v-if="device.status === 'NEW'" class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400 text-[8px] font-black uppercase tracking-widest rounded-md">New Found</span>
-                    <span v-if="device.status === 'MOVED'" class="px-2 py-0.5 bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 text-[8px] font-black uppercase tracking-widest rounded-md">IP Moved</span>
+                    <span v-if="device.status === 'NEW'" class="px-2 py-0.5 bg-blue-100 dark:bg-blue-900/50 text-blue-600 dark:text-blue-400 text-[8px] font-black uppercase tracking-widest rounded">New Found</span>
+                    <span v-if="device.status === 'MOVED'" class="px-2 py-0.5 bg-amber-100 dark:bg-amber-900/50 text-amber-600 dark:text-amber-400 text-[8px] font-black uppercase tracking-widest rounded">IP Moved</span>
                   </div>
                   <div class="flex items-center gap-3 mt-1">
                     <span class="text-[10px] font-mono text-slate-500">{{ device.ip }}</span>
@@ -92,6 +97,13 @@
               </div>
             </div>
           </div>
+
+          <!-- Empty State -->
+          <div v-else class="flex-1 flex flex-col items-center justify-center p-12 text-center text-slate-500 dark:text-slate-400">
+            <Radar class="w-8 h-8 mb-2 opacity-30" />
+            <p class="text-sm font-semibold text-slate-700 dark:text-slate-300">No active devices found</p>
+            <p class="text-xs mt-1">Verify your configured subnet in Settings and try rescanning.</p>
+          </div>
         </div>
 
         <!-- Footer -->
@@ -103,7 +115,7 @@
             <button @click="close" class="px-5 py-2.5 text-[11px] font-black uppercase tracking-widest text-slate-500 hover:text-slate-700 dark:hover:text-slate-300">
               Dismiss
             </button>
-            <button @click="startScan" :disabled="scanning" class="px-5 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black uppercase tracking-widest rounded-xl hover:opacity-90 transition-all flex items-center gap-2">
+            <button @click="startScan" :disabled="scanning" class="px-5 py-2.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[11px] font-black uppercase tracking-widest rounded-lg hover:opacity-90 transition-all flex items-center gap-2">
               <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': scanning }" />
               {{ scanning ? 'Scanning...' : 'Rescan' }}
             </button>
@@ -133,42 +145,51 @@ const scanning = ref(false)
 const progress = ref(0)
 const results = ref([])
 const scanTime = ref(0)
+const scanError = ref('')
+let abortController = null
 
 const close = () => {
-  if (scanning.value) return
+  if (abortController) {
+    abortController.abort()
+    abortController = null
+  }
+  scanning.value = false
   emit('close')
 }
 
 const startScan = async () => {
+  if (abortController) abortController.abort()
+  abortController = new AbortController()
   scanning.value = true
+  scanError.value = ''
   progress.value = 0
   results.value = []
   const startTime = Date.now()
 
-  // Fake progress increments
+  // Progress feedback while scanning
   const interval = setInterval(() => {
-    if (progress.value < 90) progress.value += Math.floor(Math.random() * 15)
-  }, 800)
+    if (progress.value < 90) progress.value = Math.min(90, progress.value + Math.floor(Math.random() * 12) + 3)
+  }, 600)
 
   try {
-    const res = await api.post('/discovery/scan')
-    results.value = res.data
+    const res = await api.post('/discovery/scan', {}, { signal: abortController.signal })
+    results.value = Array.isArray(res.data) ? res.data : []
     progress.value = 100
     scanTime.value = ((Date.now() - startTime) / 1000).toFixed(1)
   } catch (e) {
-    notifyError('Discovery scan failed')
+    if (e.name === 'CanceledError' || e.code === 'ERR_CANCELED') return
+    const detail = e.response?.data?.detail || e.message || 'Discovery scan failed'
+    scanError.value = detail
+    notifyError(detail)
   } finally {
     clearInterval(interval)
-    setTimeout(() => {
-      scanning.value = false
-    }, 500)
+    abortController = null
+    scanning.value = false
   }
 }
 
 const addToInventory = async (device) => {
   try {
-    // This will trigger a full port scan and add to main DB via the backend
-    // We reuse the existing upsert logic if possible, or a dedicated onboarding endpoint
     await api.post('/devices/onboard', {
        ip: device.ip,
        mac: device.mac,
@@ -180,7 +201,7 @@ const addToInventory = async (device) => {
     device.status = 'KNOWN'
     emit('onboarded')
   } catch (e) {
-    notifyError('Failed to add device')
+    notifyError(e.response?.data?.detail || 'Failed to add device')
   }
 }
 

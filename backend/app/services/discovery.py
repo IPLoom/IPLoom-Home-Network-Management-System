@@ -33,6 +33,42 @@ class DiscoveryService:
             return False
 
     @staticmethod
+    def _get_configured_target() -> str:
+        """Read configured scan_subnets / scan_target / default_subnet from DB, falling back to local /24."""
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT value FROM config WHERE key = 'scan_subnets'").fetchone()
+            if row and row[0]:
+                try:
+                    subnets = json.loads(row[0])
+                    if isinstance(subnets, list) and subnets:
+                        return " ".join(str(s).strip() for s in subnets if str(s).strip())
+                except Exception:
+                    if str(row[0]).strip():
+                        return str(row[0]).strip()
+
+            for key in ("scan_target", "default_subnet"):
+                r = conn.execute("SELECT value FROM config WHERE key = ?", [key]).fetchone()
+                if r and r[0] and str(r[0]).strip():
+                    return str(r[0]).strip()
+        finally:
+            conn.close()
+
+        # Fallback: detect local private IPv4 and clamp to /24 to avoid /16 sweep hangs
+        interfaces = psutil.net_if_addrs()
+        for _, addrs in interfaces.items():
+            for addr in addrs:
+                if addr.family == socket.AF_INET and not addr.address.startswith("127."):
+                    ip = addr.address
+                    mask = addr.netmask
+                    if ip and mask and ip.startswith(("192.168.", "10.", "172.")):
+                        net = ipaddress.IPv4Network(f"{ip}/{mask}", strict=False)
+                        if net.prefixlen < 24:
+                            net = ipaddress.IPv4Network(f"{ip}/24", strict=False)
+                        return str(net)
+        return "192.168.1.0/24"
+
+    @staticmethod
     async def rapid_scan_v2():
         """
         Ultra-fast network scanner that identifies NEW devices vs known ones.
@@ -40,69 +76,77 @@ class DiscoveryService:
         """
         logger.info("Starting Modular Rapid Discovery Scan v2...")
         
-        # 1. Detect Subnet
+        # 1. Resolve configured subnet(s)
         from app.services.scans import resolve_hostname
-        interfaces = psutil.net_if_addrs()
-        target_network = None
-        for iface, addrs in interfaces.items():
-            for addr in addrs:
-                if addr.family == socket.AF_INET and not addr.address.startswith("127."):
-                    ip = addr.address
-                    mask = addr.netmask
-                    if ip and mask:
-                        if ip.startswith(("192.168.", "10.", "172.16.", "172.31.")):
-                            target_network = ipaddress.IPv4Network(f"{ip}/{mask}", strict=False)
-                            break
-            if target_network: break
-        
-        target_str = str(target_network) if target_network else "192.168.1.0/24"
+        target_str = await asyncio.to_thread(DiscoveryService._get_configured_target)
+        logger.info(f"Rapid Discovery target: {target_str}")
 
-        # 2. Fetch Known Devices
+        # 2. Fetch Known Devices (case-insensitive MAC + IP fallback)
         def get_known():
             conn = get_connection()
             try:
                 rows = conn.execute("SELECT mac, ip, display_name FROM devices").fetchall()
-                return {r[0]: {"ip": r[1], "name": r[2]} for r in rows if r[0]}
+                by_mac = {r[0].lower(): {"ip": r[1], "name": r[2]} for r in rows if r[0]}
+                by_ip = {r[1]: {"mac": (r[0] or "").lower(), "name": r[2]} for r in rows if r[1]}
+                return by_mac, by_ip
             finally:
                 conn.close()
         
-        known_devices = await asyncio.to_thread(get_known)
+        known_by_mac, known_by_ip = await asyncio.to_thread(get_known)
 
-        # 3. Modular Discovery
+        # 3. Modular Discovery (ARP + Ping in parallel)
         from app.services.scanners import ARPScanner, PingScanner
         arp_scanner = ARPScanner()
         ping_scanner = PingScanner()
         
-        arp_res = await arp_scanner.scan(target_str)
-        ping_res = await ping_scanner.scan(target_str)
+        arp_res, ping_res = await asyncio.gather(
+            arp_scanner.scan(target_str),
+            ping_scanner.scan(target_str),
+        )
         
         # Merge
-        found_map = {d["ip"]: d for d in arp_res}
+        found_map = {d["ip"]: dict(d) for d in arp_res}
         for p in ping_res:
-            if p["ip"] not in found_map: found_map[p["ip"]] = p
-            elif p.get("mac") and p["mac"] != "unknown" and found_map[p["ip"]].get("mac") == "unknown":
+            if p["ip"] not in found_map:
+                found_map[p["ip"]] = dict(p)
+            elif p.get("mac") and p["mac"] != "unknown" and found_map[p["ip"]].get("mac") in (None, "", "unknown"):
                 found_map[p["ip"]]["mac"] = p["mac"]
 
-        # 4. Enrichment & Classification
+        # 4. Concurrent bounded hostname resolution
+        async def safe_resolve(ip: str):
+            try:
+                return await asyncio.wait_for(resolve_hostname(ip), timeout=1.5)
+            except Exception:
+                return None
+
+        found_list = list(found_map.values())
+        hostnames = await asyncio.gather(*(safe_resolve(d["ip"]) for d in found_list))
+
+        # 5. Enrichment & Classification
         from app.services.classification import classify_device, get_vendor_locally
         enriched = []
-        for dev in found_map.values():
-            ip, mac = dev["ip"], dev.get("mac", "unknown")
+        for dev, hostname in zip(found_list, hostnames):
+            ip = dev["ip"]
+            raw_mac = dev.get("mac") or "unknown"
+            mac_lower = raw_mac.lower() if raw_mac != "unknown" else "unknown"
             
             status = "NEW"
-            known_info = known_devices.get(mac)
+            known_info = known_by_mac.get(mac_lower) if mac_lower != "unknown" else None
             if known_info:
                 status = "KNOWN" if known_info["ip"] == ip else "MOVED"
-            
-            hostname = await resolve_hostname(ip)
-            vendor = get_vendor_locally(mac) or "Unknown"
-            
-            # Rapid classification (no ports/titles here)
+            elif ip in known_by_ip:
+                known_info = known_by_ip[ip]
+                status = "KNOWN"
+                if mac_lower == "unknown" and known_info.get("mac"):
+                    raw_mac = known_info["mac"]
+                    mac_lower = raw_mac
+
+            vendor = (get_vendor_locally(mac_lower) if mac_lower != "unknown" else None) or "Unknown"
             classification = classify_device(hostname, vendor, [])
 
             enriched.append({
                 "ip": ip,
-                "mac": mac,
+                "mac": raw_mac,
                 "hostname": hostname or (known_info["name"] if known_info else "unknown"),
                 "status": status,
                 "is_new": status == "NEW",
