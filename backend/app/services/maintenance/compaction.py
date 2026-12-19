@@ -59,11 +59,24 @@ def _drain_notification_worker() -> None:
         pass
 
 
-def _compact_single_db(db_path: Path, lock, get_conn_fn, close_conn_fn, drain_notifications: bool = False) -> dict[str, int]:
+def _compact_single_db(
+    db_path: Path,
+    lock,
+    get_conn_fn,
+    close_conn_fn,
+    drain_notifications: bool = False,
+    on_progress=None,
+    pct_start: int = 0,
+    pct_end: int = 100,
+) -> dict[str, int]:
     """
     Reclaim unused disk pages from a DuckDB file using COPY FROM DATABASE into a
     sibling temp file followed by an atomic os.replace swap.
     """
+    def _emit(frac: float, stage: str) -> None:
+        if on_progress is not None:
+            on_progress(int(pct_start + (pct_end - pct_start) * frac), stage)
+
     settings = get_settings()
     threads = max(1, int(settings.duckdb_threads))
     wal_path = Path(f"{db_path}.wal")
@@ -74,6 +87,7 @@ def _compact_single_db(db_path: Path, lock, get_conn_fn, close_conn_fn, drain_no
         _drain_notification_worker()
 
     with lock:
+        _emit(0.1, f"Checkpointing {db_path.name}")
         conn = get_conn_fn()
         try:
             conn.execute("CHECKPOINT")
@@ -93,12 +107,14 @@ def _compact_single_db(db_path: Path, lock, get_conn_fn, close_conn_fn, drain_no
         _unlink_if_exists(tmp_path)
         _unlink_if_exists(tmp_wal_path)
 
+        _emit(0.3, f"Rebuilding {db_path.name}")
         mem = duckdb.connect(":memory:")
         try:
             mem.execute(f"SET threads TO {threads}")
             mem.execute(f"ATTACH '{_sql_quote_path(db_path)}' AS src_db (READ_ONLY)")
             mem.execute(f"ATTACH '{_sql_quote_path(tmp_path)}' AS dst_db")
             mem.execute("COPY FROM DATABASE src_db TO dst_db")
+            _emit(0.8, f"Finalizing {db_path.name}")
             mem.execute("CHECKPOINT dst_db")
             mem.execute("DETACH dst_db")
             mem.execute("DETACH src_db")
@@ -113,6 +129,7 @@ def _compact_single_db(db_path: Path, lock, get_conn_fn, close_conn_fn, drain_no
         _unlink_if_exists(tmp_wal_path)
         os.replace(tmp_path, db_path)
         _unlink_if_exists(wal_path)
+        _emit(1.0, f"Compacted {db_path.name}")
 
         after_bytes = db_path.stat().st_size
         return {
@@ -122,24 +139,68 @@ def _compact_single_db(db_path: Path, lock, get_conn_fn, close_conn_fn, drain_no
         }
 
 
-def compact_databases(include_main: bool = True, include_dns: bool = True) -> dict[str, dict[str, int] | None]:
+def check_compact_preflight(include_main: bool = True, include_dns: bool = True) -> None:
+    """Validate DB existence and free disk space before launching background compaction."""
+    main_path = Path(get_settings().db_path)
+    if include_main and not main_path.exists():
+        raise FileNotFoundError(f"Database file not found at {main_path}")
+
+    paths = []
+    if include_main:
+        paths.append(main_path)
+    dns_path = main_path.parent / "dns_logs.duckdb"
+    if include_dns and dns_path.exists():
+        paths.append(dns_path)
+
+    for p in paths:
+        before_bytes = _file_with_wal_bytes(p)
+        required_bytes = int(before_bytes * 1.1)
+        free_bytes = shutil.disk_usage(p.parent).free
+        if free_bytes < required_bytes:
+            raise InsufficientDiskSpaceError(
+                f"Insufficient free disk space to compact {p.name}: "
+                f"need ~{required_bytes} bytes, only {free_bytes} bytes free."
+            )
+
+
+def compact_databases(
+    include_main: bool = True,
+    include_dns: bool = True,
+    on_progress=None,
+) -> dict[str, dict[str, int] | None]:
     """Compact main DuckDB and/or dns_logs.duckdb to reclaim disk space."""
     with maintenance_lock:
         main_path = Path(get_settings().db_path)
         if include_main and not main_path.exists():
             raise FileNotFoundError(f"Database file not found at {main_path}")
 
+        dns_path = main_path.parent / "dns_logs.duckdb"
+        has_dns = include_dns and dns_path.exists()
         result: dict[str, dict[str, int] | None] = {"main": None, "dns": None}
 
         if include_main:
+            main_end = 50 if has_dns else 100
             result["main"] = _compact_single_db(
-                main_path, get_db_lock(), get_connection, close_shared_connection, drain_notifications=True
+                main_path,
+                get_db_lock(),
+                get_connection,
+                close_shared_connection,
+                drain_notifications=True,
+                on_progress=on_progress,
+                pct_start=0,
+                pct_end=main_end,
             )
 
-        dns_path = main_path.parent / "dns_logs.duckdb"
-        if include_dns and dns_path.exists():
+        if has_dns:
+            dns_start = 50 if include_main else 0
             result["dns"] = _compact_single_db(
-                dns_path, get_dns_db_lock(), get_dns_connection, close_dns_connection
+                dns_path,
+                get_dns_db_lock(),
+                get_dns_connection,
+                close_dns_connection,
+                on_progress=on_progress,
+                pct_start=dns_start,
+                pct_end=100,
             )
 
         logger.info(f"Database compaction complete: {result}")

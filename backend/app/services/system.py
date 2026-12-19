@@ -23,6 +23,7 @@ class SystemService:
         """
         import tempfile
         from app.core.db import close_shared_connection, get_db_lock
+        from app.services.maintenance.locks import maintenance_lock
         
         settings = get_settings()
         db_path = Path(settings.db_path)
@@ -30,7 +31,7 @@ class SystemService:
         if not db_path.exists():
             raise FileNotFoundError(f"Database file not found at {db_path}")
 
-        with get_db_lock():
+        with maintenance_lock, get_db_lock():
             # 1. Checkpoint to flush WAL
             conn = get_connection()
             try:
@@ -65,6 +66,7 @@ class SystemService:
         Holds get_db_lock() to prevent any other database access.
         """
         from app.core.db import get_db_lock
+        from app.services.maintenance.locks import maintenance_lock
         settings = get_settings()
         db_path = Path(settings.db_path)
         backup_db_path = db_path.with_suffix(".duckdb.bak")
@@ -72,7 +74,7 @@ class SystemService:
         logger.info(f"Starting database restore to {db_path}")
 
         def sync_restore():
-            with get_db_lock():
+            with maintenance_lock, get_db_lock():
                 try:
                     # 1. Close the global connection
                     import app.core.db as db_module

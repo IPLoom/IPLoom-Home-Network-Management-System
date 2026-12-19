@@ -1,8 +1,10 @@
 import asyncio
 import os
+import threading
 from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
+from app.core.date_utils import now as utc_now
 from app.services.classification import TYPE_TO_ICON, ICON_METADATA, get_custom_assets
 from app.services.maintenance import (
     InsufficientDiskSpaceError,
@@ -11,9 +13,35 @@ from app.services.maintenance import (
     maintenance_lock,
     run_retention_prune,
 )
+from app.services.maintenance.compaction import check_compact_preflight
 from app.services.system import SystemService
 
 router = APIRouter(tags=["System"])
+
+_prune_state_lock = threading.Lock()
+_prune_state: dict = {
+    "running": False,
+    "started_at": None,
+    "finished_at": None,
+    "estimated_total": 0,
+    "deleted_so_far": 0,
+    "percent": 0,
+    "deleted": None,
+    "total_deleted": 0,
+    "error": None,
+}
+
+_compact_state_lock = threading.Lock()
+_compact_state: dict = {
+    "running": False,
+    "started_at": None,
+    "finished_at": None,
+    "percent": 0,
+    "stage": "",
+    "main": None,
+    "dns": None,
+    "error": None,
+}
 
 
 def _cleanup_file(path: str) -> None:
@@ -55,28 +83,86 @@ async def restore_backup(file: UploadFile = File(...)):
         raise HTTPException(status_code=400, detail=f"Database restore failed: {e}")
 
 
-@router.post("/prune")
+@router.post("/prune", status_code=202)
 async def prune_expired_data():
-    """Manually trigger retention pruning using current config settings."""
-    def _run():
+    """Trigger batched retention pruning in the background under maintenance_lock."""
+    acquired_event = threading.Event()
+    acquired_ok = [False]
+
+    def _on_total(estimated: int) -> None:
+        with _prune_state_lock:
+            _prune_state["estimated_total"] = estimated
+            if estimated > 0 and _prune_state["percent"] < 5:
+                _prune_state["percent"] = 5
+
+    def _on_progress(_table: str, count: int) -> None:
+        with _prune_state_lock:
+            _prune_state["deleted_so_far"] += count
+            est = _prune_state["estimated_total"]
+            if est > 0:
+                _prune_state["percent"] = min(95, max(5, int((_prune_state["deleted_so_far"] / est) * 95)))
+
+    def _worker() -> None:
         if not maintenance_lock.acquire(blocking=False):
-            raise HTTPException(status_code=409, detail="Maintenance operation already in progress")
+            acquired_event.set()
+            return
+        with _prune_state_lock:
+            _prune_state.update(
+                {
+                    "running": True,
+                    "started_at": utc_now().isoformat(),
+                    "finished_at": None,
+                    "estimated_total": 0,
+                    "deleted_so_far": 0,
+                    "percent": 2,
+                    "deleted": None,
+                    "total_deleted": 0,
+                    "error": None,
+                }
+            )
+        acquired_ok[0] = True
+        acquired_event.set()
         try:
-            return run_retention_prune()
+            deleted = run_retention_prune(on_progress=_on_progress, on_total=_on_total)
+            total = sum(deleted.values())
+            with _prune_state_lock:
+                _prune_state.update(
+                    {
+                        "running": False,
+                        "finished_at": utc_now().isoformat(),
+                        "deleted_so_far": total,
+                        "percent": 100,
+                        "deleted": deleted,
+                        "total_deleted": total,
+                        "error": None,
+                    }
+                )
+        except Exception as e:
+            with _prune_state_lock:
+                _prune_state.update(
+                    {
+                        "running": False,
+                        "finished_at": utc_now().isoformat(),
+                        "error": f"Retention cleanup failed: {e}",
+                    }
+                )
         finally:
             maintenance_lock.release()
 
-    try:
-        deleted = await asyncio.to_thread(_run)
-        return {
-            "status": "success",
-            "deleted": deleted,
-            "total_deleted": sum(deleted.values()),
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Retention cleanup failed: {e}")
+    threading.Thread(target=_worker, daemon=True, name="manual-prune").start()
+    await asyncio.to_thread(acquired_event.wait, 2.0)
+    if not acquired_ok[0]:
+        raise HTTPException(status_code=409, detail="Maintenance operation already in progress")
+
+    with _prune_state_lock:
+        return {"status": "started", **_prune_state}
+
+
+@router.get("/prune/status")
+def get_prune_status():
+    """Return status and live progress of the most recent background retention cleanup."""
+    with _prune_state_lock:
+        return dict(_prune_state)
 
 
 @router.get("/storage")
@@ -88,31 +174,95 @@ async def get_system_storage():
         raise HTTPException(status_code=500, detail=f"Failed to read storage stats: {e}")
 
 
-@router.post("/compact")
+@router.post("/compact", status_code=202)
 async def compact_system_databases():
-    """Compact main and DNS DuckDB files to reclaim unused disk pages."""
-    def _run():
+    """Compact main and DNS DuckDB files in the background under maintenance_lock."""
+    acquired_event = threading.Event()
+    acquired_ok = [False]
+    preflight_error: list[Exception | None] = [None]
+
+    def _on_progress(percent: int, stage: str) -> None:
+        with _compact_state_lock:
+            _compact_state["percent"] = max(0, min(100, percent))
+            _compact_state["stage"] = stage
+
+    def _worker() -> None:
         if not maintenance_lock.acquire(blocking=False):
-            raise HTTPException(status_code=409, detail="Maintenance operation already in progress")
+            acquired_event.set()
+            return
         try:
-            return compact_databases()
+            check_compact_preflight()
+        except Exception as e:
+            preflight_error[0] = e
+            maintenance_lock.release()
+            acquired_event.set()
+            return
+
+        with _compact_state_lock:
+            _compact_state.update(
+                {
+                    "running": True,
+                    "started_at": utc_now().isoformat(),
+                    "finished_at": None,
+                    "percent": 5,
+                    "stage": "Starting compaction",
+                    "main": None,
+                    "dns": None,
+                    "error": None,
+                }
+            )
+        acquired_ok[0] = True
+        acquired_event.set()
+        try:
+            stats = compact_databases(on_progress=_on_progress)
+            with _compact_state_lock:
+                _compact_state.update(
+                    {
+                        "running": False,
+                        "finished_at": utc_now().isoformat(),
+                        "percent": 100,
+                        "stage": "Complete",
+                        "main": stats.get("main"),
+                        "dns": stats.get("dns"),
+                        "error": None,
+                    }
+                )
+        except Exception as e:
+            with _compact_state_lock:
+                _compact_state.update(
+                    {
+                        "running": False,
+                        "finished_at": utc_now().isoformat(),
+                        "error": f"Database compaction failed: {e}",
+                    }
+                )
         finally:
             maintenance_lock.release()
 
-    try:
-        stats = await asyncio.to_thread(_run)
-        return {"status": "success", **stats}
-    except HTTPException:
-        raise
-    except FileNotFoundError as e:
-        raise HTTPException(status_code=404, detail=str(e))
-    except InsufficientDiskSpaceError as e:
-        raise HTTPException(status_code=507, detail=str(e))
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Database compaction failed: {e}")
+    threading.Thread(target=_worker, daemon=True, name="manual-compact").start()
+    await asyncio.to_thread(acquired_event.wait, 2.0)
+    if preflight_error[0] is not None:
+        err = preflight_error[0]
+        if isinstance(err, FileNotFoundError):
+            raise HTTPException(status_code=404, detail=str(err))
+        if isinstance(err, InsufficientDiskSpaceError):
+            raise HTTPException(status_code=507, detail=str(err))
+        raise HTTPException(status_code=500, detail=f"Database compaction failed: {err}")
+    if not acquired_ok[0]:
+        raise HTTPException(status_code=409, detail="Maintenance operation already in progress")
+
+    with _compact_state_lock:
+        return {"status": "started", **_compact_state}
+
+
+@router.get("/compact/status")
+def get_compact_status():
+    """Return status and progress percentage of the most recent background compaction."""
+    with _compact_state_lock:
+        return dict(_compact_state)
 
 @router.get("/constants")
-async def get_constants():
+def get_constants():
     """
     Returns unified constants for the UI to ensure consistency across platforms.
     """

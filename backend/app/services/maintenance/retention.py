@@ -118,11 +118,52 @@ def _rollup_telemetry_hourly(conn, raw_cutoff, hourly_cutoff) -> None:
     )
 
 
-def rollup_and_prune_dns(conn_dns, dns_days: int, now=None) -> tuple[int, int, int]:
+def _delete_in_day_batches(
+    conn,
+    table: str,
+    ts_col: str,
+    cutoff,
+    commit_fn=None,
+    on_progress=None,
+) -> int:
+    """Delete expired rows in 1-day timestamp chunks to keep DuckDB WAL/memory bounded."""
+    row = conn.execute(
+        f"SELECT MIN({ts_col}), CAST(? AS TIMESTAMP) FROM {table} WHERE {ts_col} < ?",
+        [cutoff, cutoff],
+    ).fetchone()
+    if not row or row[0] is None:
+        return 0
+
+    cursor, end_ts = row[0], row[1]
+    total = 0
+    while cursor < end_ts:
+        batch_end = min(cursor + timedelta(days=1), end_ts)
+        batch_del = _delete_count(
+            conn,
+            f"DELETE FROM {table} WHERE {ts_col} < ?",
+            [batch_end],
+        )
+        if batch_del > 0:
+            total += batch_del
+            if commit_fn is not None:
+                commit_fn()
+            if on_progress is not None:
+                on_progress(table, batch_del)
+        cursor = batch_end
+    return total
+
+
+def rollup_and_prune_dns(
+    conn_dns,
+    dns_days: int,
+    now=None,
+    commit_each_batch: bool = False,
+    on_progress=None,
+) -> tuple[int, int, int]:
     """
     Roll expired dns_logs into dns_device_hourly (completed hours within hourly retention),
-    delete expired raw dns_logs, prune old dns_device_hourly rows, and remove orphan
-    dns_domains no longer referenced by dns_logs.
+    delete expired raw dns_logs in 1-day batches, prune old dns_device_hourly rows, and
+    remove orphan dns_domains no longer referenced by dns_logs.
     Returns (deleted_raw_logs, deleted_hourly_rows, deleted_orphan_domains).
     """
     if dns_days <= 0:
@@ -132,54 +173,130 @@ def rollup_and_prune_dns(conn_dns, dns_days: int, now=None) -> tuple[int, int, i
         raw_cutoff = _sql_hour_cutoff(conn_dns, now - timedelta(days=dns_days))
         hourly_cutoff = _sql_hour_cutoff(conn_dns, now - timedelta(days=max(HOURLY_DNS_MIN_DAYS, dns_days)))
 
-        conn_dns.execute(
-            """
-            INSERT INTO dns_device_hourly (hour, device_id, total_queries, blocked_queries, avg_response_ms)
-            SELECT
-                date_trunc('hour', timestamp) AS hour,
-                COALESCE(device_id, '') AS device_id,
-                COUNT(*) AS total_queries,
-                COUNT(CASE WHEN is_blocked = TRUE THEN 1 END) AS blocked_queries,
-                AVG(response_time) AS avg_response_ms
-            FROM dns_logs
-            WHERE timestamp < ? AND timestamp >= ?
-            GROUP BY COALESCE(device_id, ''), date_trunc('hour', timestamp)
-            ON CONFLICT (device_id, hour) DO UPDATE SET
-                avg_response_ms = (
-                    (COALESCE(dns_device_hourly.avg_response_ms, 0) * dns_device_hourly.total_queries)
-                    + (COALESCE(EXCLUDED.avg_response_ms, 0) * EXCLUDED.total_queries)
-                ) / NULLIF(dns_device_hourly.total_queries + EXCLUDED.total_queries, 0),
-                total_queries = dns_device_hourly.total_queries + EXCLUDED.total_queries,
-                blocked_queries = dns_device_hourly.blocked_queries + EXCLUDED.blocked_queries
-            """,
-            [raw_cutoff, hourly_cutoff],
-        )
-        raw_deleted = _delete_count(conn_dns, "DELETE FROM dns_logs WHERE timestamp < ?", [raw_cutoff])
+        min_row = conn_dns.execute(
+            "SELECT MIN(timestamp) FROM dns_logs WHERE timestamp < ?",
+            [raw_cutoff],
+        ).fetchone()
+        raw_deleted = 0
+        if min_row and min_row[0] is not None:
+            cursor = min_row[0]
+            while cursor < raw_cutoff:
+                batch_end = min(cursor + timedelta(days=1), raw_cutoff)
+                if batch_end > hourly_cutoff:
+                    conn_dns.execute(
+                        """
+                        INSERT INTO dns_device_hourly (hour, device_id, total_queries, blocked_queries, avg_response_ms)
+                        SELECT
+                            date_trunc('hour', timestamp) AS hour,
+                            COALESCE(device_id, '') AS device_id,
+                            COUNT(*) AS total_queries,
+                            COUNT(CASE WHEN is_blocked = TRUE THEN 1 END) AS blocked_queries,
+                            AVG(response_time) AS avg_response_ms
+                        FROM dns_logs
+                        WHERE timestamp < ? AND timestamp >= ?
+                        GROUP BY COALESCE(device_id, ''), date_trunc('hour', timestamp)
+                        ON CONFLICT (device_id, hour) DO UPDATE SET
+                            avg_response_ms = (
+                                (COALESCE(dns_device_hourly.avg_response_ms, 0) * dns_device_hourly.total_queries)
+                                + (COALESCE(EXCLUDED.avg_response_ms, 0) * EXCLUDED.total_queries)
+                            ) / NULLIF(dns_device_hourly.total_queries + EXCLUDED.total_queries, 0),
+                            total_queries = dns_device_hourly.total_queries + EXCLUDED.total_queries,
+                            blocked_queries = dns_device_hourly.blocked_queries + EXCLUDED.blocked_queries
+                        """,
+                        [batch_end, hourly_cutoff],
+                    )
+                batch_del = _delete_count(
+                    conn_dns, "DELETE FROM dns_logs WHERE timestamp < ?", [batch_end]
+                )
+                if batch_del > 0:
+                    raw_deleted += batch_del
+                    if commit_each_batch:
+                        commit_dns()
+                    if on_progress is not None:
+                        on_progress("dns_logs", batch_del)
+                cursor = batch_end
+
         hourly_deleted = _delete_count(
             conn_dns, "DELETE FROM dns_device_hourly WHERE hour < ?", [hourly_cutoff]
         )
+        if hourly_deleted > 0 and on_progress is not None:
+            on_progress("dns_device_hourly", hourly_deleted)
         orphan_domains = 0
         if raw_deleted > 0:
             orphan_domains = _delete_count(
                 conn_dns,
-                "DELETE FROM dns_domains WHERE id NOT IN (SELECT DISTINCT domain_id FROM dns_logs WHERE domain_id IS NOT NULL)",
+                """
+                DELETE FROM dns_domains
+                WHERE NOT EXISTS (
+                    SELECT 1 FROM dns_logs WHERE dns_logs.domain_id = dns_domains.id
+                )
+                """,
                 [],
             )
+            if orphan_domains > 0 and on_progress is not None:
+                on_progress("dns_domains", orphan_domains)
         return (raw_deleted, hourly_deleted, orphan_domains)
 
 
-def run_retention_prune() -> dict[str, int]:
+def _estimate_expired_total(conn, cfg: dict[str, int], now) -> int:
+    """Fast vectorized count of expired rows across main + DNS DBs for progress %."""
+    total = 0
+    if cfg["retention_scans_days"] > 0:
+        cutoff = now - timedelta(days=cfg["retention_scans_days"])
+        total += _delete_count(
+            conn,
+            "SELECT COUNT(*) FROM scan_results WHERE scan_id IN (SELECT id FROM scans WHERE status NOT IN ('running', 'queued') AND COALESCE(finished_at, created_at) < ?)",
+            [cutoff],
+        )
+        total += _delete_count(
+            conn,
+            "SELECT COUNT(*) FROM scans WHERE status NOT IN ('running', 'queued') AND COALESCE(finished_at, created_at) < ?",
+            [cutoff],
+        )
+    if cfg["retention_status_history_days"] > 0:
+        cutoff = now - timedelta(days=cfg["retention_status_history_days"])
+        total += _delete_count(conn, "SELECT COUNT(*) FROM device_status_history WHERE changed_at < ?", [cutoff])
+    if cfg["retention_history_days"] > 0:
+        hourly_cutoff = _sql_hour_cutoff(conn, now - timedelta(days=cfg["retention_history_days"]))
+        raw_cutoff = (
+            _sql_hour_cutoff(conn, now - timedelta(days=RAW_TELEMETRY_ROLLUP_DAYS))
+            if cfg["retention_history_days"] > RAW_TELEMETRY_ROLLUP_DAYS
+            else hourly_cutoff
+        )
+        total += _delete_count(conn, "SELECT COUNT(*) FROM device_traffic_history WHERE timestamp < ?", [raw_cutoff])
+        total += _delete_count(conn, "SELECT COUNT(*) FROM wifi_signal_history WHERE timestamp < ?", [raw_cutoff])
+        total += _delete_count(conn, "SELECT COUNT(*) FROM device_traffic_hourly WHERE hour < ?", [hourly_cutoff])
+        total += _delete_count(conn, "SELECT COUNT(*) FROM wifi_signal_hourly WHERE hour < ?", [hourly_cutoff])
+    if cfg["retention_notifications_days"] > 0:
+        cutoff = now - timedelta(days=cfg["retention_notifications_days"])
+        total += _delete_count(conn, "SELECT COUNT(*) FROM notifications WHERE created_at < ?", [cutoff])
+
+    dns_days = cfg["retention_dns_days"]
+    dns_db_path = Path(get_settings().db_path).parent / "dns_logs.duckdb"
+    if dns_days > 0 and dns_db_path.exists():
+        conn_dns = get_dns_connection()
+        try:
+            raw_cutoff = _sql_hour_cutoff(conn_dns, now - timedelta(days=dns_days))
+            hourly_cutoff = _sql_hour_cutoff(conn_dns, now - timedelta(days=max(HOURLY_DNS_MIN_DAYS, dns_days)))
+            total += _delete_count(conn_dns, "SELECT COUNT(*) FROM dns_logs WHERE timestamp < ?", [raw_cutoff])
+            total += _delete_count(conn_dns, "SELECT COUNT(*) FROM dns_device_hourly WHERE hour < ?", [hourly_cutoff])
+        finally:
+            conn_dns.close()
+    return total
+
+
+def run_retention_prune(on_progress=None, on_total=None) -> dict[str, int]:
     """
     Roll up telemetry & DNS logs into hourly buckets and prune expired records
-    across scans, status history, telemetry, notifications, and DNS logs.
+    across scans, status history, telemetry, notifications, and DNS logs in daily batches.
     Runs CHECKPOINT on modified DBs. A retention value of 0 disables pruning
     for that category. Returns deleted row counts per table.
     """
     with maintenance_lock:
-        return _run_retention_prune_locked()
+        return _run_retention_prune_locked(on_progress=on_progress, on_total=on_total)
 
 
-def _run_retention_prune_locked() -> dict[str, int]:
+def _run_retention_prune_locked(on_progress=None, on_total=None) -> dict[str, int]:
     deleted = {
         "scans": 0,
         "scan_results": 0,
@@ -198,6 +315,12 @@ def _run_retention_prune_locked() -> dict[str, int]:
     conn = get_connection()
     try:
         cfg = get_retention_config(conn)
+        if on_total is not None:
+            on_total(_estimate_expired_total(conn, cfg, now))
+
+        def _notify(tbl: str, count: int) -> None:
+            if count > 0 and on_progress is not None:
+                on_progress(tbl, count)
 
         scans_days = cfg["retention_scans_days"]
         if scans_days > 0:
@@ -214,6 +337,7 @@ def _run_retention_prune_locked() -> dict[str, int]:
                 """,
                 [cutoff],
             )
+            _notify("scan_results", deleted["scan_results"])
             deleted["scans"] = _delete_count(
                 conn,
                 """
@@ -223,6 +347,7 @@ def _run_retention_prune_locked() -> dict[str, int]:
                 """,
                 [cutoff],
             )
+            _notify("scans", deleted["scans"])
 
         status_days = cfg["retention_status_history_days"]
         if status_days > 0:
@@ -230,6 +355,7 @@ def _run_retention_prune_locked() -> dict[str, int]:
             deleted["device_status_history"] = _delete_count(
                 conn, "DELETE FROM device_status_history WHERE changed_at < ?", [cutoff]
             )
+            _notify("device_status_history", deleted["device_status_history"])
 
         history_days = cfg["retention_history_days"]
         if history_days > 0:
@@ -240,18 +366,20 @@ def _run_retention_prune_locked() -> dict[str, int]:
             else:
                 raw_cutoff = hourly_cutoff
 
-            deleted["device_traffic_history"] = _delete_count(
-                conn, "DELETE FROM device_traffic_history WHERE timestamp < ?", [raw_cutoff]
+            deleted["device_traffic_history"] = _delete_in_day_batches(
+                conn, "device_traffic_history", "timestamp", raw_cutoff, commit_fn=commit, on_progress=on_progress
             )
-            deleted["wifi_signal_history"] = _delete_count(
-                conn, "DELETE FROM wifi_signal_history WHERE timestamp < ?", [raw_cutoff]
+            deleted["wifi_signal_history"] = _delete_in_day_batches(
+                conn, "wifi_signal_history", "timestamp", raw_cutoff, commit_fn=commit, on_progress=on_progress
             )
             deleted["device_traffic_hourly"] = _delete_count(
                 conn, "DELETE FROM device_traffic_hourly WHERE hour < ?", [hourly_cutoff]
             )
+            _notify("device_traffic_hourly", deleted["device_traffic_hourly"])
             deleted["wifi_signal_hourly"] = _delete_count(
                 conn, "DELETE FROM wifi_signal_hourly WHERE hour < ?", [hourly_cutoff]
             )
+            _notify("wifi_signal_hourly", deleted["wifi_signal_hourly"])
 
         notif_days = cfg["retention_notifications_days"]
         if notif_days > 0:
@@ -259,6 +387,7 @@ def _run_retention_prune_locked() -> dict[str, int]:
             deleted["notifications"] = _delete_count(
                 conn, "DELETE FROM notifications WHERE created_at < ?", [cutoff]
             )
+            _notify("notifications", deleted["notifications"])
 
         main_deleted = sum(
             v for k, v in deleted.items() if k not in ("dns_logs", "dns_device_hourly", "dns_domains")
@@ -281,7 +410,13 @@ def _run_retention_prune_locked() -> dict[str, int]:
     if dns_days > 0 and dns_db_path.exists():
         conn_dns = get_dns_connection()
         try:
-            raw_del, hourly_del, domain_del = rollup_and_prune_dns(conn_dns, dns_days, now=now)
+            raw_del, hourly_del, domain_del = rollup_and_prune_dns(
+                conn_dns,
+                dns_days,
+                now=now,
+                commit_each_batch=True,
+                on_progress=on_progress,
+            )
             deleted["dns_logs"] = raw_del
             deleted["dns_device_hourly"] = hourly_del
             deleted["dns_domains"] = domain_del
