@@ -1,14 +1,18 @@
-# 🛡️ IPLoom — Home Network Management System
+<p align="center">
+  <img src="./.github/assets/hero.jpg" alt="IPLoom — Home Network Management System" width="100%" />
+</p>
 
-[![Build, Test & Publish](https://github.com/IPLoom/IPLoom-Home-Network-Management-System/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/IPLoom/IPLoom-Home-Network-Management-System/actions/workflows/docker-publish.yml)
-[![Version](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FIPLoom%2FIPLoom-Home-Network-Management-System%2Fmaster%2FVERSION&search=(.*)&replace=v%241&label=version&color=2563eb)](./VERSION)
-[![GHCR](https://img.shields.io/badge/ghcr.io-iploom%2Fiploom-0ea5e9?logo=github)](https://github.com/IPLoom/IPLoom-Home-Network-Management-System/pkgs/container/iploom)
-[![Platforms](https://img.shields.io/badge/platforms-linux%2Famd64%20%7C%20linux%2Farm64-10b981)](https://github.com/IPLoom/IPLoom-Home-Network-Management-System/pkgs/container/iploom)
-[![Docs](https://img.shields.io/badge/docs-iploom.github.io-6366f1)](https://iploom.github.io)
+<p align="center">
+  <a href="https://github.com/IPLoom/IPLoom-Home-Network-Management-System/actions/workflows/docker-publish.yml"><img src="https://github.com/IPLoom/IPLoom-Home-Network-Management-System/actions/workflows/docker-publish.yml/badge.svg" alt="Build, Test & Publish" /></a>
+  <a href="./VERSION"><img src="https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2FIPLoom%2FIPLoom-Home-Network-Management-System%2Fmaster%2FVERSION&search=(.*)&replace=v%241&label=version&color=2563eb" alt="Version" /></a>
+  <a href="https://github.com/IPLoom/IPLoom-Home-Network-Management-System/pkgs/container/iploom"><img src="https://img.shields.io/badge/ghcr.io-iploom%2Fiploom-0ea5e9?logo=github" alt="GHCR" /></a>
+  <a href="https://github.com/IPLoom/IPLoom-Home-Network-Management-System/pkgs/container/iploom"><img src="https://img.shields.io/badge/platforms-linux%2Famd64%20%7C%20linux%2Farm64-10b981" alt="Platforms" /></a>
+  <a href="https://iploom.readthedocs.io/en/latest/?badge=latest"><img src="https://readthedocs.org/projects/iploom/badge/?version=latest" alt="Documentation Status" /></a>
+</p>
 
 Self-hosted home network discovery, device classification, DNS & traffic analytics, and internet access control suite — engineered for low-power Linux & Raspberry Pi (ARM64) hosts.
 
-📖 **Full Documentation:** [iploom.github.io](https://iploom.github.io)
+📖 **Full Documentation:** [iploom.readthedocs.io](https://iploom.readthedocs.io/)
 
 ---
 
@@ -91,6 +95,6 @@ pytest ../Test-Suite -q
 
 ## 📚 Resources
 
-- **Documentation Hub**: [iploom.github.io](https://iploom.github.io)
+- **Documentation Hub**: [iploom.readthedocs.io](https://iploom.readthedocs.io/)
 - **Live Swagger API Docs**: `http://<host>:8000/docs`
-- **Project Management (Backlog & ADRs)**: [`iploom.github.io/docs/management/`](https://github.com/IPLoom/iploom.github.io/tree/master/docs/management)
+- **Project Management (Backlog & ADRs)**: [`IPLoom/docs/management/`](https://github.com/IPLoom/docs/tree/master/docs/management)
