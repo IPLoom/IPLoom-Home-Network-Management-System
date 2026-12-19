@@ -64,6 +64,9 @@ jobs:
     needs: test
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
     steps:
       - name: Check out the repo
         uses: actions/checkout@v4
@@ -110,3 +113,18 @@ jobs:
             VITE_APP_VERSION=v${{ steps.get_version.outputs.VERSION }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.get_version.outputs.VERSION }}
+        run: |
+          TAG="v${VERSION}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; skipping."
+          else
+            gh release create "$TAG" \
+              --title "IPLoom $TAG" \
+              --generate-notes \
+              --notes "$(printf '### Docker Image\n\n```bash\ndocker pull ghcr.io/iploom/iploom:%s\n```\n' "$VERSION")"
+          fi
