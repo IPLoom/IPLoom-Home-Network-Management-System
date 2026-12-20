@@ -43,13 +43,20 @@ async def handle_queued_scans(cleanup=False):
         try:
             now = utc_now()
             
+            stale_updated = False
             if cleanup:
-                # Re-clean stale scans (interrupted)
+                # Re-clean stale scans (interrupted) only if any exist (avoid idle writes on RPi)
                 stale_cutoff = now - timedelta(minutes=20)
-                conn.execute(
-                    "UPDATE scans SET status='error', finished_at=?, error_message='Job timed out or interrupted' WHERE status='running' AND started_at < ?", 
-                    [now, stale_cutoff]
-                )
+                stale_exists = conn.execute(
+                    "SELECT 1 FROM scans WHERE status='running' AND started_at < ? LIMIT 1",
+                    [stale_cutoff],
+                ).fetchone()
+                if stale_exists:
+                    conn.execute(
+                        "UPDATE scans SET status='error', finished_at=?, error_message='Job timed out or interrupted' WHERE status='running' AND started_at < ?",
+                        [now, stale_cutoff],
+                    )
+                    stale_updated = True
             
             # One scan at a time for stability on Pi
             row = conn.execute(
@@ -59,9 +66,9 @@ async def handle_queued_scans(cleanup=False):
             if row:
                 conn.execute("UPDATE scans SET status='running', started_at=? WHERE id=?", [now, row[0]])
 
-            if row or cleanup:
+            if row or stale_updated:
                 from app.core.db import commit
-                commit()
+                commit(conn)
             return row
         finally:
             conn.close()

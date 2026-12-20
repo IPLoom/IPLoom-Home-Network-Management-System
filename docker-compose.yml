@@ -13,6 +13,8 @@ services:
       DB_SCHEMA_PATH: app/schema.sql
       DB_INIT_MODE: create
       DUCKDB_THREADS: "1"
+      DUCKDB_MEMORY_LIMIT: 256MB
+      DUCKDB_DNS_MEMORY_LIMIT: 128MB
       WORKERS: "1"
     volumes:
       # Single persistent bind mount for DuckDB, DNS DB, .secret_key, assets, and system.jsonl

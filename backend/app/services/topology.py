@@ -38,13 +38,16 @@ class TopologyService:
             block_counts = {}
             try:
                 dns_conn = get_dns_connection()
-                dns_rows = dns_conn.execute("""
-                    SELECT device_id, COUNT(*) 
-                    FROM dns_logs 
-                    WHERE is_blocked = TRUE AND timestamp >= current_timestamp - interval '1 hour'
-                    GROUP BY device_id
-                """).fetchall()
-                block_counts = {r[0]: r[1] for r in dns_rows}
+                try:
+                    dns_rows = dns_conn.execute("""
+                        SELECT device_id, COUNT(*) 
+                        FROM dns_logs 
+                        WHERE is_blocked = TRUE AND timestamp >= current_timestamp - interval '1 hour'
+                        GROUP BY device_id
+                    """).fetchall()
+                    block_counts = {r[0]: r[1] for r in dns_rows}
+                finally:
+                    dns_conn.close()
             except Exception as e:
                 logger.warning(f"Failed to fetch DNS block counts for topology: {e}")
             

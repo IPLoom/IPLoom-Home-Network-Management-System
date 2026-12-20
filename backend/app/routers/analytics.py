@@ -79,7 +79,7 @@ def get_traffic_analytics(range: str = "24h"):
         conn.close()
 
 @router.get("/top-devices")
-def get_top_devices(range: str = "24h", limit: int = 5):
+def get_top_devices(range: str = "24h", limit: int = Query(5, ge=1, le=100)):
     """
     Returns top consumers by total usage in the time window.
     """
@@ -121,7 +121,7 @@ def get_top_devices(range: str = "24h", limit: int = 5):
         conn.close()
 
 @router.get("/usage-details")
-def get_usage_details(range: str = "24h", page: int = 1, limit: int = 10):
+def get_usage_details(range: str = "24h", page: int = Query(1, ge=1), limit: int = Query(10, ge=1, le=200)):
     """
     Returns paginated device usage details.
     """
@@ -444,7 +444,7 @@ def get_dns_traffic_chart(range: str = "24h"):
         conn.close()
 
 @router.get("/dns/top-domains")
-def get_dns_top_domains(range: str = "24h", limit: int = 10, offset: int = 0, type: str = "all"):
+def get_dns_top_domains(range: str = "24h", limit: int = Query(10, ge=1, le=200), offset: int = Query(0, ge=0), type: str = "all"):
     """
     Top queried domains. type: 'all', 'blocked', 'allowed'
     """
@@ -473,18 +473,20 @@ def get_dns_top_domains(range: str = "24h", limit: int = 10, offset: int = 0, ty
         """, [start_time, end_time, limit, offset]).fetchall()
         
         # Resolve names for top devices
-        conn_main = get_connection()
         device_ids = list(set(r[3] for r in rows if r[3]))
         device_map = {}
         if device_ids:
-            # Simple list query
-            dev_rows = conn_main.execute(f"SELECT id, name, display_name, icon, device_type FROM devices WHERE id IN ({','.join(['?']*len(device_ids))})", device_ids).fetchall()
-            for dr in dev_rows:
-                device_map[dr[0]] = {
-                    "name": dr[2] or dr[1],
-                    "icon": dr[3],
-                    "type": dr[4]
-                }
+            conn_main = get_connection()
+            try:
+                dev_rows = conn_main.execute(f"SELECT id, name, display_name, icon, device_type FROM devices WHERE id IN ({','.join(['?']*len(device_ids))})", device_ids).fetchall()
+                for dr in dev_rows:
+                    device_map[dr[0]] = {
+                        "name": dr[2] or dr[1],
+                        "icon": dr[3],
+                        "type": dr[4]
+                    }
+            finally:
+                conn_main.close()
 
         return [{
             "domain": r[0], 
@@ -498,9 +500,11 @@ def get_dns_top_domains(range: str = "24h", limit: int = 10, offset: int = 0, ty
     except Exception as e:
         logger.error(f"DNS Top Domains Error: {e}")
         return []
+    finally:
+        conn.close()
 
 @router.get("/dns/top-clients")
-def get_dns_top_clients(range: str = "24h", limit: int = 10, offset: int = 0):
+def get_dns_top_clients(range: str = "24h", limit: int = Query(10, ge=1, le=200), offset: int = Query(0, ge=0)):
     """
     Top clients by query volume.
     """
@@ -524,25 +528,22 @@ def get_dns_top_clients(range: str = "24h", limit: int = 10, offset: int = 0):
             LIMIT ? OFFSET ?
         """, [start_time, end_time, limit, offset]).fetchall()
         
-        # Resolve names
-        results = []
+        # Batch-resolve device names (avoid N+1 queries)
+        dev_ids = list({r[0] for r in rows if r[0]})
         device_cache = {}
-        
+        if dev_ids:
+            placeholders = ",".join(["?"] * len(dev_ids))
+            d_rows = conn_main.execute(
+                f"SELECT id, name, display_name FROM devices WHERE id IN ({placeholders})",
+                dev_ids,
+            ).fetchall()
+            for dr in d_rows:
+                device_cache[dr[0]] = dr[2] or dr[1]
+
+        results = []
         for r in rows:
-            dev_id = r[0]
-            ip = r[1]
-            count = r[2]
-            name = ip 
-            
-            if dev_id:
-                if dev_id not in device_cache:
-                    d_row = conn_main.execute("SELECT name, display_name FROM devices WHERE id = ?", [dev_id]).fetchone()
-                    if d_row:
-                        device_cache[dev_id] = d_row[1] or d_row[0]
-                
-                if dev_id in device_cache:
-                    name = device_cache[dev_id]
-            
+            dev_id, ip, count = r[0], r[1], r[2]
+            name = device_cache.get(dev_id) or ip
             results.append({"name": name, "count": count, "device_id": dev_id})
             
         return results
@@ -550,6 +551,7 @@ def get_dns_top_clients(range: str = "24h", limit: int = 10, offset: int = 0):
         logger.error(f"DNS Top Clients Error: {e}")
         return []
     finally:
+        conn_dns.close()
         conn_main.close()
 
 def get_date_range(range_str: str, now: Optional[datetime] = None):
@@ -585,20 +587,20 @@ def get_date_range(range_str: str, now: Optional[datetime] = None):
         bucket = "1 week"
         trunc = "week" # DuckDB supports week? Yes uses isodow or similar, but date_trunc('week',...) works usually
     elif range_str == "mtd":
-        start = datetime(now.year, now.month, 1)
+        start = datetime(now.year, now.month, 1, tzinfo=now.tzinfo)
         bucket = "1 day"
         trunc = "day"
     elif range_str == "last_month":
         # First day of this month
-        this_month_first = datetime(now.year, now.month, 1)
+        this_month_first = datetime(now.year, now.month, 1, tzinfo=now.tzinfo)
         # Last day of prev month = this_month_first - resolution
         end = this_month_first - timedelta(seconds=1)
         # First day of prev month
-        start = datetime(end.year, end.month, 1)
+        start = datetime(end.year, end.month, 1, tzinfo=now.tzinfo)
         bucket = "1 day"
         trunc = "day"
     elif range_str == "ytd":
-        start = datetime(now.year, 1, 1)
+        start = datetime(now.year, 1, 1, tzinfo=now.tzinfo)
         bucket = "1 month"
         trunc = "month" # date_trunc('month',...)
     elif range_str == "1y":
@@ -606,7 +608,7 @@ def get_date_range(range_str: str, now: Optional[datetime] = None):
         bucket = "1 month"
         trunc = "month"
     elif range_str == "all":
-        start = datetime(2020, 1, 1) # Arbitrary old date
+        start = datetime(2020, 1, 1, tzinfo=now.tzinfo) # Arbitrary old date
         bucket = "1 month"
         trunc = "month"
 
@@ -694,7 +696,7 @@ def get_device_dns_logs_count(device_id: str):
         conn_main.close()
 
 @router.get("/dns/logs/{device_id}")
-def get_device_dns_logs(device_id: str, limit: int = 50, offset: int = 0):
+def get_device_dns_logs(device_id: str, limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)):
     """
     Returns recent DNS queries for a specific device.
     """
@@ -768,7 +770,7 @@ def get_dns_query_types(range: str = "24h"):
         conn.close()
 
 @router.get("/dns/risky-devices")
-def get_dns_risky_devices(range: str = "24h", limit: int = 5):
+def get_dns_risky_devices(range: str = "24h", limit: int = Query(5, ge=1, le=100)):
     """
     Returns devices with the highest DNS block rates.
     """
@@ -800,17 +802,27 @@ def get_dns_risky_devices(range: str = "24h", limit: int = 5):
             LIMIT ?
         """, [start_time, end_time, start_time, end_time, limit]).fetchall()
         
+        dev_ids = list({r[0] for r in rows if r[0]})
+        dev_map = {}
+        if dev_ids:
+            placeholders = ",".join(["?"] * len(dev_ids))
+            d_rows = conn_main.execute(
+                f"SELECT id, name, display_name, icon, ip FROM devices WHERE id IN ({placeholders})",
+                dev_ids,
+            ).fetchall()
+            for dr in d_rows:
+                dev_map[dr[0]] = (dr[2] or dr[1], dr[3], dr[4])
+
         results = []
         for r in rows:
             dev_id, total, blocked = r
-            # Resolve name
-            d_row = conn_main.execute("SELECT name, display_name, icon, ip FROM devices WHERE id = ?", [dev_id]).fetchone()
-            if d_row:
+            info = dev_map.get(dev_id)
+            if info:
                 results.append({
                     "id": dev_id,
-                    "name": d_row[1] or d_row[0],
-                    "icon": d_row[2],
-                    "ip": d_row[3],
+                    "name": info[0],
+                    "icon": info[1],
+                    "ip": info[2],
                     "total": total,
                     "blocked": blocked,
                     "block_rate": round((blocked / total * 100), 1) if total > 0 else 0
@@ -835,26 +847,42 @@ def get_analytics_summary():
     start_24h = now - timedelta(hours=24)
     
     try:
-        # 1. Traffic Totals
+        # 1. Traffic Totals (raw + hourly rollups)
         traffic_row = conn_main.execute("""
             SELECT SUM(down_rate), SUM(up_rate)
-            FROM device_traffic_history
-            WHERE timestamp >= ?
-        """, [start_24h]).fetchone()
+            FROM (
+                SELECT down_rate, up_rate FROM device_traffic_hourly WHERE hour >= ?
+                UNION ALL
+                SELECT down_rate, up_rate FROM device_traffic_history WHERE timestamp >= ?
+            ) t
+        """, [start_24h, start_24h]).fetchone()
         
-        # 2. DNS Totals
+        # 2. DNS Totals (raw + hourly rollups)
         dns_row = conn_dns.execute("""
-            SELECT 
-                COUNT(*), 
-                COUNT(CASE WHEN is_blocked = TRUE THEN 1 END),
-                MODE(device_id)
-            FROM dns_logs
-            WHERE timestamp >= ?
-        """, [start_24h]).fetchone()
+            SELECT COALESCE(SUM(total_queries), 0), COALESCE(SUM(blocked_queries), 0)
+            FROM (
+                SELECT total_queries, blocked_queries FROM dns_device_hourly WHERE hour >= ?
+                UNION ALL
+                SELECT 1 AS total_queries, CASE WHEN is_blocked = TRUE THEN 1 ELSE 0 END AS blocked_queries
+                FROM dns_logs WHERE timestamp >= ?
+            ) d
+        """, [start_24h, start_24h]).fetchone()
+
+        top_client_row = conn_dns.execute("""
+            SELECT device_id
+            FROM (
+                SELECT device_id, total_queries AS cnt FROM dns_device_hourly WHERE hour >= ? AND device_id IS NOT NULL AND device_id != ''
+                UNION ALL
+                SELECT device_id, 1 AS cnt FROM dns_logs WHERE timestamp >= ? AND device_id IS NOT NULL AND device_id != ''
+            ) c
+            GROUP BY device_id
+            ORDER BY SUM(cnt) DESC
+            LIMIT 1
+        """, [start_24h, start_24h]).fetchone()
         
         total_queries = dns_row[0] or 0
         blocked_queries = dns_row[1] or 0
-        top_client_id = dns_row[2]
+        top_client_id = top_client_row[0] if top_client_row else None
         
         top_client_name = "None"
         if top_client_id:
@@ -882,7 +910,7 @@ def get_analytics_summary():
         conn_main.close()
 
 @router.get("/dns/logs")
-def get_global_dns_logs(limit: int = 50, page: int = 1, search: Optional[str] = None, is_blocked: Optional[bool] = None):
+def get_global_dns_logs(limit: int = Query(50, ge=1, le=500), page: int = Query(1, ge=1), search: Optional[str] = None, is_blocked: Optional[bool] = None):
     """
     Returns paginated global DNS query logs.
     """
@@ -978,7 +1006,7 @@ def get_global_dns_logs(limit: int = 50, page: int = 1, search: Optional[str] = 
         conn_main.close()
 
 @router.get("/security/untrusted")
-def get_security_untrusted(page: int = 1, limit: int = 10):
+def get_security_untrusted(page: int = Query(1, ge=1), limit: int = Query(10, ge=1, le=200)):
     conn = get_connection()
     try:
         offset = (page - 1) * limit
@@ -1000,7 +1028,7 @@ def get_security_untrusted(page: int = 1, limit: int = 10):
         conn.close()
 
 @router.get("/security/blocked")
-def get_security_blocked(page: int = 1, limit: int = 10):
+def get_security_blocked(page: int = Query(1, ge=1), limit: int = Query(10, ge=1, le=200)):
     conn = get_connection()
     try:
         offset = (page - 1) * limit
@@ -1024,7 +1052,7 @@ def get_security_blocked(page: int = 1, limit: int = 10):
         conn.close()
 
 @router.get("/security/new-devices")
-def get_security_new_devices(page: int = 1, limit: int = 10):
+def get_security_new_devices(page: int = Query(1, ge=1), limit: int = Query(10, ge=1, le=200)):
     conn = get_connection()
     try:
         offset = (page - 1) * limit
@@ -1049,7 +1077,7 @@ def get_security_new_devices(page: int = 1, limit: int = 10):
         conn.close()
 
 @router.get("/security/risky-ports")
-def get_security_risky_ports(page: int = 1, limit: int = 10):
+def get_security_risky_ports(page: int = Query(1, ge=1), limit: int = Query(10, ge=1, le=200)):
     conn = get_connection()
     try:
         offset = (page - 1) * limit

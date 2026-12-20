@@ -68,8 +68,6 @@ class AuditScanner(BaseScanner):
             try:
                 stdout, stderr = await asyncio.wait_for(process.communicate(), timeout=_NMAP_TIMEOUT_SECONDS)
             except asyncio.TimeoutError:
-                process.kill()
-                await process.wait()
                 logger.error(f"Nmap scan timed out after {_NMAP_TIMEOUT_SECONDS}s for {target}")
                 return []
             
@@ -81,6 +79,16 @@ class AuditScanner(BaseScanner):
         except Exception as e:
             logger.error(f"Error during Nmap scan: {e}")
             return []
+        finally:
+            if process is not None and process.returncode is None:
+                try:
+                    process.kill()
+                except ProcessLookupError:
+                    pass
+                try:
+                    await process.wait()
+                except Exception:
+                    pass
 
     def _parse_nmap_xml(self, xml_data: str) -> List[Dict[str, Any]]:
         results = []

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from app.core.db import get_connection
 from app.models.scans import ScanCreate, ScanRead, ScanResultRead, PaginatedScansResponse
 from datetime import datetime, timezone
@@ -100,7 +100,7 @@ async def create_scan(payload: ScanCreate):
     )
 
 @router.get("/", response_model=PaginatedScansResponse)
-async def list_scans(page: int = 1, limit: int = 20):
+async def list_scans(page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=200)):
     def query():
         offset = (page - 1) * limit
         conn = get_connection()

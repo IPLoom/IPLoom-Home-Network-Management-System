@@ -169,28 +169,35 @@ async def scan_device(device_id: str, ip: str) -> List[Dict[str, Any]]:
     def update_db():
         conn = get_connection()
         try:
-            # Update device with new classification and ports
-            # Also update display_name if fingerprint provides a better name
-            update_sql = """
-                UPDATE devices 
-                SET open_ports = ?, 
-                    last_seen = ?, 
-                    device_type = ?, 
-                    icon = ?, 
-                    brand = ?, 
-                    brand_icon = ?
-                WHERE id = ?
-            """
-            params = [
-                json.dumps(found), 
-                utc_now(), 
-                classification["type"], 
-                classification["icon"],
-                classification.get("brand"),
-                classification.get("brand_icon"),
-                device_id
-            ]
-            conn.execute(update_sql, params)
+            trusted_row = conn.execute("SELECT is_trusted FROM devices WHERE id = ?", [device_id]).fetchone()
+            is_trusted = bool(trusted_row and trusted_row[0])
+            if is_trusted:
+                conn.execute(
+                    "UPDATE devices SET open_ports = ?, last_seen = ? WHERE id = ?",
+                    [json.dumps(found), utc_now(), device_id],
+                )
+            else:
+                conn.execute(
+                    """
+                    UPDATE devices 
+                    SET open_ports = ?, 
+                        last_seen = ?, 
+                        device_type = ?, 
+                        icon = ?, 
+                        brand = ?, 
+                        brand_icon = ?
+                    WHERE id = ?
+                    """,
+                    [
+                        json.dumps(found),
+                        utc_now(),
+                        classification["type"],
+                        classification["icon"],
+                        classification.get("brand"),
+                        classification.get("brand_icon"),
+                        device_id,
+                    ],
+                )
             
             # Update display_name if fingerprint gives a name and current is just an IP
             if fingerprint and fingerprint.get("name"):
@@ -432,16 +439,17 @@ async def run_scan_job(scan_id: str, target: str, scan_type: str = "arp", option
             ]
             await batch_upsert_devices(batch_data)
 
-        # 6. Finalize (Offline status logic)
+        # 6. Finalize (Offline status logic — only for subnet-wide scans, not single-host audits)
         def finalize_scan():
             conn = get_connection()
             try:
                 final_now = utc_now()
-                # Update ping_scan source status to offline for devices not seen in this scan
-                conn.execute(
-                    "UPDATE device_discovery_sources SET status = 'offline' WHERE source = 'ping_scan' AND last_seen < ?",
-                    [job_start]
-                )
+                if "/" in (target or ""):
+                    # Update ping_scan source status to offline for devices not seen in this scan
+                    conn.execute(
+                        "UPDATE device_discovery_sources SET status = 'offline' WHERE source = 'ping_scan' AND last_seen < ?",
+                        [job_start]
+                    )
                 
                 # Fetch all devices that were online before
                 online_devs = conn.execute("SELECT id FROM devices WHERE status = 'online'").fetchall()

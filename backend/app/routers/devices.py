@@ -235,11 +235,11 @@ async def get_device(device_id: str):
             ports_rows = conn.execute("SELECT port, service, protocol FROM device_ports WHERE device_id = ? ORDER BY port", [device_id]).fetchall()
             detailed_ports = [{"port": r[0], "service": r[1], "protocol": r[2]} for r in ports_rows] if ports_rows else (json.loads(row[10]) if row[10] else [])
             
-            # Traffic History for details (last 100 points or 24h)
+            # Traffic History for details (bounded to 24h, max 200 points)
             h_rows = conn.execute("""
                 SELECT down_rate, up_rate, timestamp 
                 FROM device_traffic_history 
-                WHERE device_id = ? 
+                WHERE device_id = ? AND timestamp >= now() - INTERVAL '24 hours'
                 ORDER BY timestamp DESC LIMIT 200
             """, [device_id]).fetchall()
             

@@ -9,8 +9,8 @@ router = APIRouter()
 
 @router.get("/", response_model=List[DeviceEvent])
 async def list_events(
-    limit: int = 100,
-    offset: int = 0,
+    limit: int = Query(100, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     status: Annotated[str | None, Query()] = None,
     search: Annotated[str | None, Query()] = None
 ):
@@ -53,7 +53,7 @@ async def list_events(
     return await asyncio.to_thread(query)
 
 @router.get("/stats", response_model=List[EventStats])
-async def get_event_stats(hours: int = 168):
+async def get_event_stats(hours: int = Query(168, ge=1, le=720)):
     def query():
         conn = get_connection()
         try:
@@ -63,9 +63,10 @@ async def get_event_stats(hours: int = 168):
                        CASE WHEN status = 'offline' THEN 1 ELSE 0 END as off_cnt
                 FROM device_status_history
                 WHERE changed_at > (now() - cast(? || ' hours' AS interval))
-                ORDER BY ts ASC
+                ORDER BY ts DESC
+                LIMIT 5000
             """
-            rows = conn.execute(sql, [hours]).fetchall()
+            rows = list(reversed(conn.execute(sql, [hours]).fetchall()))
             return [
                 EventStats(timestamp=r[0], online_count=r[1], offline_count=r[2])
                 for r in rows
@@ -75,7 +76,7 @@ async def get_event_stats(hours: int = 168):
     return await asyncio.to_thread(query)
 
 @router.get("/device/{device_id}", response_model=List[DeviceEvent])
-async def get_device_history(device_id: str, limit: int = 50, offset: int = 0):
+async def get_device_history(device_id: str, limit: int = Query(50, ge=1, le=500), offset: int = Query(0, ge=0)):
     def query():
         conn = get_connection()
         try:
@@ -137,7 +138,7 @@ async def get_device_events_count(device_id: str):
     return await asyncio.to_thread(query)
 
 @router.get("/device/{device_id}/fidelity")
-async def get_device_fidelity_history(device_id: str, hours: int = 24):
+async def get_device_fidelity_history(device_id: str, hours: int = Query(24, ge=1, le=720)):
     def query():
         conn = get_connection()
         try:

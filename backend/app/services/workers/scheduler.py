@@ -41,15 +41,16 @@ async def scheduler_loop():
             if time.time() - last_convergence > 60:
                 last_convergence = time.time()
                 try:
-                    conn = get_connection()
-                    try:
-                        # Find devices where DB 'is_blocked' might mismatch combined flags
-                        # apply_device_policy has internal check 'if target != current'
-                        dev_rows = conn.execute("SELECT id FROM devices").fetchall()
-                        for (dev_id,) in dev_rows:
-                            await apply_device_policy(dev_id, conn)
-                    finally:
-                        conn.close()
+                    def _fetch_device_ids():
+                        c = get_connection()
+                        try:
+                            return [r[0] for r in c.execute("SELECT id FROM devices").fetchall()]
+                        finally:
+                            c.close()
+
+                    dev_ids = await asyncio.to_thread(_fetch_device_ids)
+                    for dev_id in dev_ids:
+                        await apply_device_policy(dev_id)
                 except Exception as e:
                     logger.error(f"Error in policy convergence task: {e}")
 
@@ -72,7 +73,10 @@ async def handle_schedules():
             config = {r[0]: r[1] for r in config_rows}
             
             scan_subnets_raw = config.get('scan_subnets')
-            scan_interval = int(config.get('scan_interval', '300'))
+            try:
+                scan_interval = max(10, int(config.get('scan_interval', '300')))
+            except (TypeError, ValueError):
+                scan_interval = 300
             last_run_str = config.get('last_discovery_run_at')
             
             last_run = None

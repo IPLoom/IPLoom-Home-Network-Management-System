@@ -7,6 +7,23 @@ from .base import BaseScanner
 
 logger = logging.getLogger(__name__)
 
+_MAX_BODY_BYTES = 256 * 1024  # 256 KB cap to prevent RPi OOM on large/streaming responses
+
+
+async def _fetch_capped(client: httpx.AsyncClient, url: str) -> tuple[int, dict, str]:
+    async with client.stream("GET", url) as resp:
+        chunks = []
+        total = 0
+        async for chunk in resp.aiter_bytes():
+            remaining = _MAX_BODY_BYTES - total
+            if remaining <= 0:
+                break
+            chunks.append(chunk[:remaining])
+            total += len(chunks[-1])
+        body = b"".join(chunks).decode("utf-8", errors="replace")
+        return resp.status_code, dict(resp.headers), body
+
+
 class HTTPFingerprinter(BaseScanner):
     @property
     def name(self) -> str:
@@ -19,7 +36,7 @@ class HTTPFingerprinter(BaseScanner):
         ports = kwargs.get("ports", [80, 443, 8080, 8123, 8006, 9000])
         results = []
 
-        async with httpx.AsyncClient(timeout=3.0, verify=False, follow_redirects=True) as client:
+        async with httpx.AsyncClient(timeout=3.0, verify=False, follow_redirects=False) as client:
             tasks = [self._check_port(client, target, port) for port in ports]
             found = await asyncio.gather(*tasks)
             results = [r for r in found if r]
@@ -28,28 +45,31 @@ class HTTPFingerprinter(BaseScanner):
 
     async def _check_port(self, client: httpx.AsyncClient, ip: str, port: int) -> Optional[Dict[str, Any]]:
         protocol = "https" if port == 443 else "http"
-        url = f"{protocol}://{ip}:{port}"
+        host = f"[{ip}]" if ":" in ip else ip
+        url = f"{protocol}://{host}:{port}"
         
         try:
-            response = await client.get(url)
-            if response.status_code == 200:
+            status_code, headers, text = await _fetch_capped(client, url)
+            if status_code == 200:
                 import re
                 refresh_match = re.search(
                     r'<meta\s+http-equiv=["\']refresh["\']\s+content=["\']\d+;\s*url=(.*?)["\']', 
-                    response.text, 
+                    text, 
                     re.IGNORECASE
                 )
                 if refresh_match:
                     redirect_path = refresh_match.group(1).strip()
-                    if redirect_path.startswith('/'):
-                        redirect_url = f"{'/'.join(url.split('/')[:3])}{redirect_path}"
-                    else:
-                        redirect_url = f"{url.rstrip('/')}/{redirect_path}"
-                    response = await client.get(redirect_url)
+                    # Only follow same-origin relative redirects (prevent off-device SSRF)
+                    if not redirect_path.lower().startswith(("http://", "https://", "//")):
+                        if redirect_path.startswith('/'):
+                            redirect_url = f"{url}{redirect_path}"
+                        else:
+                            redirect_url = f"{url.rstrip('/')}/{redirect_path}"
+                        _, headers, text = await _fetch_capped(client, redirect_url)
                 
-                soup = BeautifulSoup(response.text, "html.parser")
-                title = soup.title.string.strip() if soup.title else "No Title"
-                server = response.headers.get("Server", "Unknown")
+                soup = BeautifulSoup(text, "html.parser")
+                title = soup.title.string.strip() if soup.title and soup.title.string else "No Title"
+                server = headers.get("server") or headers.get("Server") or "Unknown"
                 
                 logger.info(f"Fingerprinted {url}: Title='{title}', Server='{server}'")
                 return {
@@ -58,7 +78,7 @@ class HTTPFingerprinter(BaseScanner):
                     "url": url,
                     "title": title,
                     "server": server,
-                    "headers": dict(response.headers)
+                    "headers": headers
                 }
         except Exception:
             # Silent fail for ports that aren't web servers

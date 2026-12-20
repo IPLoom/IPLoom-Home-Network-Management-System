@@ -41,21 +41,24 @@ class PingScanner(BaseScanner):
 
     async def scan(self, target: str, arp_cache: Optional[Dict[str, str]] = None, **kwargs) -> List[Dict[str, Any]]:
         try:
-            # Handle possible multiple targets
-            subnets = target.split()
+            # Handle possible multiple targets (clamp oversized CIDRs > /22 to /24 for RPi safety)
+            subnets = target.replace(",", " ").split()
             all_ips = []
             for s in subnets:
                 try:
                     net = ipaddress.ip_network(s, strict=False)
+                    if net.version == 4 and net.prefixlen < 22:
+                        logger.warning(f"PingScanner: subnet {net} exceeds /22 cap; clamping to /24 around network address")
+                        net = ipaddress.ip_network(f"{net.network_address}/24", strict=False)
                     all_ips.extend(list(net.hosts()))
-                except:
+                except Exception:
                     continue
             
             if not all_ips: return []
 
             logger.info(f"Starting Ping Sweep for {len(all_ips)} IPs...")
             
-            semaphore = asyncio.Semaphore(100)
+            semaphore = asyncio.Semaphore(32)
             async def check_ip(ip_obj):
                 async with semaphore:
                     ip_str = str(ip_obj)

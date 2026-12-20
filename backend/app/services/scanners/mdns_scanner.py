@@ -20,15 +20,20 @@ class MDNSListener(ServiceListener):
     def add_service(self, zc: Zeroconf, type_: str, name: str) -> None:
         info = zc.get_service_info(type_, name)
         if info:
-            addresses = [socket.inet_ntoa(addr) for addr in info.addresses]
+            addresses = [socket.inet_ntoa(addr) for addr in info.addresses if len(addr) == 4]
             if addresses:
                 # Clean up name (e.g. "my-esp._http._tcp.local." -> "my-esp")
                 clean_name = name.split('.')[0]
+                props = {}
+                for k, v in (info.properties or {}).items():
+                    key = k.decode("utf-8", errors="replace") if isinstance(k, bytes) else str(k)
+                    val = v.decode("utf-8", errors="replace") if isinstance(v, bytes) else ("" if v is None else str(v))
+                    props[key] = val
                 self.results.append({
                     "ip": addresses[0],
                     "hostname": clean_name,
                     "type": type_,
-                    "properties": {k.decode() if isinstance(k, bytes) else k: v.decode() if isinstance(v, bytes) else v for k, v in info.properties.items()}
+                    "properties": props
                 })
 
 class MDNSScanner(BaseScanner):
@@ -42,17 +47,18 @@ class MDNSScanner(BaseScanner):
         """
         def perform_discovery():
             zeroconf = Zeroconf()
-            listener = MDNSListener()
-            # Common IoT service types
-            types = ["_http._tcp.local.", "_mqtt._tcp.local.", "_esphomelib._tcp.local.", "_homeassistant._tcp.local."]
-            browsers = [ServiceBrowser(zeroconf, t, listener) for t in types]
-            
-            # Wait for 3 seconds to gather results
-            import time
-            time.sleep(3)
-            
-            zeroconf.close()
-            return listener.results
+            try:
+                listener = MDNSListener()
+                # Common IoT service types
+                types = ["_http._tcp.local.", "_mqtt._tcp.local.", "_esphomelib._tcp.local.", "_homeassistant._tcp.local."]
+                browsers = [ServiceBrowser(zeroconf, t, listener) for t in types]
+                
+                # Wait for 3 seconds to gather results
+                import time
+                time.sleep(3)
+                return listener.results
+            finally:
+                zeroconf.close()
 
         logger.info("Starting MDNS discovery...")
         results = await asyncio.to_thread(perform_discovery)

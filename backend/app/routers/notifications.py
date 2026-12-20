@@ -31,8 +31,8 @@ class NotificationModel(BaseModel):
 
 @router.get("/", response_model=List[NotificationModel], dependencies=[Depends(get_current_user)])
 async def list_notifications(
-    limit: int = 50,
-    offset: int = 0,
+    limit: int = Query(50, ge=1, le=500),
+    offset: int = Query(0, ge=0),
     type: Optional[str] = None,
     unread_only: bool = False
 ):

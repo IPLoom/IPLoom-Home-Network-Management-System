@@ -179,7 +179,10 @@ class DiscoveryService:
                     mask = addr.netmask
                     if ip and mask:
                         if ip.startswith(("192.168.", "10.", "172.16.", "172.31.")):
-                            target_network = ipaddress.IPv4Network(f"{ip}/{mask}", strict=False)
+                            net = ipaddress.IPv4Network(f"{ip}/{mask}", strict=False)
+                            if net.prefixlen < 24:
+                                net = ipaddress.IPv4Network(f"{ip}/24", strict=False)
+                            target_network = net
                             break
             if target_network: break
         
@@ -363,6 +366,8 @@ class DiscoveryService:
             if not target_network or str(target_network).startswith("169.254"):
                 target_network = ipaddress.IPv4Network("192.168.1.0/24")
                 local_ip = "127.0.0.1"
+            elif target_network.prefixlen < 24:
+                target_network = ipaddress.IPv4Network(f"{local_ip}/24", strict=False)
 
             discovery["subnet"] = str(target_network)
             logger.info(f"Scanning subnet: {discovery['subnet']} (Local IP: {local_ip})")

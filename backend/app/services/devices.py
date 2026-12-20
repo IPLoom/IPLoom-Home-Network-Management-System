@@ -141,7 +141,7 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
                         ).fetchone()
                 else:
                     existing_device = conn.execute(
-                        f"{get_base_query()} WHERE d.ip = ?", 
+                        f"{get_base_query()} WHERE d.ip = ? AND (d.mac IS NULL OR TRIM(d.mac) = '')", 
                         [ip]
                     ).fetchone()
 
@@ -254,7 +254,11 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
                 recalculate_device_status(conn, device_id)
                 
                 upserted_ids.append(device_id)
-                if mac:
+                needs_enrichment = is_new or (
+                    existing_device is not None
+                    and (not dev.get("vendor") or dev.get("device_type") in (None, "", "unknown"))
+                )
+                if mac and needs_enrichment:
                     new_devices_to_enrich.append((device_id, mac))
                 
                 # Collect stats for batched notifications
@@ -331,9 +335,19 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
     for dev_info in to_notify:
         await asyncio.to_thread(publish_device_online, dev_info)
 
-    # Background enrichment for each found device (async)
-    for d_id, mac in to_enrich:
-        asyncio.create_task(enrich_device(d_id, mac))
+    # Bounded background enrichment for new or unenriched devices (max 4 concurrent)
+    if to_enrich:
+        enrich_sem = asyncio.Semaphore(4)
+
+        async def _bounded_enrich(dev_id: str, dev_mac: str):
+            async with enrich_sem:
+                try:
+                    await enrich_device(dev_id, dev_mac)
+                except Exception as e:
+                    logger.debug(f"Background enrich failed for {dev_id}: {e}")
+
+        for d_id, mac in to_enrich:
+            asyncio.create_task(_bounded_enrich(d_id, mac))
         
     return upserted_ids
 
@@ -429,10 +443,10 @@ async def enrich_device(device_id: str, mac: str):
     ip = await asyncio.to_thread(get_ip)
     if not ip: return
 
-    if vendor:
-        from app.services.fingerprinting import FingerprintService
-        fingerprint = await FingerprintService.fingerprint_device(ip)
+    from app.services.fingerprinting import FingerprintService
+    fingerprint = await FingerprintService.fingerprint_device(ip)
 
+    if vendor or fingerprint:
         def sync_update():
             conn = get_connection()
             try:
@@ -442,7 +456,12 @@ async def enrich_device(device_id: str, mac: str):
                     display_name = dev["display_name"]
                     current_type = dev["device_type"]
                     current_icon = dev["icon"]
-                    attrs = dev["attributes"]
+                    # Read raw devices.attributes directly so transient discovery-source attrs don't pollute it
+                    raw_attr_row = conn.execute("SELECT attributes FROM devices WHERE id = ?", [device_id]).fetchone()
+                    try:
+                        attrs = json.loads(raw_attr_row[0]) if (raw_attr_row and raw_attr_row[0]) else {}
+                    except Exception:
+                        attrs = {}
                     current_brand = dev.get("brand")
                     current_brand_icon = dev.get("brand_icon")
                     is_trusted = dev["is_trusted"]
@@ -817,7 +836,7 @@ def merge_devices(target_id: str, source_id: str) -> Dict[str, Any]:
                     )
             conn.execute("DELETE FROM device_traffic_hourly WHERE device_id = ?", [source_id])
 
-            # Hourly Wi-Fi rollups
+            # Hourly Wi-Fi rollups (NULL-safe weighted merge on overlapping hours)
             src_wh = conn.execute(
                 "SELECT hour, min_rssi, avg_rssi, max_rssi, band, mesh_node, source, samples FROM wifi_signal_hourly WHERE device_id = ?",
                 [source_id],
@@ -825,8 +844,23 @@ def merge_devices(target_id: str, source_id: str) -> Dict[str, Any]:
             for hour, min_r, avg_r, max_r, band, mesh_node, src_name, samples in src_wh:
                 conn.execute(
                     """
-                    INSERT OR IGNORE INTO wifi_signal_hourly (hour, device_id, min_rssi, avg_rssi, max_rssi, band, mesh_node, source, samples)
+                    INSERT INTO wifi_signal_hourly (hour, device_id, min_rssi, avg_rssi, max_rssi, band, mesh_node, source, samples)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (device_id, hour) DO UPDATE SET
+                        min_rssi = LEAST(wifi_signal_hourly.min_rssi, EXCLUDED.min_rssi),
+                        max_rssi = GREATEST(wifi_signal_hourly.max_rssi, EXCLUDED.max_rssi),
+                        avg_rssi = CASE
+                            WHEN wifi_signal_hourly.avg_rssi IS NULL THEN EXCLUDED.avg_rssi
+                            WHEN EXCLUDED.avg_rssi IS NULL THEN wifi_signal_hourly.avg_rssi
+                            ELSE (
+                                (wifi_signal_hourly.avg_rssi * wifi_signal_hourly.samples)
+                                + (EXCLUDED.avg_rssi * EXCLUDED.samples)
+                            ) / NULLIF(wifi_signal_hourly.samples + EXCLUDED.samples, 0)
+                        END,
+                        band = COALESCE(wifi_signal_hourly.band, EXCLUDED.band),
+                        mesh_node = COALESCE(wifi_signal_hourly.mesh_node, EXCLUDED.mesh_node),
+                        source = COALESCE(wifi_signal_hourly.source, EXCLUDED.source),
+                        samples = wifi_signal_hourly.samples + EXCLUDED.samples
                     """,
                     [hour, target_id, min_r, avg_r, max_r, band, mesh_node, src_name, samples],
                 )
@@ -846,7 +880,12 @@ def merge_devices(target_id: str, source_id: str) -> Dict[str, Any]:
             merged_brand = t_row[5] or s_row[5]
             merged_brand_icon = t_row[6] or s_row[6]
             t_first, s_first = t_row[7], s_row[7]
-            merged_first_seen = min(t_first, s_first) if (t_first and s_first) else (t_first or s_first)
+            if t_first and s_first:
+                t_cmp = t_first.replace(tzinfo=None) if getattr(t_first, "tzinfo", None) else t_first
+                s_cmp = s_first.replace(tzinfo=None) if getattr(s_first, "tzinfo", None) else s_first
+                merged_first_seen = t_first if t_cmp <= s_cmp else s_first
+            else:
+                merged_first_seen = t_first or s_first
             merged_ip_type = t_row[9] or s_row[9]
 
             # Delete source first so moving source's MAC onto a MAC-less target doesn't hit UNIQUE(mac)
@@ -880,45 +919,52 @@ def merge_devices(target_id: str, source_id: str) -> Dict[str, Any]:
         finally:
             conn.close()
 
-    # 5. Re-point DNS logs in dns_logs.duckdb if present
+    # 5. Re-point DNS logs in dns_logs.duckdb if present (under DNS DB lock)
     try:
         from pathlib import Path
         from app.core.config import get_settings
-        from app.core.dns_db import get_dns_connection, commit_dns
+        from app.core.dns_db import get_dns_connection, get_dns_db_lock, commit_dns
 
         dns_path = Path(get_settings().db_path).parent / "dns_logs.duckdb"
         if dns_path.exists():
-            conn_dns = get_dns_connection()
-            try:
-                conn_dns.execute("UPDATE dns_logs SET device_id = ? WHERE device_id = ?", [target_id, source_id])
-                src_dh = conn_dns.execute(
-                    "SELECT hour, total_queries, blocked_queries, avg_response_ms FROM dns_device_hourly WHERE device_id = ?",
-                    [source_id],
-                ).fetchall()
-                for hour, tot, blk, avg_ms in src_dh:
-                    ex = conn_dns.execute(
-                        "SELECT total_queries, blocked_queries, avg_response_ms FROM dns_device_hourly WHERE device_id = ? AND hour = ?",
-                        [target_id, hour],
-                    ).fetchone()
-                    if ex:
-                        new_tot = ex[0] + tot
-                        new_blk = ex[1] + blk
-                        conn_dns.execute(
-                            "UPDATE dns_device_hourly SET total_queries = ?, blocked_queries = ? WHERE device_id = ? AND hour = ?",
-                            [new_tot, new_blk, target_id, hour],
-                        )
-                    else:
-                        conn_dns.execute(
-                            """
-                            INSERT INTO dns_device_hourly (hour, device_id, total_queries, blocked_queries, avg_response_ms)
-                            VALUES (?, ?, ?, ?, ?)
-                            """,
-                            [hour, target_id, tot, blk, avg_ms],
-                        )
-                conn_dns.execute("DELETE FROM dns_device_hourly WHERE device_id = ?", [source_id])
-                commit_dns()
-            finally:
-                conn_dns.close()
+            with get_dns_db_lock():
+                conn_dns = get_dns_connection()
+                try:
+                    conn_dns.execute("UPDATE dns_logs SET device_id = ? WHERE device_id = ?", [target_id, source_id])
+                    src_dh = conn_dns.execute(
+                        "SELECT hour, total_queries, blocked_queries, avg_response_ms FROM dns_device_hourly WHERE device_id = ?",
+                        [source_id],
+                    ).fetchall()
+                    for hour, tot, blk, avg_ms in src_dh:
+                        ex = conn_dns.execute(
+                            "SELECT total_queries, blocked_queries, avg_response_ms FROM dns_device_hourly WHERE device_id = ? AND hour = ?",
+                            [target_id, hour],
+                        ).fetchone()
+                        if ex:
+                            new_tot = ex[0] + tot
+                            new_blk = ex[1] + blk
+                            if ex[2] is None:
+                                new_avg = avg_ms
+                            elif avg_ms is None:
+                                new_avg = ex[2]
+                            else:
+                                new_avg = ((ex[2] * ex[0]) + (avg_ms * tot)) / new_tot if new_tot else None
+                            conn_dns.execute(
+                                "UPDATE dns_device_hourly SET total_queries = ?, blocked_queries = ?, avg_response_ms = ? WHERE device_id = ? AND hour = ?",
+                                [new_tot, new_blk, new_avg, target_id, hour],
+                            )
+                        else:
+                            conn_dns.execute(
+                                """
+                                INSERT INTO dns_device_hourly (hour, device_id, total_queries, blocked_queries, avg_response_ms)
+                                VALUES (?, ?, ?, ?, ?)
+                                """,
+                                [hour, target_id, tot, blk, avg_ms],
+                            )
+                    conn_dns.execute("DELETE FROM dns_device_hourly WHERE device_id = ?", [source_id])
+                    commit_dns(conn_dns)
+                finally:
+                    conn_dns.close()
     except Exception as e:
         logger.warning(f"DNS merge cleanup warning ({source_id} -> {target_id}): {e}")
 

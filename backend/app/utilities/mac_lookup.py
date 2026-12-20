@@ -9,30 +9,46 @@ logger = logging.getLogger(__name__)
 _last_macvendors_rate_limit_time = 0.0
 _last_maclookup_rate_limit_time = 0.0
 _last_request_time = 0.0
-_request_lock = asyncio.Lock()
+_request_locks: dict[int, asyncio.Lock] = {}
 ENRICHMENT_COOLDOWN = 300  # 5 minutes
 REQUEST_INTERVAL = 1.2    # Throttling interval in seconds to prevent 429s
+
+
+def is_randomized_mac(mac: str) -> bool:
+    """Return True if the MAC has the IEEE 802 locally-administered bit set (2nd hex nibble in 2/6/a/e)."""
+    clean = "".join(c for c in (mac or "") if c.isalnum()).lower()
+    return len(clean) >= 2 and clean[1] in ("2", "6", "a", "e")
+
+
+def _get_loop_lock() -> asyncio.Lock:
+    loop_id = id(asyncio.get_running_loop())
+    lock = _request_locks.get(loop_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _request_locks[loop_id] = lock
+    return lock
+
 
 async def get_vendor_from_api(mac: str) -> Optional[str]:
     """
     Fetches vendor name for a MAC address using multiple external APIs.
-    Includes separate 5-minute cool-downs for each service if they return a 429 Rate Limit.
-    Throttles concurrent requests to keep a spacing of at least REQUEST_INTERVAL seconds.
+    Skips locally-administered/randomized MACs and checks rate-limit cooldowns under lock.
     """
     global _last_macvendors_rate_limit_time, _last_maclookup_rate_limit_time, _last_request_time
-    
-    now = time.time()
-    macvendors_cooldown = (now - _last_macvendors_rate_limit_time < ENRICHMENT_COOLDOWN)
-    maclookup_cooldown = (now - _last_maclookup_rate_limit_time < ENRICHMENT_COOLDOWN)
-    
-    if macvendors_cooldown and maclookup_cooldown:
-        logger.debug(f"Skipping external enrichment for {mac} because both APIs are in rate-limit cool-down.")
+
+    if not mac or is_randomized_mac(mac):
+        logger.debug(f"Skipping external vendor lookup for randomized/invalid MAC: {mac}")
         return None
 
-    # Throttling delay
-    async with _request_lock:
-        now_time = time.time()
-        elapsed = now_time - _last_request_time
+    async with _get_loop_lock():
+        now = time.time()
+        macvendors_cooldown = (now - _last_macvendors_rate_limit_time < ENRICHMENT_COOLDOWN)
+        maclookup_cooldown = (now - _last_maclookup_rate_limit_time < ENRICHMENT_COOLDOWN)
+        if macvendors_cooldown and maclookup_cooldown:
+            logger.debug(f"Skipping external enrichment for {mac} because both APIs are in rate-limit cool-down.")
+            return None
+
+        elapsed = now - _last_request_time
         if elapsed < REQUEST_INTERVAL:
             delay = REQUEST_INTERVAL - elapsed
             logger.debug(f"Throttling MAC lookup for {mac}, sleeping for {delay:.2f}s")
