@@ -26,45 +26,56 @@ async def check_and_apply_quotas():
         """).fetchall()
         
         for q_id, dev_id, last_reset, period, exceeded, usage in expired_quotas:
-            # last_reset might be string or datetime depending on duckdb version/adapter
-            if isinstance(last_reset, str):
-                last_reset = datetime.fromisoformat(last_reset.replace('Z', '+00:00')).replace(tzinfo=None)
-            
-            # Make timezone aware for comparison if duckdb parsed it naive
-            if last_reset.tzinfo is None:
-                from datetime import timezone
-                last_reset = last_reset.replace(tzinfo=timezone.utc)
-            
-            reset_time = last_reset + timedelta(hours=period)
-            
-            if now >= reset_time:
-                logger.info(f"[Quota] Resetting quota for device {dev_id}")
-                conn.execute("""
-                    UPDATE device_quotas 
-                    SET current_usage = 0, last_reset_at = ?, is_exceeded = FALSE 
-                    WHERE id = ?
-                """, [now, q_id])
-                commit()
-                
-                # If it was blocked by quota, re-evaluate policy and clear any manual override
-                await update_policy_flags(dev_id, {
-                    "is_quota_exceeded": False,
-                    "is_manual_unblock": False
-                })
-            
-            # 2. Check for newly exceeded quotas (that aren't already flagged)
-            elif not exceeded:
-                # Refresh data in case openwrt sync just happened
+            try:
+                period = period if (period is not None and period > 0) else 24
+                if last_reset is None:
+                    last_reset = now
+                elif isinstance(last_reset, str):
+                    last_reset = datetime.fromisoformat(last_reset.replace('Z', '+00:00'))
+
+                if last_reset.tzinfo is None:
+                    from datetime import timezone
+                    last_reset = last_reset.replace(tzinfo=timezone.utc)
+
+                reset_time = last_reset + timedelta(hours=period)
+
+                if now >= reset_time:
+                    logger.info(f"[Quota] Resetting quota for device {dev_id}")
+                    conn.execute("""
+                        UPDATE device_quotas 
+                        SET current_usage = 0, last_reset_at = ?, is_exceeded = FALSE 
+                        WHERE id = ?
+                    """, [now, q_id])
+                    commit(conn)
+
+                    # Re-evaluate policy and clear any manual override
+                    await update_policy_flags(dev_id, {
+                        "is_quota_exceeded": False,
+                        "is_manual_unblock": False
+                    })
+                    continue
+
+                # Refresh data in case OpenWrt sync just updated usage or user updated limit
                 row = conn.execute("SELECT current_usage, limit_bytes FROM device_quotas WHERE id = ?", [q_id]).fetchone()
-                if row:
-                    usage, limit = row
-                    if usage >= limit:
-                        logger.info(f"[Quota] Quota EXCEEDED for device {dev_id} ({usage} >= {limit})")
+                if not row:
+                    continue
+                cur_usage = row[0] or 0
+                limit = row[1] or 0
+
+                if not exceeded and limit > 0 and cur_usage >= limit:
+                    logger.info(f"[Quota] Quota EXCEEDED for device {dev_id} ({cur_usage} >= {limit})")
+                    applied = await update_policy_flag(dev_id, "is_quota_exceeded", True)
+                    if applied:
                         conn.execute("UPDATE device_quotas SET is_exceeded = TRUE WHERE id = ?", [q_id])
-                        commit()
-                        
-                        # Trigger blocking via policy
-                        await update_policy_flag(dev_id, "is_quota_exceeded", True)
+                        commit(conn)
+                elif exceeded and (limit <= 0 or cur_usage < limit):
+                    logger.info(f"[Quota] Quota no longer exceeded for device {dev_id} ({cur_usage} < {limit}); unblocking")
+                    applied = await update_policy_flag(dev_id, "is_quota_exceeded", False)
+                    if applied:
+                        conn.execute("UPDATE device_quotas SET is_exceeded = FALSE WHERE id = ?", [q_id])
+                        commit(conn)
+            except Exception as row_err:
+                logger.error(f"[Quota] Error processing quota {q_id} for device {dev_id}: {row_err}")
                         
     except Exception as e:
         logger.error(f"[Quota] Error in check_and_apply_quotas: {e}", exc_info=True)
@@ -105,10 +116,15 @@ def get_quota_status(device_id: str):
             }
             
         limit, usage, exceeded, last_reset, period = row
-        
-        if isinstance(last_reset, str):
-            last_reset = datetime.fromisoformat(last_reset.replace('Z', '+00:00')).replace(tzinfo=None)
-            
+        limit = limit or 0
+        usage = usage or 0
+        period = period if (period is not None and period > 0) else 24
+
+        if last_reset is None:
+            last_reset = utc_now()
+        elif isinstance(last_reset, str):
+            last_reset = datetime.fromisoformat(last_reset.replace('Z', '+00:00'))
+
         return {
             "device_id": device_id,
             "limit_bytes": limit,

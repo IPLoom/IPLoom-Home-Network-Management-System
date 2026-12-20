@@ -233,24 +233,28 @@ def classify_device(
     
     search_text = f"{hostname} {vendor} {page_title}"
     
-    # 1. Check DB Rules
+    # 1. Check DB Rules (multi-criteria rules match via AND logic)
     rules = get_rules()
     for rule in rules:
-        matched = False
-        if rule["hostname"] and re.search(rule["hostname"], hostname, re.IGNORECASE):
-            matched = True
-        elif rule["vendor"] and re.search(rule["vendor"], vendor, re.IGNORECASE):
-            matched = True
-        elif rule["ports"] and any(p in ports for p in rule["ports"]):
-            matched = True
-            
+        has_criteria = bool(rule["hostname"] or rule["vendor"] or rule["ports"])
+        if not has_criteria:
+            continue
+        matched = True
+        try:
+            if rule["hostname"] and not re.search(rule["hostname"], hostname, re.IGNORECASE):
+                matched = False
+            if matched and rule["vendor"] and not re.search(rule["vendor"], vendor, re.IGNORECASE):
+                matched = False
+            if matched and rule["ports"] and not any(p in ports for p in rule["ports"]):
+                matched = False
+        except re.error as e:
+            logger.warning(f"Skipping classification rule '{rule.get('name')}' due to invalid regex: {e}")
+            continue
+
         if matched:
-            return {
-                "type": rule["type"],
-                "icon": rule["icon"],
-                "brand": None,
-                "brand_icon": None
-            }
+            res = {"type": rule["type"], "icon": rule["icon"]}
+            res.update(identify_brand(search_text))
+            return res
 
     # 2. Fuzzy Keyword Match (for Type/Icon)
     for pattern, (d_type, d_icon) in FUZZY_KEYWORDS.items():

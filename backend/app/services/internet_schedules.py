@@ -110,33 +110,42 @@ from app.core.task_logger import log_task_event
 # { device_id: bool }
 _last_window_state = {}
 
+def _to_minutes(hhmm: str) -> int:
+    parts = hhmm.strip().split(":")
+    return int(parts[0]) * 60 + int(parts[1])
+
+
 def is_time_in_range(start: str, end: str, current: str) -> bool:
-    """Check if current HH:MM is within start and end HH:MM."""
-    if start <= end:
-        return start <= current < end
-    else: # Overnight window (e.g. 22:00 to 06:00)
-        return current >= start or current < end
+    """Check if current HH:MM is within start and end HH:MM. Equal start==end means full 24h."""
+    s, e, c = _to_minutes(start), _to_minutes(end), _to_minutes(current)
+    if s == e:
+        return True
+    if s < e:
+        return s <= c < e
+    # Overnight window (e.g. 22:00 to 06:00)
+    return c >= s or c < e
 
 
 def is_schedule_active(start: str, end: str, days: str, now: datetime) -> bool:
-    """Check whether a schedule window is active at `now`, handling overnight day rollover."""
+    """Check whether a schedule window is active at `now`, handling 24h and overnight day rollover."""
     active_days = {d.strip() for d in days.split(",") if d.strip()}
-    current_time = now.strftime("%H:%M")
+    s, e = _to_minutes(start), _to_minutes(end)
+    c = now.hour * 60 + now.minute
     current_day = str(now.weekday())
-    if start <= end:
-        return current_day in active_days and start <= current_time < end
+    if s == e:
+        return current_day in active_days
+    if s < e:
+        return current_day in active_days and s <= c < e
     # Overnight window (e.g. 22:00 -> 06:00):
     # Evening portion belongs to `current_day`; post-midnight portion belongs to previous day.
     prev_day = str((now.weekday() - 1) % 7)
-    return (current_day in active_days and current_time >= start) or (
-        prev_day in active_days and current_time < end
+    return (current_day in active_days and c >= s) or (
+        prev_day in active_days and c < e
     )
 
 async def check_and_apply_schedules():
     from app.core.db import get_connection
     now = datetime.now()
-    current_time = now.strftime("%H:%M")
-    current_day = str(now.weekday()) # 0=Monday
 
     conn = get_connection()
     try:
@@ -147,10 +156,10 @@ async def check_and_apply_schedules():
         
         try:
             ow_config = json.loads(ow_row[0])
-        except:
+        except Exception:
             return
             
-        if not ow_config.get("url") or not ow_config.get("username"):
+        if not ow_config.get("enabled", True) or not ow_config.get("url") or not ow_config.get("username"):
             return
 
         # 1. Fetch all devices that have schedules or are currently marked as scheduled_blocked
@@ -179,7 +188,7 @@ async def check_and_apply_schedules():
             devices_in_window[device_id] = (in_window, db_is_scheduled, name, mac)
 
         # 3. Process transitions
-        from app.services.policy import update_policy_flag, update_policy_flags
+        from app.services.policy import update_policy_flags
         for device_id, (in_window, db_is_scheduled, name, mac) in devices_in_window.items():
             prev_in_window = _last_window_state.get(device_id)
             
@@ -197,20 +206,21 @@ async def check_and_apply_schedules():
                     # Centralized policy engine handles the actual blocking/unblocking
                     # ensuring manual overrides and quotas are respected.
                     # We clear the manual unblock override whenever a schedule window transitions
-                    await update_policy_flags(device_id, {
+                    applied = await update_policy_flags(device_id, {
                         "is_scheduled_block": in_window,
                         "is_manual_unblock": False
                     })
-                    
-                    log_task_event(
-                        task_type="internet_schedule",
-                        event_type="completed",
-                        message=f"Schedule window {'started' if in_window else 'ended'} for {name or mac}",
-                        level="INFO",
-                        target=device_id
-                    )
-                    
-                    _last_window_state[device_id] = in_window
+                    if applied:
+                        log_task_event(
+                            task_type="internet_schedule",
+                            event_type="completed",
+                            message=f"Schedule window {'started' if in_window else 'ended'} for {name or mac}",
+                            level="INFO",
+                            target=device_id
+                        )
+                        _last_window_state[device_id] = in_window
+                    else:
+                        logger.warning(f"[Scheduler] Policy apply deferred for {name or mac}; will retry next tick")
                     
                 except Exception as e:
                     logger.error(f"[Scheduler] Failed to apply schedule policy for {device_id}: {e}")
@@ -221,10 +231,6 @@ async def check_and_apply_schedules():
                         level="ERROR",
                         target=device_id
                     )
-        
-        # 4. Success, commit batch
-        from app.core.db import commit
-        commit()
         
     except Exception as e:
         logger.error(f"Error in check_and_apply_schedules: {e}")

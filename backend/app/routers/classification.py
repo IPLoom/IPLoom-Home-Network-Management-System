@@ -68,6 +68,8 @@ async def update_rule(rule_id: str, payload: ClassificationRuleUpdate):
             existing = conn.execute("SELECT is_builtin FROM classification_rules WHERE id = ?", [rule_id]).fetchone()
             if not existing:
                 raise HTTPException(status_code=404, detail="Rule not found")
+            if existing[0]:
+                raise HTTPException(status_code=403, detail="Cannot modify built-in rules")
             
             updates = []
             params = []

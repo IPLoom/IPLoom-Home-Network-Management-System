@@ -12,19 +12,21 @@ from app.core.auth import get_current_user
 
 router = APIRouter()
 
-@router.get("/devices/{device_id}", response_model=Optional[DeviceQuota])
-def get_device_quota(device_id: str, current_user: dict = Depends(get_current_user)):
+def _fetch_device_quota(device_id: str):
     conn = get_connection()
     try:
         row = conn.execute("SELECT * FROM device_quotas WHERE device_id = ?", [device_id]).fetchone()
         if not row:
             return None
-        # Manual mapping because duckdb cursor might not return dicts
         cols = [c[0] for c in conn.description]
-        data = dict(zip(cols, row))
-        return data
+        return dict(zip(cols, row))
     finally:
         conn.close()
+
+
+@router.get("/devices/{device_id}", response_model=Optional[DeviceQuota])
+def get_device_quota(device_id: str, current_user: dict = Depends(get_current_user)):
+    return _fetch_device_quota(device_id)
 
 
 @router.get("/devices/{device_id}/status", response_model=Optional[DeviceQuotaStatus])
@@ -72,7 +74,7 @@ async def set_device_quota(device_id: str, quota: DeviceQuotaCreate, current_use
     if exceeded is not None:
         await update_policy_flag(device_id, "is_quota_exceeded", exceeded)
 
-    return await asyncio.to_thread(get_device_quota, device_id)
+    return await asyncio.to_thread(_fetch_device_quota, device_id)
 
 @router.delete("/devices/{device_id}")
 async def delete_device_quota(device_id: str, current_user: dict = Depends(get_current_user)):
