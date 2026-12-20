@@ -8,9 +8,12 @@ export const useDeviceStore = defineStore('devices', () => {
     online: 0,
     offline: 0,
     new_24h: 0,
-    untrusted: 0
+    untrusted: 0,
+    stale_count: 0,
+    stale_days: 20
   })
   const newDevices = ref([])
+  const staleDevices = ref([])
   const isLoading = ref(false)
 
   const fetchStats = async () => {
@@ -37,12 +40,33 @@ export const useDeviceStore = defineStore('devices', () => {
     }
   }
 
+  const fetchLifecyclePreview = async () => {
+    try {
+      const response = await api.get('/devices/lifecycle')
+      const data = response.data || {}
+      newDevices.value = (data.new_devices || []).filter(d => d.is_new_24h).slice(0, 6)
+      staleDevices.value = (data.stale_devices || []).slice(0, 6)
+      if (data.summary) {
+        stats.value = {
+          ...stats.value,
+          new_24h: data.summary.new_24h ?? stats.value.new_24h,
+          stale_count: data.summary.stale_count ?? 0,
+          stale_days: data.stale_days ?? stats.value.stale_days
+        }
+      }
+    } catch (error) {
+      console.error('Failed to fetch device lifecycle preview:', error)
+    }
+  }
+
   return {
     stats,
     newDevices,
+    staleDevices,
     isLoading,
     fetchStats,
-    fetchNewDevices
+    fetchNewDevices,
+    fetchLifecyclePreview
   }
 })
 

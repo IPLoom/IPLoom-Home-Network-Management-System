@@ -34,6 +34,12 @@ const routes = [
         meta: { title: 'Devices', breadcrumbs: [{ label: 'Devices' }] }
       },
       {
+        path: 'devices/lifecycle',
+        name: 'DeviceLifecycle',
+        component: () => import('@/views/DeviceLifecycle.vue'),
+        meta: { title: 'Device Lifecycle', breadcrumbs: [{ label: 'Devices', to: '/devices' }, { label: 'Lifecycle' }] }
+      },
+      {
         path: 'devices/:id',
         name: 'DeviceDetails',
         component: () => import('@/views/DeviceDetails.vue'),

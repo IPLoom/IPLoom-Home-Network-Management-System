@@ -140,6 +140,54 @@
             </div>
           </div>
 
+          <!-- Device Lifecycle -->
+          <div class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-amber-500/10 rounded-lg text-amber-600 dark:text-amber-400">
+                  <Clock class="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Device Lifecycle</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Flag offline devices for cleanup in the top bar and Lifecycle page</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <router-link to="/devices/lifecycle"
+                  aria-label="Open Device Lifecycle"
+                  v-tooltip="'Open Device Lifecycle'"
+                  class="h-8 w-8 rounded-lg text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors inline-flex items-center justify-center">
+                  <ExternalLink class="w-3.5 h-3.5" />
+                </router-link>
+                <button v-if="isDirty('lifecycle')" @click="discardSection('lifecycle')"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Discard
+                </button>
+                <button @click="saveCoreSection('lifecycle', 'Device lifecycle settings')"
+                  :disabled="savingSection.lifecycle === 'saving' || (!isDirty('lifecycle') && savingSection.lifecycle === 'idle')"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="savingSection.lifecycle === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="savingSection.lifecycle === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="savingSection.lifecycle === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ savingSection.lifecycle === 'saved' ? 'Saved' : 'Save' }}</span>
+                </button>
+              </div>
+            </div>
+            <div class="p-5">
+              <div class="space-y-1.5">
+                <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Stale Device Threshold (Days Offline)</label>
+                <input type="number" min="0" v-model.number="settings.stale_device_days" class="box-input max-w-xs tabular-nums" />
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                  Devices offline longer than this are highlighted for review. Set to <code class="font-mono">0</code> to disable.
+                </p>
+                <p v-if="validationErrors.lifecycle" class="text-xs text-red-500 font-medium">{{ validationErrors.lifecycle }}</p>
+              </div>
+            </div>
+          </div>
+
           <!-- System Timezone -->
           <div class="card-base !p-0">
             <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
@@ -1061,7 +1109,7 @@ import { getIcon as getIconComponent } from '@/utils/icons'
 import {
   Save, RotateCcw, Trash2, AlertTriangle, Loader2, Plus, Fingerprint, Pencil, Trash, X, Check,
   Search, ShieldCheck, Tag, Layout, ChevronDown, Download, Upload, Database, Wifi, Cloud,
-  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff, Globe
+  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff, Globe, ExternalLink
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -1112,11 +1160,13 @@ const validationErrors = reactive({
   openwrt: '',
   adguard: '',
   pihole: '',
-  retention: ''
+  retention: '',
+  lifecycle: ''
 })
 
 const sectionFields = {
   discovery: ['scan_subnets', 'scan_interval'],
+  lifecycle: ['stale_device_days'],
   timezone: ['timezone'],
   mqtt: ['mqtt_broker', 'mqtt_port', 'mqtt_base_topic', 'mqtt_username', 'mqtt_password', 'mqtt_enabled'],
   openwrt: ['openwrt_url', 'openwrt_username', 'openwrt_password', 'openwrt_interval', 'openwrt_enabled', 'openwrt_is_access_point'],
@@ -1147,14 +1197,14 @@ const isDirty = (key) => {
 }
 
 const sectionHasDirty = (tabId) => {
-  if (tabId === 'general') return isDirty('discovery') || isDirty('timezone')
+  if (tabId === 'general') return isDirty('discovery') || isDirty('lifecycle') || isDirty('timezone')
   if (tabId === 'integrations') return ['mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale'].some(isDirty)
   if (tabId === 'storage') return isDirty('retention')
   return false
 }
 
 const hasAnyDirty = computed(() =>
-  ['discovery', 'timezone', 'mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale', 'retention'].some(isDirty)
+  ['discovery', 'lifecycle', 'timezone', 'mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale', 'retention'].some(isDirty)
 )
 
 const handleBeforeUnload = (e) => {
@@ -1194,6 +1244,7 @@ const discardSection = (key) => {
 }
 
 import { useNotifications } from '@/composables/useNotifications'
+import { useDeviceStore } from '@/stores/devices'
 import { formatDate } from '@/utils/date'
 import AssetsTab from '@/components/settings/AssetsTab.vue'
 import LookupRulesTab from '@/components/settings/LookupRulesTab.vue'
@@ -1277,8 +1328,11 @@ const settings = reactive({
   retention_status_history_days: 90,
   retention_history_days: 30,
   retention_dns_days: 10,
-  retention_notifications_days: 30
+  retention_notifications_days: 30,
+  stale_device_days: 20
 })
+
+const deviceStore = useDeviceStore()
 
 const openWrtStatus = ref(null)
 const decoStatus = ref(null)
@@ -1320,6 +1374,7 @@ const fetchSettings = async () => {
       settings.retention_history_days = parseDays(mapping.retention_history_days, 30)
       settings.retention_dns_days = parseDays(mapping.retention_dns_days, 10)
       settings.retention_notifications_days = parseDays(mapping.retention_notifications_days, 30)
+      settings.stale_device_days = parseDays(mapping.stale_device_days, 20)
 
       try {
         subnetList.value = JSON.parse(settings.scan_subnets)
@@ -1413,6 +1468,7 @@ const newSubnet = ref('')
 const gist = ref(null)
 const savingSection = reactive({
   discovery: 'idle',
+  lifecycle: 'idle',
   timezone: 'idle',
   mqtt: 'idle',
   openwrt: 'idle',
@@ -1719,6 +1775,15 @@ const saveCoreSection = async (key, label) => {
     validationErrors.retention = ''
   }
 
+  if (key === 'lifecycle') {
+    const days = Number(settings.stale_device_days)
+    if (days < 0 || Number.isNaN(days) || !Number.isInteger(days)) {
+      validationErrors.lifecycle = 'Threshold must be a whole number (0 or greater)'
+      return
+    }
+    validationErrors.lifecycle = ''
+  }
+
   savingSection[key] = 'saving'
   try {
     await api.post('/config/', settings)
@@ -1727,6 +1792,8 @@ const saveCoreSection = async (key, label) => {
     notifySuccess(`${label} saved`)
     if (key === 'mqtt') {
       setTimeout(fetchMqttStatus, 1000)
+    } else if (key === 'lifecycle') {
+      deviceStore.fetchStats()
     }
   } catch (e) {
     notifyError(`Failed to save ${label.toLowerCase()}`)
@@ -2018,6 +2085,7 @@ const confirmAction = async () => {
       settings.retention_history_days = 30
       settings.retention_dns_days = 10
       settings.retention_notifications_days = 30
+      settings.stale_device_days = 20
       subnetList.value = []
 
       // Save these defaults

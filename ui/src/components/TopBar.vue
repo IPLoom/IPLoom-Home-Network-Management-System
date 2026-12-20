@@ -168,44 +168,22 @@
                             </Popover>
                         </div>
 
-                        <!-- New Devices Alert (PrimeVue Popover) -->
-                        <div v-if="hasNewDevices" class="relative">
-                            <button @click="toggleNewDevices($event)"
-                                class="hidden sm:flex items-center gap-1.5 px-2.5 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 cursor-pointer hover:bg-emerald-500/20 transition-colors group relative">
-                                <Radar class="w-3.5 h-3.5" />
-                                <span class="text-[11px] font-semibold">{{ deviceStore.stats.new_24h }} New</span>
-                            </button>
-
-                            <!-- PrimeVue Popover for Newly Discovered Devices -->
-                            <Popover ref="newDevicesPopover" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl bg-white dark:bg-slate-800' }">
-                                <div class="w-72">
-                                    <div class="px-4 py-3 border-b border-slate-100 dark:border-slate-700/50 flex items-center justify-between bg-emerald-50/50 dark:bg-emerald-900/10">
-                                        <h3 class="text-[10px] font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">Newly Discovered</h3>
-                                        <button @click="dismissNewDevices" class="text-[10px] font-bold text-slate-500 hover:text-slate-900 dark:hover:text-white transition-colors">Dismiss</button>
-                                    </div>
-                                    <div class="max-h-80 overflow-y-auto custom-scrollbar">
-                                        <div v-if="deviceStore.newDevices.length === 0" class="p-8 text-center text-slate-500 text-[10px] font-medium">Loading devices...</div>
-                                        <button v-for="device in deviceStore.newDevices" :key="device.id" @click="goToDevice(device)" 
-                                            class="w-full flex items-center gap-3 px-4 py-3 hover:bg-emerald-50 dark:hover:bg-emerald-500/5 transition-colors text-left border-b border-slate-50 dark:border-slate-700/30 last:border-0 group/new">
-                                            <div class="p-2 bg-slate-100 dark:bg-slate-700 rounded-lg group-hover/new:bg-emerald-100 dark:group-hover/new:bg-emerald-900/30 transition-colors">
-                                                <component :is="getIcon(device.icon || 'help-circle')" class="h-4 w-4 text-slate-600 dark:text-emerald-500" />
-                                            </div>
-                                            <div class="flex-1 min-w-0">
-                                                <div class="text-xs font-bold text-slate-900 dark:text-white truncate">{{ device.display_name || device.name }}</div>
-                                                <div class="text-[10px] text-slate-500 font-mono">{{ device.ip }}</div>
-                                            </div>
-                                            <ChevronRightIcon class="h-3 w-3 text-slate-300 group-hover/new:text-emerald-500 transition-colors" />
-                                        </button>
-                                    </div>
-                                    <div class="p-2 border-t border-slate-100 dark:border-slate-700/50">
-                                        <router-link to="/devices" @click="newDevicesPopover.hide()" class="w-full py-2 px-4 text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-500/10 rounded-lg transition-all flex items-center justify-between">
-                                            <span>Manage all devices</span>
-                                            <ArrowRightIcon class="h-3 w-3" />
-                                        </router-link>
-                                    </div>
-                                </div>
-                            </Popover>
-                        </div>
+                        <!-- New & Stale Devices Lifecycle Pill -->
+                        <router-link v-if="showLifecyclePill"
+                            :to="{ path: '/devices/lifecycle', query: staleCount > 0 ? { tab: 'stale' } : { tab: 'new' } }"
+                            aria-label="Open Device Lifecycle"
+                            v-tooltip="'View new & stale devices'"
+                            class="hidden sm:flex items-center gap-1.5 px-2.5 h-8 rounded-lg border cursor-pointer transition-colors"
+                            :class="hasNewDevices && staleCount > 0
+                                ? 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700/80'
+                                : staleCount > 0
+                                    ? 'bg-amber-500/10 border-amber-500/20 text-amber-700 dark:text-amber-400 hover:bg-amber-500/20'
+                                    : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'">
+                            <Radar class="w-3.5 h-3.5" :class="hasNewDevices ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'" />
+                            <span v-if="hasNewDevices" class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">{{ deviceStore.stats.new_24h }} New</span>
+                            <span v-if="hasNewDevices && staleCount > 0" class="text-[10px] text-slate-400">·</span>
+                            <span v-if="staleCount > 0" class="text-[11px] font-semibold text-amber-600 dark:text-amber-400 tabular-nums">{{ staleCount }} Stale</span>
+                        </router-link>
 
                         <!-- Notifications Bell (PrimeVue Popover) -->
                         <div class="relative">
@@ -323,7 +301,6 @@ import {
     Share2 as Share2Icon,
     Router as RouterIcon,
     ShieldCheck as ShieldCheckIcon,
-    ChevronRight as ChevronRightIcon,
     Radar,
     Sun as SunIcon,
     Moon as MoonIcon,
@@ -373,39 +350,17 @@ const closeSearch = () => {
 }
 
 // Popover component references
-const newDevicesPopover = ref(null)
 const notificationsPopover = ref(null)
 const userMenuPopover = ref(null)
 const userMenuOpen = ref(false)
 
-// Last seen timestamp for "New" badge dismissal
-const lastDismissed = ref(localStorage.getItem('new_devices_last_dismissed') || '0')
-
-const hasNewDevices = computed(() => {
-    if (deviceStore.stats.new_24h <= 0) return false
-    return lastDismissed.value !== 'all_seen'
-})
-
-const toggleNewDevices = (event) => {
-    newDevicesPopover.value.toggle(event)
-    systemStatusPopover.value?.hide()
-    notificationsPopover.value.hide()
-    userMenuPopover.value.hide()
-    showResults.value = false
-    deviceStore.fetchNewDevices()
-}
-
-const dismissNewDevices = () => {
-    newDevicesPopover.value.hide()
-    lastDismissed.value = 'all_seen'
-    localStorage.setItem('new_devices_last_dismissed', 'all_seen')
-}
+const hasNewDevices = computed(() => deviceStore.stats.new_24h > 0)
+const staleCount = computed(() => Number(deviceStore.stats.stale_count || 0))
+const showLifecyclePill = computed(() => hasNewDevices.value || staleCount.value > 0)
 
 watch(ws.lastNotification, (notif) => {
     if (notif && notif.event_type === 'new_device') {
         deviceStore.fetchStats()
-        lastDismissed.value = 'new_event'
-        localStorage.removeItem('new_devices_last_dismissed')
     }
 })
 
@@ -478,7 +433,6 @@ const activeIntegrationCount = computed(() =>
 
 const toggleSystemStatus = (event) => {
     systemStatusPopover.value?.toggle(event)
-    newDevicesPopover.value?.hide()
     notificationsPopover.value?.hide()
     userMenuPopover.value?.hide()
     showResults.value = false
@@ -492,7 +446,6 @@ const openIntegrationSettings = (key) => {
 const toggleNotifications = (event) => {
     notificationsPopover.value?.toggle(event)
     systemStatusPopover.value?.hide()
-    newDevicesPopover.value?.hide()
     userMenuPopover.value?.hide()
     showResults.value = false
     notificationStore.fetchNotifications(true)
@@ -502,7 +455,6 @@ const toggleNotifications = (event) => {
 const toggleUserMenu = (event) => {
     userMenuPopover.value?.toggle(event)
     systemStatusPopover.value?.hide()
-    newDevicesPopover.value?.hide()
     notificationsPopover.value?.hide()
     showResults.value = false
 }
@@ -569,7 +521,6 @@ const clearSearch = () => {
 
 const goToDevice = (device) => {
     showResults.value = false
-    newDevicesPopover.value?.hide()
     router.push({ name: 'DeviceDetails', params: { id: device.id } })
 }
 

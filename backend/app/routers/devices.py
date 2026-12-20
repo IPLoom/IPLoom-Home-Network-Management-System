@@ -1,12 +1,53 @@
 from fastapi import APIRouter, Query, HTTPException, Depends
 from typing import List, Annotated, Optional, Dict, Any
+from datetime import datetime, timezone, timedelta
 from app.core.db import get_connection
+from app.core.date_utils import now as utc_now
 from app.models.devices import DeviceRead, DeviceUpdate, PaginatedDevicesResponse, DeviceAccessStatus, DeviceMergeRequest
 from app.services.devices import update_device_fields
 from app.core.auth import get_current_user
 import json, asyncio, math
 
 router = APIRouter()
+
+DEFAULT_STALE_DEVICE_DAYS = 20
+
+
+def _get_stale_device_days(conn) -> int:
+    try:
+        row = conn.execute("SELECT value FROM config WHERE key = 'stale_device_days'").fetchone()
+        if row and row[0] is not None and str(row[0]).strip() != "":
+            val = int(str(row[0]).strip())
+            return max(0, val)
+    except Exception:
+        pass
+    return DEFAULT_STALE_DEVICE_DAYS
+
+
+def _is_randomized_mac(mac: Optional[str]) -> bool:
+    if not mac or len(mac) < 2:
+        return False
+    clean = mac.replace(":", "").replace("-", "").lower()
+    if len(clean) != 12:
+        return False
+    try:
+        first_octet = int(clean[:2], 16)
+        return bool(first_octet & 0x02) and not bool(first_octet & 0x01)
+    except ValueError:
+        return False
+
+
+def _as_utc(dt: Any) -> Optional[datetime]:
+    if dt is None:
+        return None
+    if isinstance(dt, str):
+        try:
+            dt = datetime.fromisoformat(dt.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if isinstance(dt, datetime):
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    return None
 
 async def _internal_list_devices(
     device_type: str | None = None, 
@@ -46,6 +87,8 @@ async def _internal_list_devices(
             total = conn.execute(count_sql, params).fetchone()[0]
             
             # Calculate global stats for top cards in a single pass
+            stale_days = _get_stale_device_days(conn)
+            stale_cutoff = utc_now() - timedelta(days=stale_days) if stale_days > 0 else None
             stats_row = conn.execute("""
                 SELECT
                     COUNT(*),
@@ -54,9 +97,13 @@ async def _internal_list_devices(
                     COUNT(*) FILTER (WHERE is_trusted = FALSE),
                     COUNT(*) FILTER (WHERE is_trusted = TRUE),
                     COUNT(*) FILTER (WHERE first_seen > now() - interval '24 hours'),
-                    COUNT(DISTINCT vendor) FILTER (WHERE vendor IS NOT NULL AND vendor != 'Unknown' AND vendor != '')
+                    COUNT(DISTINCT vendor) FILTER (WHERE vendor IS NOT NULL AND vendor != 'Unknown' AND vendor != ''),
+                    CASE
+                        WHEN ? IS NULL THEN 0
+                        ELSE COUNT(*) FILTER (WHERE status = 'offline' AND last_seen IS NOT NULL AND last_seen <= ?)
+                    END
                 FROM devices
-            """).fetchone()
+            """, [stale_cutoff, stale_cutoff]).fetchone()
             global_stats = {
                 "total": stats_row[0],
                 "online": stats_row[1],
@@ -66,6 +113,8 @@ async def _internal_list_devices(
                 "new_24h": stats_row[5],
                 "total_ports": conn.execute("SELECT COUNT(*) FROM device_ports").fetchone()[0],
                 "unique_vendors": stats_row[6],
+                "stale_count": stats_row[7],
+                "stale_days": stale_days,
             }
             vendor_row = conn.execute("""
                 SELECT vendor, COUNT(*) as count 
@@ -209,6 +258,207 @@ async def list_devices(
         page=page,
         limit=limit
     )
+
+
+@router.get("/lifecycle")
+async def get_device_lifecycle():
+    """Return new (7d) & stale (offline >= stale_device_days) devices plus fleet age/hygiene facts."""
+    def query():
+        conn = get_connection()
+        try:
+            stale_days = _get_stale_device_days(conn)
+            now_dt = utc_now()
+            cutoff_24h = now_dt - timedelta(hours=24)
+            cutoff_7d = now_dt - timedelta(days=7)
+            stale_cutoff = now_dt - timedelta(days=stale_days) if stale_days > 0 else None
+
+            rows = conn.execute("""
+                SELECT id, ip, mac, name, display_name, device_type, first_seen, last_seen,
+                       vendor, icon, status, is_trusted, brand, brand_icon, open_ports
+                FROM devices
+            """).fetchall()
+
+            total = len(rows)
+            online = 0
+            offline = 0
+            trusted = 0
+            randomized_total = 0
+            randomized_stale = 0
+            new_24h = 0
+            new_devices = []
+            stale_devices = []
+            age_days_list = []
+            oldest_device = None
+            newest_device = None
+            longest_offline = None
+            stale_vendor_counts: Dict[str, int] = {}
+
+            age_buckets = [
+                {"label": "< 24h", "count": 0},
+                {"label": "1–7d", "count": 0},
+                {"label": "7–30d", "count": 0},
+                {"label": "30–90d", "count": 0},
+                {"label": "90d+", "count": 0},
+            ]
+
+            for r in rows:
+                (dev_id, ip, mac, name, display_name, device_type, first_seen, last_seen,
+                 vendor, icon, status, is_trusted, brand, brand_icon, open_ports_raw) = r
+
+                label = display_name or name or ip
+                fs_utc = _as_utc(first_seen)
+                ls_utc = _as_utc(last_seen)
+                is_rand = _is_randomized_mac(mac)
+
+                if status == "online":
+                    online += 1
+                elif status == "offline":
+                    offline += 1
+                if is_trusted:
+                    trusted += 1
+                if is_rand:
+                    randomized_total += 1
+
+                port_count = 0
+                if open_ports_raw:
+                    try:
+                        parsed = json.loads(open_ports_raw) if isinstance(open_ports_raw, str) else open_ports_raw
+                        if isinstance(parsed, list):
+                            port_count = len(parsed)
+                    except Exception:
+                        pass
+
+                age_days = None
+                if fs_utc is not None:
+                    age_sec = max(0.0, (now_dt - fs_utc).total_seconds())
+                    age_days = round(age_sec / 86400.0, 1)
+                    age_days_list.append(age_days)
+
+                    if age_sec < 86400:
+                        age_buckets[0]["count"] += 1
+                    elif age_sec < 7 * 86400:
+                        age_buckets[1]["count"] += 1
+                    elif age_sec < 30 * 86400:
+                        age_buckets[2]["count"] += 1
+                    elif age_sec < 90 * 86400:
+                        age_buckets[3]["count"] += 1
+                    else:
+                        age_buckets[4]["count"] += 1
+
+                    if oldest_device is None or fs_utc < oldest_device["_ts"]:
+                        oldest_device = {
+                            "id": dev_id, "name": label, "ip": ip,
+                            "first_seen": fs_utc.isoformat(), "age_days": int(age_sec // 86400),
+                            "_ts": fs_utc,
+                        }
+                    if newest_device is None or fs_utc > newest_device["_ts"]:
+                        newest_device = {
+                            "id": dev_id, "name": label, "ip": ip,
+                            "first_seen": fs_utc.isoformat(),
+                            "_ts": fs_utc,
+                        }
+
+                    if fs_utc >= cutoff_7d:
+                        is_24h = fs_utc >= cutoff_24h
+                        if is_24h:
+                            new_24h += 1
+                        new_devices.append({
+                            "id": dev_id,
+                            "ip": ip,
+                            "mac": mac,
+                            "name": name,
+                            "display_name": display_name,
+                            "device_type": device_type,
+                            "vendor": vendor,
+                            "icon": icon,
+                            "brand": brand,
+                            "brand_icon": brand_icon,
+                            "status": status,
+                            "is_trusted": bool(is_trusted),
+                            "is_randomized_mac": is_rand,
+                            "is_new_24h": is_24h,
+                            "open_ports_count": port_count,
+                            "first_seen": fs_utc.isoformat(),
+                            "last_seen": ls_utc.isoformat() if ls_utc else None,
+                        })
+
+                if stale_cutoff is not None and status == "offline" and ls_utc is not None and ls_utc <= stale_cutoff:
+                    offline_days = max(stale_days, int((now_dt - ls_utc).total_seconds() // 86400))
+                    if is_rand:
+                        randomized_stale += 1
+                    v_key = "Randomized MAC" if is_rand else (vendor or "Unknown")
+                    stale_vendor_counts[v_key] = stale_vendor_counts.get(v_key, 0) + 1
+
+                    if longest_offline is None or offline_days > longest_offline["offline_days"]:
+                        longest_offline = {
+                            "id": dev_id, "name": label, "ip": ip,
+                            "offline_days": offline_days,
+                            "last_seen": ls_utc.isoformat(),
+                        }
+
+                    stale_devices.append({
+                        "id": dev_id,
+                        "ip": ip,
+                        "mac": mac,
+                        "name": name,
+                        "display_name": display_name,
+                        "device_type": device_type,
+                        "vendor": vendor,
+                        "icon": icon,
+                        "brand": brand,
+                        "brand_icon": brand_icon,
+                        "status": status,
+                        "is_trusted": bool(is_trusted),
+                        "is_randomized_mac": is_rand,
+                        "offline_days": offline_days,
+                        "first_seen": fs_utc.isoformat() if fs_utc else None,
+                        "last_seen": ls_utc.isoformat(),
+                    })
+
+            new_devices.sort(key=lambda d: d["first_seen"] or "", reverse=True)
+            stale_devices.sort(key=lambda d: d["offline_days"], reverse=True)
+
+            if oldest_device:
+                oldest_device.pop("_ts", None)
+            if newest_device:
+                newest_device.pop("_ts", None)
+
+            top_stale_vendors = [
+                {"vendor": k, "count": v}
+                for k, v in sorted(stale_vendor_counts.items(), key=lambda kv: kv[1], reverse=True)[:5]
+            ]
+
+            avg_age = round(sum(age_days_list) / len(age_days_list), 1) if age_days_list else 0.0
+
+            return {
+                "stale_days": stale_days,
+                "summary": {
+                    "total": total,
+                    "online": online,
+                    "offline": offline,
+                    "trusted": trusted,
+                    "untrusted": total - trusted,
+                    "new_24h": new_24h,
+                    "new_7d": len(new_devices),
+                    "stale_count": len(stale_devices),
+                    "randomized_mac_count": randomized_total,
+                    "randomized_stale_count": randomized_stale,
+                    "avg_fleet_age_days": avg_age,
+                },
+                "new_devices": new_devices,
+                "stale_devices": stale_devices,
+                "facts": {
+                    "oldest_device": oldest_device,
+                    "newest_device": newest_device,
+                    "longest_offline": longest_offline,
+                    "age_buckets": age_buckets,
+                    "top_stale_vendors": top_stale_vendors,
+                },
+            }
+        finally:
+            conn.close()
+
+    return await asyncio.to_thread(query)
 
 
 @router.get("/{device_id}", response_model=DeviceRead)
