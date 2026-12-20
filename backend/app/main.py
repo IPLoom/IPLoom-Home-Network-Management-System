@@ -11,6 +11,7 @@ from app.routers.internet_schedules import router as internet_schedules_router
 from app.routers.internet_quotas import router as internet_quotas_router
 from app.services.workers import scheduler_loop, scan_runner_loop
 from app.routers.ssh import router as ssh_router
+from app.routers.ssh_profiles import router as ssh_profiles_router
 from app.routers.events import router as events_router
 from app.routers.mqtt import router as mqtt_router
 from app.routers.classification import router as classification_router
@@ -188,6 +189,7 @@ app.include_router(discovery_router, prefix="/api/v1/discovery", tags=["discover
 app.include_router(internet_schedules_router, prefix="/api/v1/internet-schedules", tags=["internet-schedules"], dependencies=[Depends(get_current_user)])
 app.include_router(internet_quotas_router, prefix="/api/v1/internet-quotas", tags=["internet-quotas"], dependencies=[Depends(get_current_user)])
 app.include_router(ssh_router, prefix="/api/v1/ssh", tags=["ssh"])
+app.include_router(ssh_profiles_router, prefix="/api/v1/ssh", tags=["ssh"], dependencies=[Depends(get_current_user)])
 app.include_router(events_router, prefix="/api/v1/events", tags=["events"], dependencies=[Depends(get_current_user)])
 app.include_router(mqtt_router, prefix="/api/v1/mqtt", tags=["mqtt"], dependencies=[Depends(get_current_user)])
 app.include_router(classification_router, prefix="/api/v1/classification", tags=["classification"], dependencies=[Depends(get_current_user)])

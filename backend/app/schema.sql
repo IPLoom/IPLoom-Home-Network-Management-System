@@ -268,6 +268,31 @@ CREATE TABLE IF NOT EXISTS custom_assets (
     created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- ssh_keys: reusable private keys (+ optional OpenSSH certificate); secrets Fernet-encrypted
+CREATE TABLE IF NOT EXISTS ssh_keys (
+    id              TEXT PRIMARY KEY,
+    name            TEXT NOT NULL,
+    key_type        TEXT,
+    fingerprint     TEXT,
+    private_key_enc TEXT NOT NULL,
+    passphrase_enc  TEXT,
+    certificate     TEXT,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ssh_profiles: optional saved per-host SSH credentials
+CREATE TABLE IF NOT EXISTS ssh_profiles (
+    id           TEXT PRIMARY KEY,
+    ip           TEXT NOT NULL,
+    port         INTEGER NOT NULL DEFAULT 22,
+    username     TEXT NOT NULL,
+    auth_type    TEXT NOT NULL, -- 'password' or 'key'
+    password_enc TEXT,
+    key_id       TEXT,
+    created_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (ip, port)
+);
+
 -- Additional indexes (idx_devices_mac_unique & idx_vpn_nodes_device_id are created in migrate_db() after legacy upgrade/dedup)
 CREATE INDEX IF NOT EXISTS idx_traffic_hourly_hour ON device_traffic_hourly(hour);
 CREATE INDEX IF NOT EXISTS idx_wifi_hourly_hour ON wifi_signal_hourly(hour);

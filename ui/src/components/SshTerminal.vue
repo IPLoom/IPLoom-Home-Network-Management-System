@@ -1,0 +1,315 @@
+<template>
+  <div class="flex flex-col h-full min-h-0 bg-slate-50/50 dark:bg-slate-900/40">
+    <!-- Session toolbar -->
+    <div v-if="terminalActive"
+      class="flex items-center justify-between gap-2 px-3 py-1.5 bg-white dark:bg-slate-800 border-b border-slate-200/80 dark:border-slate-700/80 shrink-0">
+      <div class="flex items-center gap-2 min-w-0">
+        <span v-if="connecting"
+          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[11px] font-semibold">
+          <Loader2 class="w-3 h-3 animate-spin" /> Connecting
+        </span>
+        <span v-else-if="connected"
+          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span> Connected
+        </span>
+        <span v-else
+          class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-red-500/10 text-red-600 dark:text-red-400 text-[11px] font-semibold">
+          <span class="w-1.5 h-1.5 rounded-full bg-red-500"></span> Disconnected
+        </span>
+        <span class="text-xs font-mono text-slate-500 dark:text-slate-400 truncate">
+          {{ form.username }}@{{ host.ip }}:{{ host.port }}
+        </span>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" @click="copyText" aria-label="Copy screen text" v-tooltip="'Copy screen text'"
+          class="btn-action !p-1.5">
+          <component :is="copied ? Check : Copy" class="w-3.5 h-3.5" :class="{ 'text-emerald-500': copied }" />
+        </button>
+        <button type="button" @click="clearTerm" aria-label="Clear terminal" v-tooltip="'Clear terminal'"
+          class="btn-action !p-1.5">
+          <Trash2 class="w-3.5 h-3.5" />
+        </button>
+        <button v-if="!connected && !connecting" type="button" @click="resetToForm" aria-label="Reconnect"
+          v-tooltip="'Reconnect'" class="btn-action !p-1.5">
+          <RefreshCw class="w-3.5 h-3.5" />
+        </button>
+        <button v-else type="button" @click="disconnect" aria-label="Disconnect" v-tooltip="'Disconnect'"
+          class="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors">
+          <Power class="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Connect form -->
+    <div v-if="!terminalActive" class="flex-1 flex items-center justify-center p-6 overflow-y-auto">
+      <form @submit.prevent="connect"
+        class="w-full max-w-sm card-base !p-5 space-y-4">
+        <div class="flex items-center gap-3 pb-3 border-b border-slate-100 dark:border-slate-700/80">
+          <div class="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-700/80 flex items-center justify-center text-slate-700 dark:text-slate-200 shrink-0">
+            <TerminalIcon class="w-4 h-4" />
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white truncate">{{ host.name }}</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">{{ host.ip }}:{{ host.port }}</p>
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label :for="`u-${uid}`" class="label-caps">Username</label>
+          <input :id="`u-${uid}`" v-model="form.username" type="text" autocomplete="off" placeholder="e.g. root or pi"
+            class="box-input h-9 font-mono" />
+        </div>
+
+        <div class="space-y-1.5">
+          <span class="label-caps">Authentication</span>
+          <div class="seg-tabs w-full !grid grid-cols-2">
+            <button type="button" v-for="m in ['password', 'key']" :key="m" @click="form.auth = m"
+              class="seg-tab justify-center" :class="form.auth === m ? 'seg-tab-active' : ''">
+              {{ m === 'key' ? 'SSH Key' : 'Password' }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="form.auth === 'password'" class="space-y-1.5">
+          <label :for="`p-${uid}`" class="label-caps">Password</label>
+          <div class="relative">
+            <input :id="`p-${uid}`" v-model="form.password" :type="showPw ? 'text' : 'password'" autocomplete="off"
+              :placeholder="usingSavedPassword ? 'Using saved password' : '••••••••'"
+              class="box-input h-9 !pr-9 font-mono" />
+            <button type="button" @click="showPw = !showPw" :aria-label="showPw ? 'Hide password' : 'Show password'"
+              class="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 transition-colors">
+              <component :is="showPw ? EyeOff : Eye" class="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        <div v-else class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <label class="label-caps">SSH Key</label>
+            <button type="button" @click="$emit('manage-keys')"
+              class="text-[11px] font-medium text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white underline">
+              Manage keys
+            </button>
+          </div>
+          <Select
+            v-model="form.key_id"
+            :options="keyOptions"
+            optionLabel="label"
+            optionValue="value"
+            placeholder="Select a saved key…"
+            class="w-full text-xs"
+            :pt="{
+              root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-xs font-medium text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
+            }"
+          />
+          <p v-if="!keys.length" class="text-[11px] text-slate-500 dark:text-slate-400">
+            No keys saved yet. Click "Manage keys" to add one.
+          </p>
+        </div>
+
+        <label class="flex items-center justify-between gap-3 pt-1 cursor-pointer">
+          <span class="text-xs font-medium text-slate-600 dark:text-slate-300">Save credentials (encrypted)</span>
+          <ToggleSwitch v-model="form.save" />
+        </label>
+
+        <div v-if="error" role="alert"
+          class="p-2.5 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 text-xs font-medium">
+          {{ error }}
+        </div>
+
+        <button type="submit" :disabled="connecting" class="btn-primary w-full h-9 !text-xs">
+          <Loader2 v-if="connecting" class="w-3.5 h-3.5 animate-spin" />
+          Connect Session
+        </button>
+      </form>
+    </div>
+
+    <!-- Live Terminal Canvas (dark surface for ANSI legibility) -->
+    <div v-show="terminalActive" class="flex-1 min-h-0 p-3 bg-slate-950 relative">
+      <div ref="termEl" class="h-full w-full custom-terminal"></div>
+
+      <!-- TOFU Host-Key Verification Overlay -->
+      <div v-if="hostKeyPrompt" class="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-6">
+        <div class="w-full max-w-md p-5 rounded-lg border bg-white dark:bg-slate-900 shadow-2xl space-y-3"
+          :class="hostKeyPrompt.status === 'mismatch' ? 'border-red-500/60' : 'border-amber-500/50'">
+          <h4 class="text-sm font-bold" :class="hostKeyPrompt.status === 'mismatch' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'">
+            {{ hostKeyPrompt.status === 'mismatch' ? 'WARNING: Host Key Changed!' : 'Verify SSH Host Key' }}
+          </h4>
+          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            <template v-if="hostKeyPrompt.status === 'mismatch'">
+              The host key for <span class="font-mono font-semibold text-slate-900 dark:text-white">{{ hostKeyPrompt.host }}</span> has changed. This could indicate a reinstall or a MITM attack.
+            </template>
+            <template v-else>
+              First connection to <span class="font-mono font-semibold text-slate-900 dark:text-white">{{ hostKeyPrompt.host }}</span>. Confirm the fingerprint before trusting:
+            </template>
+          </p>
+          <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-[11px] break-all space-y-1">
+            <div class="text-slate-500">Type: <span class="text-slate-900 dark:text-slate-200">{{ hostKeyPrompt.key_type }}</span></div>
+            <div class="text-slate-500">Fingerprint: <span class="text-slate-900 dark:text-white font-semibold">{{ hostKeyPrompt.fingerprint }}</span></div>
+            <div v-if="hostKeyPrompt.expected_fingerprint" class="text-red-600 dark:text-red-400">Previous: {{ hostKeyPrompt.expected_fingerprint }}</div>
+          </div>
+          <div class="flex justify-end gap-2 pt-1">
+            <button type="button" @click="respondHostKey(false)" class="pagination-btn">Reject</button>
+            <button type="button" @click="respondHostKey(true)"
+              class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors"
+              :class="hostKeyPrompt.status === 'mismatch' ? 'bg-red-600 hover:bg-red-700 text-white' : 'btn-primary'">
+              Trust &amp; Connect
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import Select from 'primevue/select'
+import ToggleSwitch from 'primevue/toggleswitch'
+import { Terminal } from '@xterm/xterm'
+import { FitAddon } from '@xterm/addon-fit'
+import '@xterm/xterm/css/xterm.css'
+import { Loader2, Copy, Check, Trash2, Power, RefreshCw, Eye, EyeOff, Terminal as TerminalIcon } from 'lucide-vue-next'
+import api from '@/utils/api'
+
+const props = defineProps({
+  host: { type: Object, required: true }, // { ip, port, name, profile }
+  keys: { type: Array, default: () => [] },
+  active: { type: Boolean, default: false }
+})
+const emit = defineEmits(['status', 'manage-keys', 'saved'])
+
+const uid = Math.random().toString(36).slice(2, 8)
+const profile = props.host.profile
+const form = reactive({
+  username: profile?.username || '',
+  auth: profile?.auth_type || 'password',
+  password: '',
+  key_id: profile?.key_id || '',
+  save: !!profile
+})
+const keyOptions = computed(() =>
+  props.keys.map(k => ({
+    value: k.id,
+    label: `${k.name} (${k.key_type}${k.has_certificate ? ' + cert' : ''})`
+  }))
+)
+const usingSavedPassword = computed(() => profile?.auth_type === 'password' && !form.password)
+const showPw = ref(false)
+const connecting = ref(false)
+const connected = ref(false)
+const terminalActive = ref(false)
+const error = ref('')
+const copied = ref(false)
+const hostKeyPrompt = ref(null)
+const termEl = ref(null)
+
+let term = null
+let fit = null
+let ws = null
+
+const setStatus = () => emit('status', connecting.value ? 'connecting' : connected.value ? 'online' : terminalActive.value ? 'offline' : 'idle')
+watch([connecting, connected, terminalActive], setStatus)
+
+const initTerm = () => {
+  if (term) return
+  term = new Terminal({
+    cursorBlink: true,
+    fontSize: 13,
+    fontFamily: 'Fira Code, JetBrains Mono, Menlo, Monaco, "Courier New", monospace',
+    theme: { background: '#020617', foreground: '#e2e8f0', cursor: '#f8fafc', cursorAccent: '#020617', selectionBackground: 'rgba(248,250,252,0.25)' },
+    allowProposedApi: true
+  })
+  fit = new FitAddon()
+  term.loadAddon(fit)
+  term.open(termEl.value)
+  fit.fit()
+  term.onData(d => {
+    if (ws && ws.readyState === WebSocket.OPEN && connected.value && !hostKeyPrompt.value) ws.send(d)
+  })
+}
+
+const doFit = () => { if (fit && props.active && terminalActive.value) fit.fit() }
+
+const connect = async () => {
+  error.value = ''
+  if (!form.username) { error.value = 'Username required'; return }
+  const payload = { username: form.username, port: props.host.port }
+  if (form.auth === 'password') {
+    if (form.password) payload.password = form.password
+    else if (profile?.auth_type === 'password') payload.profile_id = profile.id
+    else { error.value = 'Password required'; return }
+  } else {
+    if (!form.key_id) { error.value = 'Select an SSH key'; return }
+    payload.key_id = form.key_id
+  }
+
+  if (form.save) {
+    try {
+      await api.put('/ssh/profiles', {
+        ip: props.host.ip, port: props.host.port, username: form.username, auth_type: form.auth,
+        password: form.auth === 'password' && form.password ? form.password : undefined,
+        key_id: form.auth === 'key' ? form.key_id : undefined
+      })
+      emit('saved')
+    } catch (e) {
+      if (form.password || form.auth === 'key') { error.value = e.response?.data?.detail || 'Failed to save credentials'; return }
+    }
+  }
+
+  connecting.value = true
+  terminalActive.value = true
+  await nextTick()
+  initTerm()
+  term.write(`\x1b[33mConnecting to ${props.host.ip}:${props.host.port}...\x1b[0m\r\n`)
+
+  const token = localStorage.getItem('token')
+  const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+  ws = new WebSocket(`${proto}//${window.location.host}/api/v1/ssh/ws/${props.host.ip}?token=${token}`)
+  ws.onopen = () => ws.send(JSON.stringify(payload))
+  ws.onmessage = (ev) => {
+    const text = typeof ev.data === 'string' ? ev.data : ''
+    if (text.startsWith('{')) {
+      try {
+        const msg = JSON.parse(text)
+        if (msg?.type === 'host_key_verify') { hostKeyPrompt.value = msg; return }
+      } catch { /* plain terminal text */ }
+    }
+    if (text.includes('*** Connected to')) { hostKeyPrompt.value = null; connected.value = true; connecting.value = false }
+    else if (text.includes('*** Connection Failed ***')) { hostKeyPrompt.value = null; connected.value = false; connecting.value = false }
+    if (ev.data instanceof Blob) {
+      const r = new FileReader()
+      r.onload = () => term.write(new Uint8Array(r.result))
+      r.readAsArrayBuffer(ev.data)
+    } else term.write(ev.data)
+  }
+  ws.onclose = (e) => {
+    term?.write(`\r\n\x1b[31m*** Connection Closed (${e.code}) ***\x1b[0m\r\n`)
+    hostKeyPrompt.value = null; connected.value = false; connecting.value = false
+  }
+  ws.onerror = () => { term?.write('\r\n\x1b[31m*** WebSocket Error ***\x1b[0m\r\n'); connecting.value = false }
+}
+
+const respondHostKey = (accept) => {
+  if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'host_key_response', accept }))
+  hostKeyPrompt.value = null
+}
+const disconnect = () => { ws?.close(); connected.value = false }
+const resetToForm = () => { ws?.close(); terminalActive.value = false; connected.value = false; connecting.value = false; term?.clear() }
+const clearTerm = () => { term?.clear(); term?.focus() }
+const copyText = () => {
+  if (!term) return
+  term.selectAll(); const t = term.getSelection(); term.clearSelection()
+  if (t) { navigator.clipboard.writeText(t); copied.value = true; setTimeout(() => (copied.value = false), 2000) }
+}
+
+watch(() => props.active, async (a) => { if (a) { await nextTick(); doFit(); term?.focus() } })
+onMounted(() => window.addEventListener('resize', doFit))
+onBeforeUnmount(() => { window.removeEventListener('resize', doFit); ws?.close(); term?.dispose() })
+</script>
+
+<style scoped>
+.custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar { width: 8px; height: 8px; }
+.custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar-track { background: #020617; }
+.custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+</style>

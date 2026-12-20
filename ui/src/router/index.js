@@ -74,6 +74,12 @@ const routes = [
         meta: { title: 'Topology', breadcrumbs: [{ label: 'Topology' }] }
       },
       {
+        path: 'ssh',
+        name: 'SSH',
+        component: () => import('@/views/SshWorkspace.vue'),
+        meta: { title: 'SSH', breadcrumbs: [{ label: 'SSH' }] }
+      },
+      {
         path: 'integrations',
         name: 'Integrations',
         component: () => import('@/views/Integrations.vue'),

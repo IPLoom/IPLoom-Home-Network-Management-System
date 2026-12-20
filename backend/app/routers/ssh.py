@@ -11,6 +11,9 @@ from pathlib import Path
 from typing import Optional
 from app.core.auth import verify_ws_token
 from app.core.config import get_settings
+from app.core.db import get_connection
+from app.core.vault import decrypt
+import io
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -38,6 +41,68 @@ def _host_key_entry(ip: str, port: int) -> str:
 def _key_fingerprint(key: paramiko.PKey) -> str:
     digest = hashlib.sha256(key.asbytes()).digest()
     return "SHA256:" + base64.b64encode(digest).decode("ascii").rstrip("=")
+
+
+def load_pkey(private_key: str, passphrase: Optional[str] = None, certificate: Optional[str] = None) -> paramiko.PKey:
+    """Parse a PEM/OpenSSH private key (+ optional OpenSSH certificate). Raises ValueError on failure."""
+    pkey = None
+    last_err: Exception = ValueError("unsupported key format")
+    for cls in (paramiko.Ed25519Key, paramiko.RSAKey, paramiko.ECDSAKey):
+        try:
+            pkey = cls.from_private_key(io.StringIO(private_key), password=passphrase or None)
+            break
+        except (paramiko.SSHException, ValueError) as e:
+            last_err = e
+    if pkey is None:
+        raise ValueError(f"Invalid private key or passphrase: {last_err}")
+    if certificate:
+        try:
+            pkey.load_certificate(certificate.strip())
+        except Exception as e:
+            raise ValueError(f"Invalid certificate: {e}")
+    return pkey
+
+
+def _resolve_credentials(ip: str, port: int, auth_data: dict) -> dict:
+    """Resolve ad-hoc or saved (profile_id / key_id) credentials into username/password/pkey.
+    Saved secrets are decrypted server-side only. Raises ValueError with a user-safe message."""
+    username = auth_data.get("username")
+    password = auth_data.get("password")
+    private_key = auth_data.get("private_key")
+    passphrase = auth_data.get("passphrase")
+    certificate = auth_data.get("certificate")
+    key_id = auth_data.get("key_id")
+
+    profile_id = auth_data.get("profile_id")
+    if profile_id or key_id:
+        conn = get_connection()
+        try:
+            if profile_id:
+                row = conn.execute(
+                    "SELECT ip, port, username, auth_type, password_enc, key_id FROM ssh_profiles WHERE id = ?",
+                    [profile_id],
+                ).fetchone()
+                if not row or row[0] != ip:
+                    raise ValueError("Saved profile not found for this host.")
+                username = username or row[2]
+                if row[3] == "password":
+                    password = decrypt(row[4])
+                else:
+                    key_id = row[5]
+            if key_id:
+                krow = conn.execute(
+                    "SELECT private_key_enc, passphrase_enc, certificate FROM ssh_keys WHERE id = ?", [key_id]
+                ).fetchone()
+                if not krow:
+                    raise ValueError("Saved SSH key not found.")
+                private_key = decrypt(krow[0])
+                passphrase = decrypt(krow[1])
+                certificate = krow[2]
+        finally:
+            conn.close()
+
+    pkey = load_pkey(private_key, passphrase, certificate) if private_key else None
+    return {"username": username, "password": password, "pkey": pkey}
 
 
 class _HostKeyVerificationRequired(Exception):
@@ -85,11 +150,12 @@ class _TOFUHostKeyPolicy(paramiko.MissingHostKeyPolicy):
 
 
 class SSHSession:
-    def __init__(self, host: str, port: int = 22, username: str = None, password: str = None):
+    def __init__(self, host: str, port: int = 22, username: str = None, password: str = None, pkey: Optional[paramiko.PKey] = None):
         self.host = host
         self.port = port
         self.username = username
         self.password = password
+        self.pkey = pkey
         self.client = paramiko.SSHClient()
         self.shell = None
 
@@ -114,6 +180,7 @@ class SSHSession:
                     port=self.port,
                     username=self.username,
                     password=self.password,
+                    pkey=self.pkey,
                     timeout=10,
                     allow_agent=False,
                     look_for_keys=False,
@@ -195,7 +262,6 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
             return
 
         username = auth_data.get("username")
-        password = auth_data.get("password")
         raw_port = auth_data.get("port", 22)
         try:
             port = int(raw_port)
@@ -206,7 +272,14 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
             await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
             return
 
-        session = SSHSession(ip, port, username, password)
+        try:
+            creds = await asyncio.to_thread(_resolve_credentials, ip, port, auth_data)
+        except ValueError as e:
+            await websocket.send_text(f"\r\n*** {e} ***\r\n")
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
+        session = SSHSession(ip, port, creds["username"], creds["password"], creds["pkey"])
         logger.info(f"Connecting to SSH {ip}:{port}...")
         connected = False
         try:

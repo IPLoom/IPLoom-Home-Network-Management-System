@@ -119,6 +119,7 @@ import {
   ChevronRight,
   BarChart3,
   Terminal,
+  ScrollText,
   Share2,
   Blocks
 } from 'lucide-vue-next'
@@ -140,7 +141,8 @@ const navItems = computed(() => [
   { name: 'Integrations', path: '/integrations', icon: Blocks },
   { name: 'Analytics', path: '/analytics', icon: BarChart3 },
   { name: 'IP Occupancy', path: '/occupancy', icon: Grid3x3 },
-  { name: 'Logs & Activity', path: '/logs', icon: Terminal },
+  { name: 'Logs & Activity', path: '/logs', icon: ScrollText },
+  { name: 'SSH', path: '/ssh', icon: Terminal },
   { name: 'Settings', path: '/settings', icon: Settings },
 ])
 </script>

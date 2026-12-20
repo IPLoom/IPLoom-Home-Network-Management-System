@@ -128,7 +128,7 @@
                       @change="updateFields({ display_name: form.display_name }, 'Name updated')"
                       @keyup.enter="$event.target.blur()" placeholder="Untagged Device"
                       aria-label="Device display name"
-                      class="w-full bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-blue-500 focus:bg-white dark:focus:bg-slate-800 rounded px-1.5 -ml-1.5 py-0.5 outline-none text-lg font-bold tracking-tight text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-blue-500/20 transition-colors" />
+                      class="w-full bg-transparent border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-slate-900 dark:focus:border-slate-300 focus:bg-white dark:focus:bg-slate-800 rounded px-1.5 -ml-1.5 py-0.5 outline-none text-lg font-bold tracking-tight text-slate-900 dark:text-white placeholder:text-slate-400 focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 transition-colors" />
                     <Pencil class="w-3.5 h-3.5 text-slate-400 opacity-0 group-hover/name:opacity-100 shrink-0 pointer-events-none transition-opacity" />
                   </div>
                   <!-- Inline Action Badge & Controls -->
@@ -136,13 +136,13 @@
                     <!-- Verified / Auto-Updates Pill -->
                     <div v-if="device.is_trusted"
                       class="flex items-center gap-1 px-2 py-0.5 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20 rounded text-[10px] font-semibold"
-                      v-tooltip="'Verified — manual edits to name, icon, and brand are locked from scan overwrites'">
+                      v-tooltip="'Verified â€” manual edits to name, icon, and brand are locked from scan overwrites'">
                       <ShieldCheck class="w-3 h-3" />
                       <span>Verified</span>
                     </div>
                     <div v-else
                       class="flex items-center gap-1 px-2 py-0.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20 rounded text-[10px] font-semibold"
-                      v-tooltip="'Unverified — automated scans may update name and icon until approved'">
+                      v-tooltip="'Unverified â€” automated scans may update name and icon until approved'">
                       <Info class="w-3 h-3" />
                       <span>Auto-Updates</span>
                     </div>
@@ -287,7 +287,7 @@
 
                 <div class="flex items-center justify-between mb-4 relative z-10">
                   <h2 class="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                    <div class="w-1 h-4 bg-blue-500 rounded-full"></div>
+                    <div class="w-1 h-4 bg-slate-900 dark:bg-white rounded-full"></div>
                     Device Identification
                   </h2>
                   <button @click="saveChanges" :disabled="!isChanged || isSaving"
@@ -340,7 +340,7 @@
                       <label class="label-caps">Network Hostname</label>
                       <div class="relative group">
                         <InputText v-model="form.name" type="text"
-                          class="w-full h-9 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 focus:border-blue-500 transition-colors rounded-lg px-3 pr-14 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200" />
+                          class="w-full h-9 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 focus:border-slate-900 dark:focus:border-slate-300 transition-colors rounded-lg px-3 pr-14 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200" />
                         <div class="absolute right-2.5 top-1/2 -translate-y-1/2">
                           <div
                             class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-800 text-[10px] font-semibold uppercase tracking-wider text-slate-500">
@@ -476,13 +476,13 @@
                         <div class="flex items-center justify-between">
                           <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">MAC</span>
                           <div v-if="device.mac" class="flex items-center gap-1">
-                            <button @click="lookupVendor"
+                            <button aria-label="Lookup MAC vendor" @click="lookupVendor"
                               class="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors"
                               v-tooltip="'Refresh Vendor & Brand'">
                               <RefreshCw class="w-2.5 h-2.5 text-slate-400"
                                 :class="{ 'animate-spin': isLookingUpVendor }" />
                             </button>
-                            <button @click="copyToClipboard(device.mac)"
+                            <button aria-label="Copy MAC address" @click="copyToClipboard(device.mac)"
                               class="p-1 hover:bg-slate-100 dark:hover:bg-slate-800 rounded transition-colors">
                               <Copy class="w-2.5 h-2.5 text-slate-400" />
                             </button>
@@ -560,7 +560,7 @@
                     <!-- Band -->
                     <div class="px-6 py-2 lg:py-0 lg:px-8">
                       <div class="flex items-center gap-4">
-                        <div class="p-2 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-lg">
+                        <div class="p-2 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">
                           <Radio class="w-4 h-4" />
                         </div>
                         <div class="min-w-0">
@@ -673,7 +673,7 @@
               <div class="card-base">
                 <div class="flex items-center justify-between mb-8">
                   <h2 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <div class="w-1.5 h-6 bg-blue-500 rounded-full"></div>
+                    <div class="w-1.5 h-6 bg-slate-900 dark:bg-white rounded-full"></div>
                     Network Availability History
                   </h2>
                   <div
@@ -702,7 +702,7 @@
                       <span class="text-[10px] font-bold text-slate-400">{{ historyTotal }} Events Recorded</span>
                     </div>
                     <div class="flex items-center gap-2" v-if="historyTotal > historyLimit">
-                      <button @click="changeHistoryPage(historyPage - 1)" :disabled="historyPage <= 1"
+                      <button aria-label="Previous history page" @click="changeHistoryPage(historyPage - 1)" :disabled="historyPage <= 1"
                         class="p-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
                         <ChevronDown class="w-3 h-3 rotate-90" />
                       </button>
@@ -813,7 +813,7 @@
                         <span class="text-xs font-mono font-bold text-sky-600 dark:text-sky-400 truncate">{{ node.ip }}</span>
                         <button
                           type="button"
-                          @click="copyToClipboard(node.ip)"
+                          aria-label="Copy VPN IP" @click="copyToClipboard(node.ip)"
                           v-tooltip="'Copy Tailscale IP'"
                           class="p-1 hover:bg-slate-200/70 dark:hover:bg-slate-800 rounded transition-colors cursor-pointer border-none bg-transparent"
                         >
@@ -822,7 +822,7 @@
                       </div>
                       <button
                         type="button"
-                        @click="unlinkVpnNode(node)"
+                        aria-label="Unlink VPN node" @click="unlinkVpnNode(node)"
                         v-tooltip="'Unlink Tailscale node from this device'"
                         class="p-1 text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-500/10 rounded transition-colors cursor-pointer border-none bg-transparent"
                       >
@@ -833,19 +833,19 @@
                     <div class="grid grid-cols-2 gap-2 text-[11px] pt-1 border-t border-slate-200/60 dark:border-slate-800">
                       <div class="min-w-0">
                         <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Hostname</div>
-                        <div class="font-semibold text-slate-700 dark:text-slate-200 truncate">{{ node.hostname || '—' }}</div>
+                        <div class="font-semibold text-slate-700 dark:text-slate-200 truncate">{{ node.hostname || 'â€”' }}</div>
                       </div>
                       <div class="min-w-0">
                         <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">OS</div>
-                        <div class="font-semibold text-slate-700 dark:text-slate-200 truncate">{{ node.os || '—' }}</div>
+                        <div class="font-semibold text-slate-700 dark:text-slate-200 truncate">{{ node.os || 'â€”' }}</div>
                       </div>
                       <div class="min-w-0">
                         <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Version</div>
-                        <div class="font-mono text-[10px] text-slate-600 dark:text-slate-300 truncate">{{ node.client_version || '—' }}</div>
+                        <div class="font-mono text-[10px] text-slate-600 dark:text-slate-300 truncate">{{ node.client_version || 'â€”' }}</div>
                       </div>
                       <div class="min-w-0">
                         <div class="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">Last Seen</div>
-                        <div class="text-slate-600 dark:text-slate-300 truncate">{{ node.last_seen ? formatRelativeTime(node.last_seen) : '—' }}</div>
+                        <div class="text-slate-600 dark:text-slate-300 truncate">{{ node.last_seen ? formatRelativeTime(node.last_seen) : 'â€”' }}</div>
                       </div>
                     </div>
                   </div>
@@ -856,7 +856,7 @@
               <div class="card-base">
                 <div class="flex items-center justify-between mb-3 relative z-10">
                   <h2 class="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                    <div class="w-1 h-4 bg-blue-500 rounded-full"></div>
+                    <div class="w-1 h-4 bg-slate-900 dark:bg-white rounded-full"></div>
                     Ports & Services
                   </h2>
                   <button @click="runDeepScan" :disabled="isScanning"
@@ -964,7 +964,7 @@
               <div class="card-base">
                 <div class="flex items-center justify-between mb-4">
                   <h2 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
-                    <div class="w-1.5 h-6 bg-blue-500 rounded-full"></div>
+                    <div class="w-1.5 h-6 bg-slate-900 dark:bg-white rounded-full"></div>
                     Roaming / Upstream History
                   </h2>
                   <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">
@@ -977,7 +977,7 @@
                     class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                     <div class="flex flex-wrap items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold">
                       <span>{{ entry.from_parent_name }}</span>
-                      <span class="text-slate-400">→</span>
+                      <span class="text-slate-400">â†’</span>
                       <span class="text-slate-900 dark:text-white">{{ entry.to_parent_name }}</span>
                       <span v-if="entry.band" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
                         {{ entry.band }}
@@ -1085,7 +1085,7 @@
                         <span class="text-[10px] font-bold text-slate-400">{{ dnsTotal }} Queries Recorded</span>
                       </div>
                       <div class="flex items-center gap-2" v-if="dnsTotal > dnsLimit">
-                        <button @click="changeDnsPage(dnsPage - 1)" :disabled="dnsPage <= 1"
+                        <button aria-label="Previous DNS page" @click="changeDnsPage(dnsPage - 1)" :disabled="dnsPage <= 1"
                           class="p-1 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-900 dark:hover:text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors">
                           <ChevronDown class="w-3 h-3 rotate-90" />
                         </button>
@@ -1264,7 +1264,6 @@
     </div>
   </div>
 
-  <TerminalModal v-if="showTerminal" :device="device" :port="sshPort" @close="showTerminal = false" />
 
   <ConfirmationModal :isOpen="showUnblockConfirmModal" title="Override Active Restrictions?"
     :message="unblockConfirmMessage"
@@ -1340,7 +1339,6 @@ import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api'
 import { useSystemStore } from '@/stores/system'
 import { getIcon as resolveIcon } from '@/utils/icons'
-import TerminalModal from '../components/TerminalModal.vue'
 import { DateTime } from 'luxon'
 import { formatRelativeTime, formatDate, parseUTC } from '@/utils/date'
 import { useNotifications } from '@/composables/useNotifications'
@@ -1377,8 +1375,6 @@ const getIcon = (type) => resolveIcon(systemStore.getIcon(type))
 
 const device = ref(null)
 const deviceLoadError = ref('')
-const showTerminal = ref(false)
-const sshPort = ref(22)
 
 const allDevices = ref([])
 const form = reactive({
@@ -1708,7 +1704,7 @@ const undoManualOverride = async () => {
     await fetchDevice()
     await fetchAccessStatus()
     isUndoOverrideModalOpen.value = false
-    notifySuccess('Override removed — device returned to policy rules')
+    notifySuccess('Override removed â€” device returned to policy rules')
   } catch (err) {
     notifyError('Failed to remove override')
   } finally {
@@ -2109,8 +2105,7 @@ const runDeepScan = async () => {
 }
 
 const openSSH = (port) => {
-  sshPort.value = port
-  showTerminal.value = true
+  router.push({ path: '/ssh', query: { ip: device.value.ip, port, name: form.display_name || device.value.display_name || device.value.ip } })
 }
 
 const copyToClipboard = async (text) => {
