@@ -128,7 +128,9 @@ def get_devices():
                    v.last_seen, v.status, v.is_trusted, v.device_id,
                    COALESCE(d.display_name, d.name, d.ip) as linked_device_name,
                    d.ip as linked_device_ip,
-                   d.mac as linked_device_mac
+                   d.mac as linked_device_mac,
+                   v.key_expiry, v.key_expiry_disabled, v.advertised_routes,
+                   v.enabled_routes, v.is_exit_node, v.update_available
             FROM vpn_nodes v
             LEFT JOIN devices d ON v.device_id = d.id
             WHERE v.provider = 'tailscale'
@@ -151,6 +153,12 @@ def get_devices():
                 "linked_device_name": r[10],
                 "linked_device_ip": r[11],
                 "linked_device_mac": r[12],
+                "key_expiry": r[13].isoformat() if r[13] else None,
+                "key_expiry_disabled": bool(r[14]) if r[14] is not None else False,
+                "advertised_routes": json.loads(r[15]) if r[15] else [],
+                "enabled_routes": json.loads(r[16]) if r[16] else [],
+                "is_exit_node": bool(r[17]) if r[17] is not None else False,
+                "update_available": bool(r[18]) if r[18] is not None else False,
             })
         return devices
     except Exception as e:

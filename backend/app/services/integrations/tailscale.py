@@ -132,15 +132,46 @@ class TailscaleClient:
                     row = conn.execute("SELECT id, device_id FROM vpn_nodes WHERE node_id = ? AND provider = ?", [node_id, provider]).fetchone()
                     endpoints = dev.get("endpoints") or []
 
+                    key_expiry_disabled = bool(dev.get("keyExpiryDisabled", False))
+                    key_expiry_dt = None
+                    expires_str = dev.get("expires")
+                    if expires_str and not key_expiry_disabled:
+                        try:
+                            key_expiry_dt = parse_iso_utc(expires_str)
+                            if (key_expiry_dt - now_ts).total_seconds() <= 7 * 86400:
+                                from app.services.alerting import dispatch_alert_fire_and_forget
+                                dispatch_alert_fire_and_forget(
+                                    event_type="tailscale_key_expiry",
+                                    title=f"Tailscale Key Expiring: {hostname or ts_name}",
+                                    message=f"Node {hostname or ts_name} ({ip}) key expires at {key_expiry_dt.isoformat()}",
+                                    target=node_id,
+                                    severity="WARNING",
+                                )
+                        except Exception:
+                            key_expiry_dt = None
+
+                    adv_routes = dev.get("advertisedRoutes") or []
+                    en_routes = dev.get("enabledRoutes") or []
+                    is_exit_node = any(r in ("0.0.0.0/0", "::/0") for r in (adv_routes + en_routes))
+                    update_avail = bool(dev.get("updateAvailable", False))
+
                     if not row:
                         vpn_id = str(uuid.uuid4())
                         linked_device_id = _resolve_lan_device_id(conn, endpoints, hostname)
                         conn.execute(
                             """
-                            INSERT INTO vpn_nodes (id, provider, node_id, device_id, ip, hostname, os, client_version, last_seen, status, is_trusted)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE)
+                            INSERT INTO vpn_nodes (
+                                id, provider, node_id, device_id, ip, hostname, os, client_version,
+                                last_seen, status, is_trusted, key_expiry, key_expiry_disabled,
+                                advertised_routes, enabled_routes, is_exit_node, update_available
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE, ?, ?, ?, ?, ?, ?)
                             """,
-                            [vpn_id, provider, node_id, linked_device_id, ip, hostname or ts_name, os_name, client_version, last_seen_dt, node_status]
+                            [
+                                vpn_id, provider, node_id, linked_device_id, ip, hostname or ts_name, os_name, client_version,
+                                last_seen_dt, node_status, key_expiry_dt, key_expiry_disabled,
+                                json.dumps(adv_routes), json.dumps(en_routes), is_exit_node, update_avail,
+                            ]
                         )
                     else:
                         vpn_id, existing_device_id = row[0], row[1]
@@ -148,10 +179,20 @@ class TailscaleClient:
                         conn.execute(
                             """
                             UPDATE vpn_nodes 
-                            SET ip = ?, hostname = COALESCE(NULLIF(hostname, ''), ?), os = ?, client_version = ?, last_seen = ?, status = ?, device_id = ?
+                            SET ip = ?, hostname = COALESCE(NULLIF(hostname, ''), ?), os = ?, client_version = ?,
+                                last_seen = ?, status = ?, device_id = ?,
+                                key_expiry = ?, key_expiry_disabled = ?,
+                                advertised_routes = ?, enabled_routes = ?,
+                                is_exit_node = ?, update_available = ?
                             WHERE id = ?
                             """,
-                            [ip, hostname or ts_name, os_name, client_version, last_seen_dt, node_status, linked_device_id, vpn_id]
+                            [
+                                ip, hostname or ts_name, os_name, client_version,
+                                last_seen_dt, node_status, linked_device_id,
+                                key_expiry_dt, key_expiry_disabled,
+                                json.dumps(adv_routes), json.dumps(en_routes),
+                                is_exit_node, update_avail, vpn_id,
+                            ]
                         )
                         
                     updated_count += 1

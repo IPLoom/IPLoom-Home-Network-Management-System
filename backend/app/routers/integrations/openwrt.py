@@ -405,3 +405,29 @@ def get_openwrt_data():
     finally:
         conn.close()
 
+
+@router.get("/router-health")
+def get_openwrt_router_health():
+    """Fetch live router CPU/RAM/uptime, WAN interface status, and active port forwards."""
+    conn = get_connection()
+    try:
+        client = _get_openwrt_client(conn)
+        try:
+            return {
+                "system": client.get_system_info(),
+                "wan": client.get_wan_status(),
+                "port_forwards": client.get_port_forwards(),
+            }
+        finally:
+            try:
+                client.session.close()
+            except Exception:
+                pass
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"Failed to fetch OpenWrt router health: {e}")
+        raise HTTPException(status_code=502, detail=f"OpenWrt router unreachable: {e}")
+    finally:
+        conn.close()
+

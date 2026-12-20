@@ -116,3 +116,25 @@ async def ping_host(body: PingRequest):
 
     parsed = parse_ping_output(output)
     return {"ip": str(addr), **parsed}
+
+
+class SnmpProbeRequest(BaseModel):
+    ip: str = Field(min_length=3, max_length=64)
+    community: str = Field(default="public", min_length=1, max_length=64)
+    port: int = Field(default=161, ge=1, le=65535)
+
+
+@router.post("/snmp-probe")
+async def snmp_probe(body: SnmpProbeRequest):
+    try:
+        addr = ipaddress.ip_address(body.ip.strip())
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid IP address.")
+
+    from app.services.scanners.snmp_scanner import probe_snmp_host
+    try:
+        return await asyncio.to_thread(probe_snmp_host, str(addr), body.community, body.port, 2.0)
+    except socket.timeout:
+        raise HTTPException(status_code=504, detail=f"SNMP request to {addr} timed out.")
+    except OSError as e:
+        raise HTTPException(status_code=502, detail=f"SNMP probe failed: {e}")

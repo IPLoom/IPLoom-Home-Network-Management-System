@@ -461,7 +461,7 @@ class OpenWRTClient:
                         wireless_kws = [
                             "wiz", "bulb", "tasmota", "esphome", "esp32", "esp8266", "shelly", "sonoff",
                             "smart", "plug", "camera", "phone", "tablet", "mobile", "deco", "motion",
-                            "motor-controller", "labbulb", "dining-motion", "android", "iphone", "ipad",
+                            "android", "iphone", "ipad",
                             "galaxy", "pixel", "oneplus", "xiaomi", "huawei", "television", "smarttv"
                         ]
                         if any(kw in combined_str for kw in wireless_kws):
@@ -831,5 +831,60 @@ class OpenWRTClient:
         }, optional=True)
         
         return True
+
+    def get_system_info(self) -> dict:
+        """Fetch router CPU load, memory, and uptime via ubus system.info."""
+        res = self._call("system", "info", optional=True)
+        if not isinstance(res, dict):
+            return {}
+        mem = res.get("memory") or {}
+        load = res.get("load") or []
+        return {
+            "uptime_seconds": res.get("uptime"),
+            "load_1m": round(load[0] / 65536.0, 2) if len(load) >= 1 else None,
+            "load_5m": round(load[1] / 65536.0, 2) if len(load) >= 2 else None,
+            "load_15m": round(load[2] / 65536.0, 2) if len(load) >= 3 else None,
+            "memory_total": mem.get("total"),
+            "memory_free": mem.get("free"),
+            "memory_available": mem.get("available"),
+        }
+
+    def get_wan_status(self) -> dict:
+        """Fetch WAN interface status & IPv4 via ubus network.interface.wan.status."""
+        res = self._call("network.interface.wan", "status", optional=True)
+        if not isinstance(res, dict):
+            return {}
+        ipv4_addrs = res.get("ipv4-address") or []
+        wan_ip = ipv4_addrs[0].get("address") if ipv4_addrs and isinstance(ipv4_addrs[0], dict) else None
+        return {
+            "up": bool(res.get("up", False)),
+            "uptime_seconds": res.get("uptime"),
+            "device": res.get("l3_device") or res.get("device"),
+            "proto": res.get("proto"),
+            "ipv4": wan_ip,
+            "dns_servers": res.get("dns-server") or [],
+        }
+
+    def get_port_forwards(self) -> list:
+        """Fetch UCI firewall port-forward (redirect) rules for Security Center visibility."""
+        res = self._call("uci", "get", {"config": "firewall"}, optional=True)
+        forwards = []
+        values = res.get("values") if isinstance(res, dict) else None
+        if isinstance(values, dict):
+            for sec_id, sec in values.items():
+                if not isinstance(sec, dict) or sec.get(".type") != "redirect":
+                    continue
+                if str(sec.get("enabled", "1")) == "0":
+                    continue
+                forwards.append({
+                    "id": sec_id,
+                    "name": sec.get("name") or sec_id,
+                    "proto": sec.get("proto") or "tcp/udp",
+                    "src": sec.get("src") or "wan",
+                    "src_dport": sec.get("src_dport"),
+                    "dest_ip": sec.get("dest_ip"),
+                    "dest_port": sec.get("dest_port") or sec.get("src_dport"),
+                })
+        return forwards
 
 

@@ -387,3 +387,55 @@ def publish_device_online(device_info: dict):
 
 def publish_device_offline(device_info: dict):
     publish_device_status(device_info, "offline")
+
+
+def publish_device_telemetry(device_info: dict, telemetry: dict):
+    """Publish enriched Home Assistant MQTT Discovery sensors (RSSI, band, mesh node, traffic, quota, block)."""
+    manager = MQTTManager.get_instance()
+    cfg = manager.get_config()
+    if cfg.get("mqtt_enabled", "true") != "true":
+        return
+
+    base_topic = cfg.get("base_topic", "network_scanner")
+    mac = (device_info.get("mac") or device_info.get("ip") or "unknown").replace(":", "").replace(".", "_").lower()
+    dev_name = device_info.get("display_name") or device_info.get("hostname") or device_info.get("name") or mac
+    state_topic = f"{base_topic}/devices/iploom_{mac}/telemetry"
+
+    payload = {k: v for k, v in (telemetry or {}).items() if v is not None}
+    if not payload:
+        return
+
+    publish_mqtt(state_topic, payload, retain=True)
+
+    ha_device = {
+        "identifiers": [f"iploom_{mac}"],
+        "name": dev_name,
+        "manufacturer": device_info.get("vendor") or "IPLoom",
+        "via_device": "iploom_scanner",
+    }
+
+    sensor_specs = [
+        ("rssi", "Wi-Fi RSSI", "dBm", "signal_strength"),
+        ("band", "Wi-Fi Band", None, None),
+        ("mesh_node", "Mesh Node", None, None),
+        ("down_rate", "Download Bytes", "B", "data_size"),
+        ("up_rate", "Upload Bytes", "B", "data_size"),
+        ("quota_pct", "Quota Used", "%", None),
+        ("is_blocked", "Internet Blocked", None, None),
+    ]
+    for key, label, unit, dev_class in sensor_specs:
+        if key not in payload:
+            continue
+        disc_topic = f"homeassistant/sensor/iploom_{mac}/{key}/config"
+        disc_payload = {
+            "name": f"{dev_name} {label}",
+            "unique_id": f"iploom_{mac}_{key}",
+            "state_topic": state_topic,
+            "value_template": f"{{{{ value_json.{key} }}}}",
+            "device": ha_device,
+        }
+        if unit:
+            disc_payload["unit_of_measurement"] = unit
+        if dev_class:
+            disc_payload["device_class"] = dev_class
+        publish_mqtt(disc_topic, disc_payload, retain=True)
