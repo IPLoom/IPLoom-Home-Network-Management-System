@@ -13,6 +13,7 @@ from app.services.workers import scheduler_loop, scan_runner_loop
 from app.routers.ssh import router as ssh_router
 from app.routers.ssh_profiles import router as ssh_profiles_router
 from app.routers.ssh_sftp import router as ssh_sftp_router
+from app.routers.tools import router as tools_router
 from app.routers.events import router as events_router
 from app.routers.mqtt import router as mqtt_router
 from app.routers.classification import router as classification_router
@@ -192,6 +193,7 @@ app.include_router(internet_quotas_router, prefix="/api/v1/internet-quotas", tag
 app.include_router(ssh_router, prefix="/api/v1/ssh", tags=["ssh"])
 app.include_router(ssh_profiles_router, prefix="/api/v1/ssh", tags=["ssh"], dependencies=[Depends(get_current_user)])
 app.include_router(ssh_sftp_router, prefix="/api/v1/ssh", tags=["ssh"], dependencies=[Depends(get_current_user)])
+app.include_router(tools_router, prefix="/api/v1/tools", tags=["tools"], dependencies=[Depends(get_current_user)])
 app.include_router(events_router, prefix="/api/v1/events", tags=["events"], dependencies=[Depends(get_current_user)])
 app.include_router(mqtt_router, prefix="/api/v1/mqtt", tags=["mqtt"], dependencies=[Depends(get_current_user)])
 app.include_router(classification_router, prefix="/api/v1/classification", tags=["classification"], dependencies=[Depends(get_current_user)])
