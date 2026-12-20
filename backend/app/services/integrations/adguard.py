@@ -539,4 +539,116 @@ class AdguardClient:
         resp.raise_for_status()
         return True
 
+    def check_host(self, domain: str) -> dict:
+        """Run AdGuard /control/filtering/check_host and enrich with filter list names and trace steps."""
+        from app.services.dns_analysis import classify_domain_category, clean_domain
+
+        clean = clean_domain(domain)
+        if not clean:
+            raise ValueError("Domain is required")
+
+        resp = self.session.get(
+            f"{self.base_url}/control/filtering/check_host",
+            params={"name": clean},
+            timeout=5,
+        )
+        resp.raise_for_status()
+        data = resp.json() or {}
+
+        # Map filter_id -> filter name from /control/filtering/status (best effort)
+        filter_names = {0: "Custom Filtering Rules"}
+        try:
+            st_resp = self.session.get(f"{self.base_url}/control/filtering/status", timeout=5)
+            if st_resp.ok:
+                st = st_resp.json() or {}
+                for f in (st.get("filters") or []) + (st.get("whitelist_filters") or []):
+                    fid = f.get("id")
+                    if fid is not None:
+                        filter_names[int(fid)] = f.get("name") or f.get("url") or f"Filter #{fid}"
+        except Exception:
+            pass
+
+        reason = str(data.get("reason") or "NotFilteredNotFound")
+        raw_rules = data.get("rules") or []
+        matched_rules = []
+        if isinstance(raw_rules, list) and raw_rules:
+            for r in raw_rules:
+                if isinstance(r, dict):
+                    fid = r.get("filter_list_id", r.get("filter_id", 0))
+                    matched_rules.append({
+                        "rule": r.get("text") or r.get("rule") or "",
+                        "filter_id": fid,
+                        "filter_name": filter_names.get(int(fid), f"Filter #{fid}") if fid is not None else "Unknown",
+                    })
+        elif data.get("rule"):
+            fid = data.get("filter_id", 0)
+            matched_rules.append({
+                "rule": str(data["rule"]),
+                "filter_id": fid,
+                "filter_name": filter_names.get(int(fid), f"Filter #{fid}") if fid is not None else "Custom Filtering Rules",
+            })
+
+        reason_low = reason.lower()
+        if reason_low.startswith("rewrite"):
+            action = "rewritten"
+        elif reason_low.startswith("filtered") and reason_low != "filteredsafesearch":
+            action = "blocked"
+        else:
+            action = "allowed"
+
+        reason_labels = {
+            "notfilterednotfound": "Allowed (No matching filter rule)",
+            "notfilteredwhitelist": "Allowed by Exclusive Allowlist",
+            "notfilterederror": "Allowed (Filter evaluation error)",
+            "filteredblacklist": "Blocked by Filter List / Custom Rule",
+            "filteredblockedservice": "Blocked by Blocked Services",
+            "filteredsafebrowsing": "Blocked by Safe Browsing",
+            "filteredparental": "Blocked by Parental Control",
+            "filteredsafesearch": "Modified by Safe Search",
+            "rewrite": "Rewritten by Local DNS Rewrite",
+            "rewriteetc": "Rewritten by /etc/hosts",
+            "rewriteautoip": "Rewritten (Auto IP)",
+        }
+        reason_label = reason_labels.get(reason_low, reason)
+
+        cname = data.get("cname") or None
+        ip_addrs = data.get("ip_addrs") or []
+        service_name = data.get("service_name") or None
+
+        steps = [f"Evaluated '{clean}' against AdGuard Home filtering engine."]
+        if matched_rules:
+            for mr in matched_rules:
+                steps.append(f"Matched rule '{mr['rule']}' in {mr['filter_name']} (ID {mr['filter_id']}).")
+        else:
+            steps.append("No custom rule or blocklist entry matched.")
+        if service_name:
+            steps.append(f"Matched Blocked Service: {service_name}.")
+        if cname:
+            steps.append(f"CNAME target resolved: {cname}.")
+        if ip_addrs:
+            steps.append(f"Returned IP address(es): {', '.join(map(str, ip_addrs))}.")
+        steps.append(f"Final decision: {action.upper()} — {reason_label} ({reason}).")
+
+        if matched_rules:
+            top = matched_rules[0]
+            summary = f"{action.capitalize()} by rule '{top['rule']}' in {top['filter_name']}"
+        elif service_name:
+            summary = f"Blocked by Blocked Service '{service_name}'"
+        else:
+            summary = reason_label
+
+        return {
+            "domain": clean,
+            "action": action,
+            "reason": reason,
+            "reason_label": reason_label,
+            "summary": summary,
+            "category": classify_domain_category(clean, fallback=reason, is_blocked=(action == "blocked")),
+            "matched_rules": matched_rules,
+            "cname": cname,
+            "ip_addrs": ip_addrs,
+            "service_name": service_name,
+            "steps": steps,
+        }
+
 

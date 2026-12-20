@@ -1,6 +1,7 @@
-from fastapi import APIRouter, HTTPException, BackgroundTasks
-from pydantic import BaseModel
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Query
+from pydantic import BaseModel, Field
 from typing import Optional
+import re
 from app.services.integrations.adguard import AdguardClient
 from app.core.db import get_connection, commit
 import json
@@ -352,6 +353,277 @@ def delete_dns_rewrite(req: RewriteRequest):
         raise
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Failed to delete rewrite: {e}")
+    finally:
+        conn.close()
+
+
+# --- Server-side Paginated & Searchable Blocked Queries ---
+
+@router.get("/blocked")
+def get_blocked_queries(
+    page: int = Query(1, ge=1),
+    limit: int = Query(15, ge=1, le=200),
+    search: Optional[str] = None,
+):
+    """Server-side paginated and searchable blocked DNS queries enriched with device name/icon."""
+    from app.core.dns_db import get_dns_connection
+    from app.services.dns_analysis import classify_domain_category
+
+    conn_dns = get_dns_connection()
+    conn_main = get_connection()
+    try:
+        offset = (page - 1) * limit
+        where = "WHERE l.is_blocked = TRUE"
+        params = []
+        if search and search.strip():
+            term = f"%{search.strip().lower()}%"
+            # Match devices by name/display_name/ip so searching device names works too
+            matched_devs = conn_main.execute(
+                "SELECT id, ip FROM devices WHERE LOWER(COALESCE(display_name, '')) LIKE ? OR LOWER(COALESCE(name, '')) LIKE ? OR LOWER(COALESCE(ip, '')) LIKE ?",
+                [term, term, term],
+            ).fetchall()
+            matched_ids = [r[0] for r in matched_devs if r[0]]
+            matched_ips = [r[1] for r in matched_devs if r[1]]
+
+            or_clauses = [
+                "LOWER(d.domain) LIKE ?",
+                "LOWER(COALESCE(l.client_ip, '')) LIKE ?",
+                "LOWER(COALESCE(d.category, '')) LIKE ?",
+            ]
+            params.extend([term, term, term])
+            if matched_ids:
+                or_clauses.append(f"l.device_id IN ({','.join(['?'] * len(matched_ids))})")
+                params.extend(matched_ids)
+            if matched_ips:
+                or_clauses.append(f"l.client_ip IN ({','.join(['?'] * len(matched_ips))})")
+                params.extend(matched_ips)
+            where += f" AND ({' OR '.join(or_clauses)})"
+
+        total = int(conn_dns.execute(
+            f"SELECT COUNT(*) FROM dns_logs l JOIN dns_domains d ON l.domain_id = d.id {where}",
+            params,
+        ).fetchone()[0] or 0)
+        total_pages = max(1, (total + limit - 1) // limit)
+
+        rows = conn_dns.execute(
+            f"""
+            SELECT l.timestamp, d.domain, l.client_ip, l.query_type, d.category, l.device_id
+            FROM dns_logs l
+            JOIN dns_domains d ON l.domain_id = d.id
+            {where}
+            ORDER BY l.timestamp DESC
+            LIMIT ? OFFSET ?
+            """,
+            params + [limit, offset],
+        ).fetchall()
+
+        # Batch-resolve devices by device_id and fallback client_ip
+        dev_ids = list({r[5] for r in rows if r[5]})
+        client_ips = list({r[2] for r in rows if r[2]})
+        dev_by_id = {}
+        dev_by_ip = {}
+        if dev_ids or client_ips:
+            conds = []
+            d_params = []
+            if dev_ids:
+                conds.append(f"id IN ({','.join(['?'] * len(dev_ids))})")
+                d_params.extend(dev_ids)
+            if client_ips:
+                conds.append(f"ip IN ({','.join(['?'] * len(client_ips))})")
+                d_params.extend(client_ips)
+            d_rows = conn_main.execute(
+                f"SELECT id, ip, name, display_name, icon, device_type FROM devices WHERE {' OR '.join(conds)}",
+                d_params,
+            ).fetchall()
+            for did, dip, dname, disp, dicon, dtype in d_rows:
+                info = {
+                    "id": did,
+                    "name": disp or dname or dip,
+                    "icon": dicon,
+                    "device_type": dtype,
+                }
+                dev_by_id[did] = info
+                if dip and dip not in dev_by_ip:
+                    dev_by_ip[dip] = info
+
+        items = []
+        for r in rows:
+            dev = dev_by_id.get(r[5]) or dev_by_ip.get(r[2]) or {}
+            items.append({
+                "timestamp": r[0].isoformat() if r[0] else None,
+                "domain": r[1],
+                "client_ip": r[2],
+                "query_type": r[3],
+                "category": classify_domain_category(r[1], fallback=r[4], is_blocked=True),
+                "device_id": dev.get("id") or r[5],
+                "device_name": dev.get("name"),
+                "device_icon": dev.get("icon"),
+                "device_type": dev.get("device_type"),
+            })
+        return {"items": items, "total": total, "page": page, "total_pages": total_pages}
+    except Exception as e:
+        logger.error(f"Error fetching paginated blocked queries: {e}")
+        return {"items": [], "total": 0, "page": page, "total_pages": 1}
+    finally:
+        conn_dns.close()
+        conn_main.close()
+
+
+# --- Exclusive Allowlist (@@||domain^) CRUD with Server-side Search & Pagination ---
+
+_ALLOW_RULE_RE = re.compile(r"^@@\|\|([^/\^$\s]+)\^?(.*)$", re.IGNORECASE)
+
+
+def _parse_allowlist_rule(rule: str) -> Optional[dict]:
+    s = (rule or "").strip()
+    m = _ALLOW_RULE_RE.match(s)
+    if not m:
+        return None
+    domain = m.group(1).strip().lower()
+    suffix = (m.group(2) or "").lower()
+    return {
+        "domain": domain,
+        "rule": s,
+        "important": "$important" in suffix,
+    }
+
+
+def _format_allowlist_rule(domain: str, important: bool = False) -> str:
+    clean = domain.strip().lower().rstrip(".")
+    return f"@@||{clean}^$important" if important else f"@@||{clean}^"
+
+
+def _strip_allowlist_domain(rules: list[str], target_domain: str) -> list[str]:
+    t = target_domain.strip().lower().rstrip(".")
+    kept = []
+    for r in rules:
+        parsed = _parse_allowlist_rule(r)
+        if parsed and parsed["domain"] == t:
+            continue
+        kept.append(r)
+    return kept
+
+
+class AllowlistCreateRequest(BaseModel):
+    domain: str = Field(min_length=1, max_length=253)
+    important: bool = False
+
+
+class AllowlistUpdateRequest(BaseModel):
+    old_domain: str = Field(min_length=1, max_length=253)
+    new_domain: str = Field(min_length=1, max_length=253)
+    important: bool = False
+
+
+@router.get("/allowlist")
+def list_allowlist(
+    page: int = Query(1, ge=1),
+    limit: int = Query(10, ge=1, le=200),
+    search: Optional[str] = None,
+):
+    """Server-side searchable & paginated list of AdGuard Exclusive Allowlist (@@||domain^) rules."""
+    conn = get_connection()
+    try:
+        client = _get_adguard_client(conn)
+        raw_rules = client.get_custom_rules()
+        entries = [p for p in (_parse_allowlist_rule(r) for r in raw_rules) if p is not None]
+
+        if search and search.strip():
+            term = search.strip().lower()
+            entries = [e for e in entries if term in e["domain"] or term in e["rule"].lower()]
+
+        total = len(entries)
+        total_pages = max(1, (total + limit - 1) // limit)
+        start = (page - 1) * limit
+        return {
+            "items": entries[start : start + limit],
+            "total": total,
+            "page": page,
+            "total_pages": total_pages,
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.warning(f"Failed to fetch AdGuard allowlist: {e}")
+        raise HTTPException(status_code=502, detail=f"Failed to fetch allowlist: {e}")
+    finally:
+        conn.close()
+
+
+@router.post("/allowlist")
+def add_allowlist_entry(req: AllowlistCreateRequest):
+    conn = get_connection()
+    try:
+        client = _get_adguard_client(conn)
+        domain = req.domain.strip().lower().rstrip(".")
+        rules = _strip_allowlist_domain(client.get_custom_rules(), domain)
+        new_rule = _format_allowlist_rule(domain, req.important)
+        rules.append(new_rule)
+        client.set_custom_rules(rules)
+        return {"status": "created", "domain": domain, "rule": new_rule, "important": req.important}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Failed to add allowlist rule: {e}")
+    finally:
+        conn.close()
+
+
+@router.put("/allowlist")
+def update_allowlist_entry(req: AllowlistUpdateRequest):
+    conn = get_connection()
+    try:
+        client = _get_adguard_client(conn)
+        old_d = req.old_domain.strip().lower().rstrip(".")
+        new_d = req.new_domain.strip().lower().rstrip(".")
+        rules = _strip_allowlist_domain(client.get_custom_rules(), old_d)
+        rules = _strip_allowlist_domain(rules, new_d)
+        new_rule = _format_allowlist_rule(new_d, req.important)
+        rules.append(new_rule)
+        client.set_custom_rules(rules)
+        return {"status": "updated", "domain": new_d, "rule": new_rule, "important": req.important}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Failed to update allowlist rule: {e}")
+    finally:
+        conn.close()
+
+
+@router.delete("/allowlist")
+def delete_allowlist_entry(domain: str = Query(..., min_length=1, max_length=253)):
+    conn = get_connection()
+    try:
+        client = _get_adguard_client(conn)
+        clean = domain.strip().lower().rstrip(".")
+        rules = _strip_allowlist_domain(client.get_custom_rules(), clean)
+        client.set_custom_rules(rules)
+        return {"status": "deleted", "domain": clean}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Failed to delete allowlist rule: {e}")
+    finally:
+        conn.close()
+
+
+class CheckHostRequest(BaseModel):
+    domain: str = Field(min_length=1, max_length=253)
+
+
+@router.post("/check-host")
+def check_host_filtering(req: CheckHostRequest):
+    """Test how AdGuard Home evaluates a domain with detailed rule & step-by-step trace."""
+    conn = get_connection()
+    try:
+        client = _get_adguard_client(conn)
+        return client.check_host(req.domain)
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Domain check failed: {e}")
     finally:
         conn.close()
 
