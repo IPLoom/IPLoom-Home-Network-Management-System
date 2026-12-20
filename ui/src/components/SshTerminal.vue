@@ -228,7 +228,7 @@
         :class="[effectiveLayout === 'side' ? 'order-3 flex-col' : 'order-1 flex-row']"
         :style="filesContainerStyle">
         <div class="min-w-0 min-h-0" :class="effectiveLayout === 'side' ? 'order-1' : 'order-3'" :style="remotePaneStyle">
-          <SshRemotePane ref="remotePaneRef" :sessionId="sessionId" :saveToLocal="saveToLocal" />
+          <SshRemotePane ref="remotePaneRef" :sessionId="sessionId" :hostKey="hostKey" :saveToLocal="saveToLocal" />
         </div>
 
         <!-- Files Splitter (Target <-> Local) -->
@@ -243,7 +243,8 @@
         </div>
 
         <div class="min-w-0 min-h-0 flex-1" :class="effectiveLayout === 'side' ? 'order-3' : 'order-1'">
-          <SshLocalPane ref="localPaneRef" @upload="onLocalUpload" />
+          <SshLocalPane ref="localPaneRef" :hostKey="hostKey" :targetCwd="remotePaneRef?.cwd || '.'"
+            @upload="onLocalUpload" @upload-batch="onLocalUploadBatch" />
         </div>
       </div>
     </div>
@@ -377,7 +378,9 @@ const startDrag = (kind, ev) => {
   window.addEventListener('pointerup', onUp)
 }
 
+const hostKey = computed(() => `${props.host.ip}:${props.host.port}`)
 const onLocalUpload = (file) => remotePaneRef.value?.uploadFile(file)
+const onLocalUploadBatch = (payload) => remotePaneRef.value?.uploadBatch(payload)
 const saveToLocal = (name, blob) => localPaneRef.value?.saveBlob?.(name, blob) ?? false
 
 let term = null

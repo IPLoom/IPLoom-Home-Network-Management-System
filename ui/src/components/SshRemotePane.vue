@@ -292,9 +292,11 @@ import {
 } from 'lucide-vue-next'
 import api from '@/utils/api'
 import { formatBytes } from '@/utils/format'
+import { getSavedRemoteDir, setSavedRemoteDir } from '@/utils/sshFolderStore'
 
 const props = defineProps({
   sessionId: { type: String, default: '' },
+  hostKey: { type: String, default: '' },
   saveToLocal: { type: Function, default: null }
 })
 
@@ -446,16 +448,19 @@ const submitPath = () => {
   if (p) navigate(p)
 }
 
-const navigate = async (path) => {
-  if (!props.sessionId) return
+const navigate = async (path, { silentError = false } = {}) => {
+  if (!props.sessionId) return false
   loading.value = true
   error.value = ''
   try {
     const res = await api.get(`/ssh/sftp/${props.sessionId}/list`, { params: { path } })
     cwd.value = res.data.cwd
     entries.value = res.data.entries
+    if (props.hostKey && res.data.cwd) setSavedRemoteDir(props.hostKey, res.data.cwd)
+    return true
   } catch (e) {
-    error.value = e.response?.data?.detail || 'Failed to list directory'
+    if (!silentError) error.value = e.response?.data?.detail || 'Failed to list directory'
+    return false
   } finally {
     loading.value = false
   }
@@ -468,25 +473,66 @@ const goUp = () => {
   navigate(parent)
 }
 
-const uploadFile = async (file) => {
+const uploadFile = async (file, { targetDir = null, skipRefresh = false, progressPrefix = '', rethrow = false } = {}) => {
   if (!props.sessionId || !file) return
   error.value = ''
-  transfer.value = { label: `Uploading ${file.name}…`, pct: 0 }
+  const dest = targetDir || cwd.value
+  const label = progressPrefix ? `${progressPrefix} ${file.name}…` : `Uploading ${file.name}…`
+  transfer.value = { label, pct: 0 }
   try {
     const formData = new FormData()
     formData.append('file', file)
     await api.post(`/ssh/sftp/${props.sessionId}/upload`, formData, {
-      params: { path: cwd.value },
+      params: { path: dest },
       headers: { 'Content-Type': 'multipart/form-data' },
       onUploadProgress: (ev) => {
-        if (ev.total) transfer.value = { label: `Uploading ${file.name}…`, pct: Math.round((ev.loaded * 100) / ev.total) }
+        if (ev.total) transfer.value = { label, pct: Math.round((ev.loaded * 100) / ev.total) }
       }
     })
-    await refresh()
+    if (!skipRefresh) await refresh()
   } catch (e) {
     error.value = e.response?.data?.detail || `Failed to upload ${file.name}`
+    if (rethrow) throw e
+  } finally {
+    if (!skipRefresh) transfer.value = null
+  }
+}
+
+const joinRemote = (base, rel) => {
+  if (!rel) return base
+  return base === '/' ? `/${rel}` : `${base.replace(/\/+$/, '')}/${rel}`
+}
+
+const uploadBatch = async ({ dirs = [], files = [] } = {}) => {
+  if (!props.sessionId) return
+  error.value = ''
+  const baseCwd = cwd.value
+  try {
+    // Create subdirectories parent-first (ignore already-exists errors)
+    const sortedDirs = [...dirs].sort((a, b) => a.split('/').length - b.split('/').length)
+    for (const relDir of sortedDirs) {
+      transfer.value = { label: `Creating folder ${relDir}…`, pct: null }
+      try {
+        await api.post(`/ssh/sftp/${props.sessionId}/mkdir`, { path: joinRemote(baseCwd, relDir) })
+      } catch {
+        /* directory may already exist */
+      }
+    }
+    const total = files.length
+    for (let i = 0; i < total; i++) {
+      const { relDir, file } = files[i]
+      await uploadFile(file, {
+        targetDir: joinRemote(baseCwd, relDir),
+        skipRefresh: true,
+        progressPrefix: `Uploading (${i + 1}/${total})`,
+        rethrow: true
+      })
+    }
+  } catch {
+    /* error already surfaced by uploadFile */
   } finally {
     transfer.value = null
+    await refresh()
   }
 }
 
@@ -599,12 +645,21 @@ const confirmDelete = async () => {
 
 const copyPath = (p) => navigator.clipboard?.writeText(p)
 
-watch(() => props.sessionId, (sid) => {
-  if (sid) navigate('.')
-  else { entries.value = []; cwd.value = '.' }
+watch(() => props.sessionId, async (sid) => {
+  if (!sid) {
+    entries.value = []
+    cwd.value = '.'
+    return
+  }
+  const saved = getSavedRemoteDir(props.hostKey)
+  if (saved) {
+    const ok = await navigate(saved, { silentError: true })
+    if (ok) return
+  }
+  await navigate('.')
 }, { immediate: true })
 
-defineExpose({ uploadFile, refresh, cwd })
+defineExpose({ uploadFile, uploadBatch, refresh, cwd })
 </script>
 
 <style scoped>

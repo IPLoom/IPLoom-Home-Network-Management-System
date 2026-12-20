@@ -26,10 +26,12 @@
         <button v-if="stack.length && !virtualMode" type="button" @click="readCurrentDir" aria-label="Refresh local folder" v-tooltip="'Refresh'" class="op-btn">
           <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
         </button>
-        <button type="button" @click="fileInput?.click()" aria-label="Pick files to upload" v-tooltip="'Upload files to Target'" class="op-btn">
+        <button type="button" @click="prepareUploadAll" :disabled="!stack.length || !entries.length || preparingUpload"
+          aria-label="Upload all in current folder"
+          v-tooltip="stack.length ? 'Upload all in current folder to Target' : 'Open a local folder first'"
+          class="op-btn">
           <Upload class="w-3.5 h-3.5" />
         </button>
-        <input ref="fileInput" type="file" multiple class="hidden" @change="onFilePick" />
         <input ref="folderInput" type="file" webkitdirectory directory multiple class="hidden" @change="onFolderPick" />
       </div>
     </div>
@@ -92,11 +94,12 @@
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-center gap-2">
-          <button type="button" @click="pickFolder" class="btn-primary h-8 !text-xs">
-            <FolderOpen class="w-3.5 h-3.5" /> Open Local Folder
+          <button v-if="savedLocal" type="button" @click="reopenSavedFolder" class="btn-primary h-8 !text-xs max-w-[260px]">
+            <FolderOpen class="w-3.5 h-3.5 shrink-0" />
+            <span class="truncate">Reopen {{ savedLocalLabel }}</span>
           </button>
-          <button type="button" @click="fileInput?.click()" class="pagination-btn h-8 flex items-center gap-1.5">
-            <Upload class="w-3.5 h-3.5" /> Pick Files
+          <button type="button" @click="pickFolder" :class="savedLocal ? 'pagination-btn h-8 flex items-center gap-1.5' : 'btn-primary h-8 !text-xs'">
+            <FolderOpen class="w-3.5 h-3.5" /> Open Local Folder
           </button>
         </div>
       </div>
@@ -119,8 +122,8 @@
         <button type="button" role="menuitem" @click="pickFolder(); closeCtx()" class="ctx-item">
           <FolderOpen class="w-3.5 h-3.5 text-slate-400" /> <span>Open Local Folder</span>
         </button>
-        <button type="button" role="menuitem" @click="fileInput?.click(); closeCtx()" class="ctx-item">
-          <Upload class="w-3.5 h-3.5 text-slate-400" /> <span>Pick Files to Upload</span>
+        <button v-if="stack.length && entries.length" type="button" role="menuitem" @click="prepareUploadAll(); closeCtx()" class="ctx-item">
+          <Upload class="w-3.5 h-3.5 text-slate-400" /> <span>Upload All in Folder</span>
         </button>
         <button v-if="stack.length && !virtualMode" type="button" role="menuitem" @click="readCurrentDir(); closeCtx()" class="ctx-item">
           <RefreshCw class="w-3.5 h-3.5 text-slate-400" /> <span>Refresh</span>
@@ -135,15 +138,31 @@
         Drop files to upload to Target
       </span>
     </div>
+
+    <ConfirmationModal
+      :isOpen="!!pendingBatch"
+      title="Upload folder contents?"
+      :message="uploadConfirmMessage"
+      confirmText="Upload All"
+      @close="pendingBatch = null"
+      @confirm="confirmUploadAll"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { FolderOpen, CornerLeftUp, RefreshCw, Upload, Folder, FileText, HardDrive, X } from 'lucide-vue-next'
+import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import { formatBytes } from '@/utils/format'
+import { saveLocalFolderState, loadLocalFolderState } from '@/utils/sshFolderStore'
 
-const emit = defineEmits(['upload'])
+const props = defineProps({
+  hostKey: { type: String, default: '' },
+  targetCwd: { type: String, default: '.' }
+})
+
+const emit = defineEmits(['upload', 'upload-batch'])
 
 const fsApiSupported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'
 const stack = ref([]) // Array of FileSystemDirectoryHandle OR virtual folder nodes { name, children }
@@ -152,9 +171,24 @@ const entries = ref([])
 const loading = ref(false)
 const error = ref('')
 const dragging = ref(false)
-const fileInput = ref(null)
 const folderInput = ref(null)
 const ctx = ref({ open: false, x: 0, y: 0, entry: null })
+const savedLocal = ref(null) // { handle, subpath, name }
+const preparingUpload = ref(false)
+const pendingBatch = ref(null) // { dirs: string[], files: { relDir, file }[], totalBytes: number, folderName: string }
+
+const savedLocalLabel = computed(() => {
+  if (!savedLocal.value) return ''
+  const parts = [savedLocal.value.name || savedLocal.value.handle?.name || 'Folder', ...(savedLocal.value.subpath || [])]
+  return parts.join('/')
+})
+
+const uploadConfirmMessage = computed(() => {
+  if (!pendingBatch.value) return ''
+  const { files, dirs, totalBytes, folderName } = pendingBatch.value
+  const dirPart = dirs.length ? ` (${dirs.length} subfolder${dirs.length === 1 ? '' : 's'})` : ''
+  return `Upload ${files.length} file${files.length === 1 ? '' : 's'}${dirPart} (${formatBytes(totalBytes, 1)}) from "${folderName}" to "${props.targetCwd}"? Existing files with the same name will be overwritten.`
+})
 
 const openCtx = (ev, entry) => {
   ctx.value = {
@@ -232,6 +266,66 @@ const onFolderPick = async (ev) => {
   await readCurrentDir()
 }
 
+const persistCurrentLocal = () => {
+  if (virtualMode.value || !stack.value.length || !props.hostKey) return
+  const root = stack.value[0]
+  const subpath = stack.value.slice(1).map(d => d.name)
+  savedLocal.value = { handle: root, subpath, name: root.name }
+  saveLocalFolderState(props.hostKey, root, subpath)
+}
+
+const openHandleWithSubpath = async (rootHandle, subpath = []) => {
+  const nextStack = [rootHandle]
+  let cur = rootHandle
+  for (const seg of subpath) {
+    try {
+      cur = await cur.getDirectoryHandle(seg)
+      nextStack.push(cur)
+    } catch {
+      break
+    }
+  }
+  virtualMode.value = false
+  stack.value = nextStack
+  await readCurrentDir()
+}
+
+const restoreSavedLocal = async () => {
+  if (!fsApiSupported || !props.hostKey) return
+  const saved = await loadLocalFolderState(props.hostKey)
+  if (!saved?.handle) {
+    savedLocal.value = null
+    return
+  }
+  savedLocal.value = saved
+  try {
+    let perm = await saved.handle.queryPermission({ mode: 'readwrite' })
+    if (perm !== 'granted') perm = await saved.handle.queryPermission({ mode: 'read' })
+    if (perm === 'granted') {
+      await openHandleWithSubpath(saved.handle, saved.subpath || [])
+    }
+  } catch {
+    /* permission query not supported or handle invalidated */
+  }
+}
+
+const reopenSavedFolder = async () => {
+  if (!savedLocal.value?.handle) return
+  error.value = ''
+  try {
+    let perm = await savedLocal.value.handle.requestPermission({ mode: 'readwrite' })
+    if (perm !== 'granted') perm = await savedLocal.value.handle.requestPermission({ mode: 'read' })
+    if (perm === 'granted') {
+      await openHandleWithSubpath(savedLocal.value.handle, savedLocal.value.subpath || [])
+      persistCurrentLocal()
+    } else {
+      error.value = 'Folder permission was denied.'
+    }
+  } catch (e) {
+    if (e?.name !== 'AbortError') error.value = e?.message || 'Could not reopen local folder'
+  }
+}
+
 const pickFolder = async () => {
   error.value = ''
   if (!fsApiSupported) {
@@ -239,10 +333,13 @@ const pickFolder = async () => {
     return
   }
   try {
-    const dir = await window.showDirectoryPicker({ mode: 'readwrite' })
+    const opts = { mode: 'readwrite' }
+    if (savedLocal.value?.handle) opts.startIn = savedLocal.value.handle
+    const dir = await window.showDirectoryPicker(opts)
     virtualMode.value = false
     stack.value = [dir]
     await readCurrentDir()
+    persistCurrentLocal()
   } catch (e) {
     if (e?.name !== 'AbortError') error.value = e?.message || 'Could not open local folder'
   }
@@ -251,12 +348,68 @@ const pickFolder = async () => {
 const enterDir = async (handle) => {
   stack.value = [...stack.value, handle]
   await readCurrentDir()
+  persistCurrentLocal()
 }
 
 const goUp = async () => {
   if (stack.value.length <= 1) return
   stack.value = stack.value.slice(0, -1)
   await readCurrentDir()
+  persistCurrentLocal()
+}
+
+const collectDirRecursive = async (dir, relDir, dirsOut, filesOut) => {
+  if (virtualMode.value) {
+    for (const node of dir.children.values()) {
+      if (node.kind === 'directory') {
+        const nextRel = relDir ? `${relDir}/${node.name}` : node.name
+        dirsOut.push(nextRel)
+        await collectDirRecursive(node, nextRel, dirsOut, filesOut)
+      } else {
+        filesOut.push({ relDir, file: node.file })
+      }
+    }
+    return
+  }
+  for await (const handle of dir.values()) {
+    if (handle.kind === 'directory') {
+      const nextRel = relDir ? `${relDir}/${handle.name}` : handle.name
+      dirsOut.push(nextRel)
+      await collectDirRecursive(handle, nextRel, dirsOut, filesOut)
+    } else {
+      const file = await handle.getFile()
+      filesOut.push({ relDir, file })
+    }
+  }
+}
+
+const prepareUploadAll = async () => {
+  const dir = stack.value[stack.value.length - 1]
+  if (!dir || preparingUpload.value) return
+  preparingUpload.value = true
+  error.value = ''
+  try {
+    const dirs = []
+    const files = []
+    await collectDirRecursive(dir, '', dirs, files)
+    if (!files.length && !dirs.length) {
+      error.value = 'Current local folder is empty.'
+      return
+    }
+    const totalBytes = files.reduce((sum, item) => sum + (item.file?.size || 0), 0)
+    pendingBatch.value = { dirs, files, totalBytes, folderName: dir.name }
+  } catch (e) {
+    error.value = e?.message || 'Failed to scan local folder'
+  } finally {
+    preparingUpload.value = false
+  }
+}
+
+const confirmUploadAll = () => {
+  if (!pendingBatch.value) return
+  const payload = { dirs: pendingBatch.value.dirs, files: pendingBatch.value.files }
+  pendingBatch.value = null
+  emit('upload-batch', payload)
 }
 
 const sendFile = async (handle) => {
@@ -268,16 +421,15 @@ const sendFile = async (handle) => {
   }
 }
 
-const onFilePick = (ev) => {
-  const files = Array.from(ev.target.files || [])
-  ev.target.value = ''
-  files.forEach(f => emit('upload', f))
-}
-
 const onDrop = (ev) => {
   dragging.value = false
   Array.from(ev.dataTransfer?.files || []).forEach(f => emit('upload', f))
 }
+
+onMounted(restoreSavedLocal)
+watch(() => props.hostKey, (next, prev) => {
+  if (next && next !== prev && !stack.value.length) restoreSavedLocal()
+})
 
 // Save a downloaded Blob directly into the open local folder (returns true if saved)
 const saveBlob = async (filename, blob) => {
