@@ -1,8 +1,9 @@
 import json
+import math
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.core.db import get_connection, commit
@@ -51,7 +52,11 @@ def _ssh_port_from(open_ports) -> Optional[int]:
 
 
 @router.get("/candidates")
-def list_candidates():
+def list_candidates(
+    page: Optional[int] = Query(default=None, ge=1),
+    limit: Optional[int] = Query(default=None, ge=1, le=200),
+    search: Optional[str] = Query(default=None, max_length=128),
+):
     conn = get_connection()
     try:
         profiles = {
@@ -62,6 +67,7 @@ def list_candidates():
             "SELECT id, ip, display_name, name, status, icon, open_ports FROM devices"
         ).fetchall()
         out = []
+        q = (search or "").strip().lower()
         for r in rows:
             port = _ssh_port_from(r[6])
             profile = next((v for (ip, _p), v in profiles.items() if ip == r[1]), None)
@@ -69,12 +75,28 @@ def list_candidates():
                 continue
             if profile is not None and port is None:
                 port = next(p for (ip, p) in profiles if ip == r[1])
+            display = r[2] or r[3] or r[1]
+            if q and q not in display.lower() and q not in (r[1] or "").lower():
+                continue
             out.append({
-                "device_id": r[0], "ip": r[1], "name": r[2] or r[3] or r[1],
+                "device_id": r[0], "ip": r[1], "name": display,
                 "status": r[4], "icon": r[5], "port": port,
                 "profile": profile,
             })
         out.sort(key=lambda d: (d["status"] != "online", d["name"].lower()))
+        if page is not None or limit is not None:
+            eff_page = page or 1
+            eff_limit = limit or 20
+            total = len(out)
+            total_pages = max(1, math.ceil(total / eff_limit))
+            start = (eff_page - 1) * eff_limit
+            return {
+                "items": out[start:start + eff_limit],
+                "total": total,
+                "page": eff_page,
+                "limit": eff_limit,
+                "total_pages": total_pages,
+            }
         return out
     finally:
         conn.close()

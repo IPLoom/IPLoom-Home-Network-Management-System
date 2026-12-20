@@ -1,5 +1,5 @@
 <template>
-  <div class="space-y-3 h-[calc(100vh-9.5rem)] flex flex-col">
+  <div class="space-y-3 md:h-[calc(100vh-7.5rem)] flex flex-col md:overflow-hidden">
     <div class="page-header !mb-0 shrink-0">
       <div>
         <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">SSH</h1>
@@ -35,15 +35,15 @@
           </form>
         </div>
 
-        <ul class="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-700/60">
+        <ul class="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-slate-100 dark:divide-slate-700/60">
           <li v-if="loading" class="p-3 space-y-2">
             <Skeleton v-for="i in 4" :key="i" height="2.75rem" borderRadius="8px" />
           </li>
-          <li v-else-if="!filtered.length" class="p-6 text-center space-y-1">
+          <li v-else-if="!candidates.length" class="p-6 text-center space-y-1">
             <p class="text-xs font-medium text-slate-600 dark:text-slate-300">No SSH hosts found</p>
             <p class="text-[11px] text-slate-400">Devices with port 22 open or saved credentials appear here.</p>
           </li>
-          <li v-for="c in filtered" :key="c.ip + ':' + c.port" class="group flex items-center hover-row">
+          <li v-for="c in candidates" :key="c.ip + ':' + c.port" class="group flex items-center hover-row">
             <button type="button" @click="openHost(c)" class="flex-1 min-w-0 text-left px-3 py-2.5 flex items-center gap-2.5">
               <span class="h-2 w-2 rounded-full shrink-0" :class="c.status === 'online' ? 'bg-emerald-500' : 'bg-slate-400'"></span>
               <span class="min-w-0 flex-1">
@@ -64,10 +64,24 @@
             </button>
           </li>
         </ul>
+        <div v-if="totalPages > 1"
+          class="px-3 py-2 border-t border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+          <span class="tabular-nums">{{ page }} / {{ totalPages }} ({{ totalCandidates }})</span>
+          <div class="flex items-center gap-1">
+            <button type="button" @click="goPage(page - 1)" :disabled="page <= 1" aria-label="Previous hosts page"
+              class="pagination-btn !p-1 disabled:opacity-40">
+              <ChevronLeft class="w-3.5 h-3.5" />
+            </button>
+            <button type="button" @click="goPage(page + 1)" :disabled="page >= totalPages" aria-label="Next hosts page"
+              class="pagination-btn !p-1 disabled:opacity-40">
+              <ChevronRight class="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       </aside>
 
       <!-- Multi-Tab Session Workspace -->
-      <section class="flex-1 min-w-0 min-h-[26rem] content-panel flex flex-col">
+      <section class="flex-1 min-w-0 min-h-[18rem] md:min-h-0 content-panel flex flex-col">
         <!-- Tab Bar -->
         <div v-if="tabs.length"
           class="flex items-center gap-1 px-2 py-1.5 border-b border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-900/50 overflow-x-auto shrink-0"
@@ -192,11 +206,11 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Dialog from 'primevue/dialog'
 import Skeleton from 'primevue/skeleton'
-import { Search, Plus, X, KeyRound, Lock, Trash2, Terminal as TerminalIcon, PanelLeft } from 'lucide-vue-next'
+import { Search, Plus, X, KeyRound, Lock, Trash2, Terminal as TerminalIcon, PanelLeft, ChevronLeft, ChevronRight } from 'lucide-vue-next'
 import api from '@/utils/api'
 import ErrorBanner from '@/components/ErrorBanner.vue'
 import SshTerminal from '@/components/SshTerminal.vue'
@@ -210,6 +224,11 @@ const profiles = ref([])
 const loading = ref(true)
 const loadError = ref('')
 const search = ref('')
+const page = ref(1)
+const limit = 20
+const totalCandidates = ref(0)
+const totalPages = ref(1)
+let searchTimer = null
 const custom = reactive({ ip: '', port: 22 })
 const tabs = ref([])
 const activeId = ref(null)
@@ -220,19 +239,42 @@ const keyError = ref('')
 const savingKey = ref(false)
 let seq = 0
 
-const filtered = computed(() => {
-  const q = search.value.trim().toLowerCase()
-  return candidates.value.filter(c => !q || c.name.toLowerCase().includes(q) || c.ip.includes(q))
-})
 const sessionCount = (c) => tabs.value.filter(t => t.host.ip === c.ip && t.host.port === c.port).length
 
 const profileFor = (ip, port) => profiles.value.find(p => p.ip === ip && p.port === port) || null
 
 const loadCandidates = async () => {
-  const [c, p] = await Promise.all([api.get('/ssh/candidates'), api.get('/ssh/profiles')])
-  candidates.value = c.data
+  const params = { page: page.value, limit }
+  if (search.value.trim()) params.search = search.value.trim()
+  const [c, p] = await Promise.all([api.get('/ssh/candidates', { params }), api.get('/ssh/profiles')])
+  if (Array.isArray(c.data)) {
+    candidates.value = c.data
+    totalCandidates.value = c.data.length
+    totalPages.value = 1
+  } else {
+    candidates.value = c.data.items || []
+    totalCandidates.value = c.data.total || 0
+    totalPages.value = c.data.total_pages || 1
+  }
   profiles.value = p.data
 }
+
+const goPage = async (nextPage) => {
+  if (nextPage < 1 || nextPage > totalPages.value || nextPage === page.value) return
+  page.value = nextPage
+  try { await loadCandidates() }
+  catch { loadError.value = 'Failed to load SSH hosts.' }
+}
+
+watch(search, () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadCandidates().catch(() => { loadError.value = 'Failed to load SSH hosts.' })
+  }, 200)
+})
+
+onUnmounted(() => clearTimeout(searchTimer))
 const loadKeys = async () => { keys.value = (await api.get('/ssh/keys')).data }
 
 const loadAll = async () => {
