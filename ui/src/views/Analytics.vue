@@ -765,7 +765,7 @@
                                     </div>
                                 </div>
                                 <span class="text-[11px] text-slate-400 font-mono shrink-0">
-                                    {{ new Date(dev.first_seen).toLocaleDateString() }}
+                                    {{ parseUTC(dev.first_seen).toLocal().toFormat('dd/MM/yyyy') }}
                                 </span>
                             </router-link>
                             <div v-if="securityData.new_devices_7d.length === 0" class="py-10 text-center text-xs text-slate-400">
@@ -1039,12 +1039,13 @@ const fetchTrafficData = async () => {
     loading.value = true
     try {
         // Parallel Fetch (Top Consumers Limit reduced to 5)
+        const tzOffsetMinutes = Math.trunc(DateTime.now().offset)
         const [trafficRes, topRes, distRes, catRes, heatRes] = await Promise.all([
             api.get(`/analytics/traffic?range=${timeRange.value}`),
             api.get(`/analytics/top-devices?range=${timeRange.value}&limit=5`),
             api.get(`/analytics/distribution?range=${timeRange.value}`),
             api.get(`/analytics/category-usage?range=${timeRange.value}`),
-            api.get(`/analytics/heatmap?range=${timeRange.value}`)
+            api.get(`/analytics/heatmap?range=${timeRange.value}&tz_offset=${tzOffsetMinutes}`)
         ])
 
         // Process Traffic
@@ -1065,43 +1066,8 @@ const fetchTrafficData = async () => {
         // Process Category Usage
         categorySeries.value = catRes.data.map(c => c.total)
 
-        // Process Heatmap with Localization
-        // Shifting UTC hours from backend to user's local time
-        const offsetHours = Math.round(DateTime.now().offset / 60)
-        const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-
-        // matrix[day][hour] - Initialize with default values to avoid null cells mapping to black
-        const localizedMatrix = Array.from({ length: 7 }, () => 
-            Array.from({ length: 24 }, (v, i) => ({
-                x: `${String(i).padStart(2, '0')}:00`,
-                y: 0,
-                top: []
-            }))
-        )
-
-        heatRes.data.forEach((daySeries, dayIdx) => {
-            daySeries.data.forEach((point, hourIdx) => {
-                // Local Hour calculation
-                let localHour = (hourIdx + offsetHours) % 24
-                if (localHour < 0) localHour += 24
-
-                // Day shift calculation
-                const dayShift = Math.floor((hourIdx + offsetHours) / 24)
-                let localDayIdx = (dayIdx + dayShift) % 7
-                if (localDayIdx < 0) localDayIdx += 7
-
-                localizedMatrix[localDayIdx][localHour] = {
-                    x: `${String(localHour).padStart(2, '0')}:00`,
-                    y: point.y,
-                    top: point.top
-                }
-            })
-        })
-
-        heatmapSeries.value = days.map((day, idx) => ({
-            name: day,
-            data: localizedMatrix[idx]
-        }))
+        // Process Heatmap (already bucketed in local timezone by backend via tz_offset)
+        heatmapSeries.value = heatRes.data
 
         // Dynamic Color Scale Logic
         let maxVal = 0

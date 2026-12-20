@@ -268,10 +268,14 @@ def get_category_usage(range: str = "24h"):
         conn.close()
 
 @router.get("/heatmap")
-def get_traffic_heatmap(time_range: str = Query("24h", alias="range")):
+def get_traffic_heatmap(
+    time_range: str = Query("24h", alias="range"),
+    tz_offset: int = Query(0, ge=-840, le=840),
+):
     """
     Returns aggregated traffic volume by Day of Week and Hour of Day,
     including top 3 devices contributing to each bucket.
+    `tz_offset` shifts UTC timestamps by N minutes before bucketing (supports half-hour TZs like +05:30).
     """
     conn = get_connection()
     try:
@@ -282,18 +286,21 @@ def get_traffic_heatmap(time_range: str = Query("24h", alias="range")):
         sql = f"""
             {_TRAFFIC_UNION_CTE}
             SELECT 
-                extract('isodow' from h.timestamp) as dow,
-                extract('hour' from h.timestamp) as h,
+                extract('isodow' from (h.timestamp + (CAST(? AS INTEGER) * INTERVAL '1 minute'))) as dow,
+                extract('hour' from (h.timestamp + (CAST(? AS INTEGER) * INTERVAL '1 minute'))) as h,
                 h.device_id,
                 d.name,
                 d.display_name,
                 SUM(h.down_rate + h.up_rate) as total
             FROM traffic_all h
             LEFT JOIN devices d ON h.device_id = d.id
-            GROUP BY extract('isodow' from h.timestamp), extract('hour' from h.timestamp), h.device_id, d.name, d.display_name
+            GROUP BY 1, 2, 3, 4, 5
         """
         
-        rows = conn.execute(sql, [start_time, end_time, start_time, end_time]).fetchall()
+        rows = conn.execute(
+            sql,
+            [start_time, end_time, start_time, end_time, tz_offset, tz_offset],
+        ).fetchall()
         
         # Python Aggregation
         # matrix[d][h] = { total: 0, devices: [] }
@@ -565,8 +572,13 @@ def get_dns_top_clients(range: str = "24h", limit: int = Query(10, ge=1, le=200)
         conn_main.close()
 
 def get_date_range(range_str: str, now: Optional[datetime] = None):
-    if not now:
-        now = utc_now()
+    if now is None:
+        from app.core.date_utils import get_system_now
+        local_now = get_system_now()
+        now = local_now.astimezone(timezone.utc) if local_now.tzinfo else utc_now()
+        cal_now = local_now if local_now.tzinfo else now
+    else:
+        cal_now = now
     
     # Defaults
     start = now - timedelta(hours=24)
@@ -579,9 +591,9 @@ def get_date_range(range_str: str, now: Optional[datetime] = None):
         bucket = "1 hour"
         trunc = "hour"
     elif range_str == "yesterday":
-        yesterday = now - timedelta(days=1)
-        start = yesterday.replace(hour=0, minute=0, second=0, microsecond=0)
-        end = yesterday.replace(hour=23, minute=59, second=59, microsecond=999999)
+        yesterday = cal_now - timedelta(days=1)
+        start = yesterday.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
+        end = yesterday.replace(hour=23, minute=59, second=59, microsecond=999999).astimezone(timezone.utc)
         bucket = "1 hour"
         trunc = "hour"
     elif range_str == "7d":
@@ -597,20 +609,22 @@ def get_date_range(range_str: str, now: Optional[datetime] = None):
         bucket = "1 week"
         trunc = "week" # DuckDB supports week? Yes uses isodow or similar, but date_trunc('week',...) works usually
     elif range_str == "mtd":
-        start = datetime(now.year, now.month, 1, tzinfo=now.tzinfo)
+        start = cal_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
         bucket = "1 day"
         trunc = "day"
     elif range_str == "last_month":
-        # First day of this month
-        this_month_first = datetime(now.year, now.month, 1, tzinfo=now.tzinfo)
-        # Last day of prev month = this_month_first - resolution
-        end = this_month_first - timedelta(seconds=1)
+        # First day of this month in local/calendar TZ
+        this_month_first = cal_now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        # Last day of prev month
+        prev_month_end = this_month_first - timedelta(seconds=1)
         # First day of prev month
-        start = datetime(end.year, end.month, 1, tzinfo=now.tzinfo)
+        prev_month_start = prev_month_end.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        start = prev_month_start.astimezone(timezone.utc)
+        end = prev_month_end.astimezone(timezone.utc)
         bucket = "1 day"
         trunc = "day"
     elif range_str == "ytd":
-        start = datetime(now.year, 1, 1, tzinfo=now.tzinfo)
+        start = cal_now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
         bucket = "1 month"
         trunc = "month" # date_trunc('month',...)
     elif range_str == "1y":
@@ -618,7 +632,7 @@ def get_date_range(range_str: str, now: Optional[datetime] = None):
         bucket = "1 month"
         trunc = "month"
     elif range_str == "all":
-        start = datetime(2020, 1, 1, tzinfo=now.tzinfo) # Arbitrary old date
+        start = datetime(2020, 1, 1, tzinfo=timezone.utc) # Arbitrary old date
         bucket = "1 month"
         trunc = "month"
 

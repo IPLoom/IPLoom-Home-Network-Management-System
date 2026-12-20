@@ -98,10 +98,10 @@
                     No Expiry
                   </span>
                   <span v-else-if="device.key_expiry" class="px-1.5 py-0.5 rounded font-mono"
-                    :class="new Date(device.key_expiry).getTime() - Date.now() < 7 * 86400000
+                    :class="parseUTC(device.key_expiry).toMillis() - Date.now() < 7 * 86400000
                       ? 'bg-red-500/15 text-red-600 dark:text-red-400'
                       : 'bg-slate-100 dark:bg-slate-800 text-slate-500'">
-                    Exp {{ new Date(device.key_expiry).toLocaleDateString() }}
+                    Exp {{ parseUTC(device.key_expiry).toLocal().toFormat('dd/MM/yyyy') }}
                   </span>
                 </div>
               </td>
@@ -227,6 +227,7 @@ import { useRouter } from 'vue-router'
 import Skeleton from 'primevue/skeleton'
 import Dialog from 'primevue/dialog'
 import api from '@/utils/api'
+import { parseUTC } from '@/utils/date'
 import { useNotifications } from '@/composables/useNotifications'
 import DeviceTable from '@/components/DeviceTable.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'

@@ -80,28 +80,46 @@ async def get_config_item(key: str):
 
 @router.put("/{key}", response_model=ConfigItem)
 async def upsert_config_item(key: str, payload: ConfigUpdate):
+    value_to_save = payload.value
+    if key == "timezone":
+        from app.core.date_utils import validate_timezone
+        try:
+            value_to_save = validate_timezone(value_to_save)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
     def update():
         conn = get_connection()
         try:
-            if _is_sensitive_key(key) and payload.value == MASKED_SECRET:
+            if _is_sensitive_key(key) and value_to_save == MASKED_SECRET:
                 return
             conn.execute(
                 """
                 INSERT OR REPLACE INTO config (key, value, updated_at)
                 VALUES (?, ?, now())
                 """,
-                [key, payload.value],
+                [key, value_to_save],
             )
             conn.commit()
-            logged_val = MASKED_SECRET if _is_sensitive_key(key) else payload.value
+            logged_val = MASKED_SECRET if _is_sensitive_key(key) else value_to_save
             logger.info(f"Updated config {key} to {logged_val}")
         finally:
             conn.close()
     await asyncio.to_thread(update)
-    return ConfigItem(key=key, value=_mask_if_sensitive(key, payload.value))
+    if key == "timezone":
+        from app.services.maintenance.scheduler import reschedule_nightly_maintenance
+        reschedule_nightly_maintenance()
+    return ConfigItem(key=key, value=_mask_if_sensitive(key, value_to_save))
 
 @router.post("/", response_model=list[ConfigItem])
 async def bulk_update_config(payload: dict[str, Any]):
+    if "timezone" in payload:
+        from app.core.date_utils import validate_timezone
+        try:
+            payload = {**payload, "timezone": validate_timezone(str(payload["timezone"] or ""))}
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+
     def update():
         conn = get_connection()
         results = []
@@ -135,6 +153,9 @@ async def bulk_update_config(payload: dict[str, Any]):
             conn.close()
             
     results, mqtt_changed = await asyncio.to_thread(update)
+    if "timezone" in payload:
+        from app.services.maintenance.scheduler import reschedule_nightly_maintenance
+        reschedule_nightly_maintenance()
     
     if mqtt_changed:
         logger.info("MQTT settings changed, reconnecting persistent client...")

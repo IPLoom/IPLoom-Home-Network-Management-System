@@ -67,6 +67,7 @@
 import { ref, computed, onMounted } from 'vue'
 import api from '@/utils/api'
 import { useTheme } from '@/composables/useTheme'
+import { parseUTC } from '@/utils/date'
 
 const { theme } = useTheme()
 const isDark = computed(() => theme.value === 'dark')
@@ -88,7 +89,7 @@ const chartSeries = computed(() => {
     const gwPts = []
     for (const row of history.value) {
         if (!row.timestamp || row.latency_ms == null) continue
-        const ts = new Date(row.timestamp).getTime()
+        const ts = parseUTC(row.timestamp).toMillis()
         if (row.target_type === 'wan') wanPts.push([ts, row.latency_ms])
         else if (row.target_type === 'gateway') gwPts.push([ts, row.latency_ms])
     }
@@ -103,7 +104,7 @@ const chartOptions = computed(() => ({
     colors: ['#3b82f6', '#10b981'],
     xaxis: {
         type: 'datetime',
-        labels: { style: { colors: isDark.value ? '#94a3b8' : '#64748b', fontSize: '10px' } },
+        labels: { datetimeUTC: false, style: { colors: isDark.value ? '#94a3b8' : '#64748b', fontSize: '10px' } },
         axisBorder: { show: false },
         axisTicks: { show: false },
     },

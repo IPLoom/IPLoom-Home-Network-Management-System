@@ -15,6 +15,7 @@ import {
 
 import api from '@/utils/api'
 import { formatBytes } from '@/utils/format'
+import { formatDate as formatUtcDate } from '@/utils/date'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 
 // PrimeVue components
@@ -146,7 +147,7 @@ const confirmUnblock = async () => {
 
 const formatDate = (dateStr) => {
   if (!dateStr) return 'N/A'
-  return new Date(dateStr).toLocaleString()
+  return formatUtcDate(dateStr)
 }
 
 onMounted(fetchQuota)

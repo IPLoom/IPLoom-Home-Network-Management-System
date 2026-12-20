@@ -11,9 +11,9 @@ RUN npm run build
 # --- Stage 2: Final Monolithic Image ---
 FROM python:3.12-slim
 
-# Install system dependencies (nmap for scanner, nginx, supervisor)
+# Install system dependencies (nmap for scanner, nginx, supervisor, tzdata for IANA timezones)
 RUN apt-get update && \
-    apt-get install -y --no-install-recommends nmap nginx supervisor net-tools iputils-ping && \
+    apt-get install -y --no-install-recommends nmap nginx supervisor net-tools iputils-ping tzdata && \
     rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

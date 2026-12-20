@@ -3,6 +3,7 @@ import logging
 import time
 from datetime import datetime, timedelta
 
+from app.core.date_utils import get_system_now
 from app.core.db import get_connection
 from app.core.task_logger import log_task_event
 from app.services.maintenance.compaction import InsufficientDiskSpaceError, compact_databases
@@ -13,8 +14,8 @@ logger = logging.getLogger(__name__)
 
 
 def seconds_until_next_midnight(now_local: datetime | None = None) -> float:
-    """Return seconds from `now_local` (default: local server time) until next 00:00:00."""
-    current = now_local or datetime.now()
+    """Return seconds from `now_local` (default: configured system timezone) until next 00:00:00."""
+    current = now_local or get_system_now()
     next_midnight = (current + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
     return max(1.0, (next_midnight - current).total_seconds())
 
@@ -130,13 +131,30 @@ def _run_nightly_maintenance_locked() -> dict:
     return {"prune": deleted, "compact": compact_stats, "compact_skipped": False, "skip_reason": None}
 
 
+_reschedule_event: asyncio.Event | None = None
+
+
+def reschedule_nightly_maintenance() -> None:
+    """Wake the nightly maintenance sleep loop so a new timezone takes effect immediately."""
+    if _reschedule_event is not None:
+        _reschedule_event.set()
+
+
 async def nightly_maintenance_loop():
     """Background task that runs `run_nightly_maintenance()` every night at local 00:00."""
+    global _reschedule_event
+    _reschedule_event = asyncio.Event()
     while True:
+        _reschedule_event.clear()
         delay = seconds_until_next_midnight()
         logger.info(f"Next nightly maintenance scheduled in {delay / 3600:.2f}h (local midnight).")
         try:
-            await asyncio.sleep(delay)
+            try:
+                await asyncio.wait_for(_reschedule_event.wait(), timeout=delay)
+                logger.info("Nightly maintenance rescheduled due to timezone change.")
+                continue
+            except asyncio.TimeoutError:
+                pass
             await asyncio.to_thread(run_nightly_maintenance)
         except asyncio.CancelledError:
             raise

@@ -145,29 +145,8 @@ def is_schedule_active(start: str, end: str, days: str, now: datetime) -> bool:
 
 def _get_schedule_now(conn) -> datetime:
     """Resolve current local time for schedule evaluation using configured timezone if available."""
-    import os
-    from datetime import timezone as _tz
-    try:
-        from zoneinfo import ZoneInfo
-    except ImportError:
-        ZoneInfo = None
-
-    tz_name = None
-    if ZoneInfo is not None:
-        try:
-            row = conn.execute("SELECT value FROM config WHERE key = 'timezone'").fetchone()
-            if row and row[0] and str(row[0]).strip():
-                tz_name = str(row[0]).strip()
-        except Exception:
-            pass
-        if not tz_name:
-            tz_name = (os.environ.get("TZ") or "").strip() or None
-        if tz_name:
-            try:
-                return datetime.now(_tz.utc).astimezone(ZoneInfo(tz_name))
-            except Exception:
-                logger.warning(f"[Scheduler] Invalid timezone '{tz_name}'; falling back to system local time")
-    return datetime.now()
+    from app.core.date_utils import get_system_now
+    return get_system_now(conn)
 
 
 async def check_and_apply_schedules():
