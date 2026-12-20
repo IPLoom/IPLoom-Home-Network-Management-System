@@ -53,12 +53,23 @@
                 <div class="text-[10px] text-slate-400">WAN Address</div>
             </div>
         </div>
+
+        <!-- 24h Latency Timeline Chart -->
+        <div v-if="chartSeries[0].data.length > 1" class="pt-1">
+            <div class="h-[180px]">
+                <apexchart type="line" height="100%" :options="chartOptions" :series="chartSeries" />
+            </div>
+        </div>
     </div>
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import api from '@/utils/api'
+import { useTheme } from '@/composables/useTheme'
+
+const { theme } = useTheme()
+const isDark = computed(() => theme.value === 'dark')
 
 const probing = ref(false)
 const status = ref({
@@ -70,25 +81,61 @@ const status = ref({
     p95_latency_24h_ms: null,
     samples_24h: 0,
 })
+const history = ref([])
 
-const fetchStatus = async () => {
-    try {
-        const res = await api.get('/wan/status')
-        if (res.data) status.value = res.data
-    } catch (e) {
-        console.error('Failed to fetch WAN status:', e)
+const chartSeries = computed(() => {
+    const wanPts = []
+    const gwPts = []
+    for (const row of history.value) {
+        if (!row.timestamp || row.latency_ms == null) continue
+        const ts = new Date(row.timestamp).getTime()
+        if (row.target_type === 'wan') wanPts.push([ts, row.latency_ms])
+        else if (row.target_type === 'gateway') gwPts.push([ts, row.latency_ms])
     }
+    const out = [{ name: 'WAN RTT (ms)', data: wanPts }]
+    if (gwPts.length > 0) out.push({ name: 'Gateway RTT (ms)', data: gwPts })
+    return out
+})
+
+const chartOptions = computed(() => ({
+    chart: { type: 'line', toolbar: { show: false }, zoom: { enabled: false }, background: 'transparent', fontFamily: 'inherit' },
+    stroke: { curve: 'smooth', width: 2 },
+    colors: ['#3b82f6', '#10b981'],
+    xaxis: {
+        type: 'datetime',
+        labels: { style: { colors: isDark.value ? '#94a3b8' : '#64748b', fontSize: '10px' } },
+        axisBorder: { show: false },
+        axisTicks: { show: false },
+    },
+    yaxis: {
+        labels: {
+            style: { colors: isDark.value ? '#94a3b8' : '#64748b', fontSize: '10px' },
+            formatter: (v) => `${Math.round(v)}ms`,
+        },
+    },
+    grid: { borderColor: isDark.value ? '#1e293b' : '#f1f5f9', strokeDashArray: 3 },
+    legend: { position: 'top', horizontalAlign: 'right', fontSize: '11px', labels: { colors: isDark.value ? '#cbd5e1' : '#475569' } },
+    tooltip: { theme: isDark.value ? 'dark' : 'light', x: { format: 'HH:mm' } },
+}))
+
+const fetchAll = async () => {
+    const [stRes, histRes] = await Promise.allSettled([
+        api.get('/wan/status'),
+        api.get('/wan/history', { params: { range: '24h', limit: 300 } }),
+    ])
+    if (stRes.status === 'fulfilled' && stRes.value.data) status.value = stRes.value.data
+    if (histRes.status === 'fulfilled' && Array.isArray(histRes.value.data)) history.value = histRes.value.data
 }
 
 const probeNow = async () => {
     probing.value = true
     try {
         await api.post('/wan/probe')
-        await fetchStatus()
+        await fetchAll()
     } finally {
         probing.value = false
     }
 }
 
-onMounted(fetchStatus)
+onMounted(fetchAll)
 </script>

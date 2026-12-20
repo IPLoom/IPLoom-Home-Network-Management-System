@@ -291,6 +291,54 @@
         </div>
       </div>
 
+      <!-- Local DNS Rewrites -->
+      <div class="space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <h3 class="text-lg font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
+            <Activity class="h-5 w-5 text-blue-500" />
+            <span>Local DNS Rewrites ({{ rewrites.length }})</span>
+          </h3>
+          <form @submit.prevent="addRewrite" class="flex flex-wrap items-center gap-2">
+            <input v-model="rewriteForm.domain" type="text" placeholder="nas.lan"
+              class="h-8 px-2.5 rounded-lg text-xs font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 w-36" />
+            <input v-model="rewriteForm.answer" type="text" placeholder="192.168.1.10"
+              class="h-8 px-2.5 rounded-lg text-xs font-mono bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 w-36" />
+            <button type="submit" :disabled="rewriteSaving || !rewriteForm.domain.trim() || !rewriteForm.answer.trim()"
+              class="h-8 px-3 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 flex items-center gap-1">
+              <Plus class="h-3.5 w-3.5" />
+              <span>Add</span>
+            </button>
+          </form>
+        </div>
+
+        <div class="bg-white dark:bg-slate-800 border border-slate-200/60 dark:border-slate-700/60 rounded-lg overflow-hidden shadow-sm">
+          <table class="w-full text-xs">
+            <thead>
+              <tr class="text-left text-[10px] uppercase text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                <th class="px-5 py-3">Domain</th>
+                <th class="px-5 py-3">Answer (IP / CNAME)</th>
+                <th class="px-5 py-3 text-right w-24">Action</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+              <tr v-for="(rw, i) in rewrites" :key="`${rw.domain}-${rw.answer}-${i}`" class="hover-row">
+                <td class="px-5 py-2.5 font-mono font-semibold text-slate-800 dark:text-slate-100">{{ rw.domain }}</td>
+                <td class="px-5 py-2.5 font-mono text-slate-600 dark:text-slate-300">{{ rw.answer }}</td>
+                <td class="px-5 py-2.5 text-right">
+                  <button @click="deleteRewrite(rw)" aria-label="Delete rewrite"
+                    class="p-1.5 rounded-md text-red-500 hover:bg-red-500/10 transition-colors">
+                    <Trash2 class="h-3.5 w-3.5" />
+                  </button>
+                </td>
+              </tr>
+              <tr v-if="rewrites.length === 0">
+                <td colspan="3" class="px-5 py-6 text-center text-slate-400 italic">No local DNS rewrites configured.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <!-- Recent Blocked Log (Server-side Search & Pagination) -->
       <div class="space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -679,6 +727,49 @@ const removeAllowAndRetest = async (domain) => {
   await runDomainCheck()
 }
 
+// Local DNS Rewrites CRUD
+const rewrites = ref([])
+const rewriteSaving = ref(false)
+const rewriteForm = reactive({ domain: '', answer: '' })
+
+const fetchRewrites = async () => {
+  try {
+    const res = await api.get('/integrations/adguard/rewrites')
+    rewrites.value = res.data || []
+  } catch {
+    rewrites.value = []
+  }
+}
+
+const addRewrite = async () => {
+  if (!rewriteForm.domain.trim() || !rewriteForm.answer.trim()) return
+  rewriteSaving.value = true
+  try {
+    await api.post('/integrations/adguard/rewrites', {
+      domain: rewriteForm.domain.trim(),
+      answer: rewriteForm.answer.trim()
+    })
+    notifySuccess(`Added rewrite ${rewriteForm.domain.trim()} -> ${rewriteForm.answer.trim()}`)
+    rewriteForm.domain = ''
+    rewriteForm.answer = ''
+    await fetchRewrites()
+  } catch (err) {
+    notifyError(err.response?.data?.detail || 'Failed to add rewrite')
+  } finally {
+    rewriteSaving.value = false
+  }
+}
+
+const deleteRewrite = async (rw) => {
+  try {
+    await api.delete('/integrations/adguard/rewrites', { data: { domain: rw.domain, answer: rw.answer } })
+    notifySuccess(`Deleted rewrite ${rw.domain}`)
+    await fetchRewrites()
+  } catch (err) {
+    notifyError(err.response?.data?.detail || 'Failed to delete rewrite')
+  }
+}
+
 const fetchAdguardData = async () => {
   loading.value = true
   error.value = null
@@ -690,7 +781,7 @@ const fetchAdguardData = async () => {
     stats.value = res.data.stats
     protectionEnabled.value = res.data.protection_enabled || false
     if (isConfigured.value && isVerified.value) {
-      await Promise.all([fetchBlocked(), fetchAllowlist()])
+      await Promise.all([fetchBlocked(), fetchAllowlist(), fetchRewrites()])
     }
   } catch (err) {
     console.error('Error fetching adguard data:', err)

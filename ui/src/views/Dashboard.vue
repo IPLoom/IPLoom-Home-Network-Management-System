@@ -8,6 +8,21 @@
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Network overview and real-time monitoring</p>
       </div>
       <div class="flex items-center gap-2">
+        <router-link
+          v-if="wanStatus && wanStatus.wan?.reachable != null"
+          to="/analytics?tab=traffic"
+          class="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
+          :title="wanStatus.public_ip ? `Public IP: ${wanStatus.public_ip}` : 'WAN Health'"
+        >
+          <span class="w-2 h-2 rounded-full" :class="wanStatus.wan.reachable ? 'bg-emerald-500' : 'bg-red-500'"></span>
+          <span>WAN</span>
+          <span v-if="wanStatus.wan.latency_ms != null" class="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            {{ wanStatus.wan.latency_ms }}ms
+          </span>
+          <span v-if="wanStatus.uptime_24h_pct != null" class="hidden sm:inline font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
+            · {{ wanStatus.uptime_24h_pct }}%
+          </span>
+        </router-link>
         <Button
           @click="fetchAllData"
           :loading="loading"
@@ -510,6 +525,7 @@ watch(lastNotification, (notif) => {
 
 const loading = ref(false)
 const statsLoaded = ref(false)
+const wanStatus = ref(null)
 const globalStats = ref({
   total: 0,
   online: 0,
@@ -701,6 +717,7 @@ const fetchAllData = async () => {
       api.get('/analytics/top-devices?limit=5'),
       api.get('/analytics/dns/traffic?range=24h')
     ])
+    api.get('/wan/status').then(r => { wanStatus.value = r.data }).catch(() => {})
 
     if (devs.data.global_stats) globalStats.value = devs.data.global_stats
     trafficData.value = traffic.data.series

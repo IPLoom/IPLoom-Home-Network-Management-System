@@ -70,7 +70,7 @@
         <div class="content-panel">
           <DeviceTable
             :devices="filteredDevices"
-            :columns="['device', 'network', 'last_seen', 'actions']"
+            :columns="['device', 'network', 'tailscale_meta', 'last_seen', 'actions']"
             :approvingId="approvingId"
             :customRowClick="true"
             @row-click="handleNodeClick"
@@ -78,6 +78,35 @@
             @edit="openEditDialog"
             @delete="confirmDelete"
           >
+            <template #extra-headers>
+              <th class="hidden md:table-cell table-header-cell">Key & Routes</th>
+            </template>
+
+            <template #extra-cells="{ device }">
+              <td class="hidden md:table-cell table-data-cell">
+                <div class="flex flex-wrap items-center gap-1.5 text-[10px] font-semibold">
+                  <span v-if="device.is_exit_node" class="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-600 dark:text-blue-400">
+                    Exit Node
+                  </span>
+                  <span v-if="(device.enabled_routes || []).length > 0" class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400" :title="(device.enabled_routes || []).join(', ')">
+                    {{ device.enabled_routes.length }} Route{{ device.enabled_routes.length > 1 ? 's' : '' }}
+                  </span>
+                  <span v-if="device.update_available" class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400">
+                    Update Avail
+                  </span>
+                  <span v-if="device.key_expiry_disabled" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">
+                    No Expiry
+                  </span>
+                  <span v-else-if="device.key_expiry" class="px-1.5 py-0.5 rounded font-mono"
+                    :class="new Date(device.key_expiry).getTime() - Date.now() < 7 * 86400000
+                      ? 'bg-red-500/15 text-red-600 dark:text-red-400'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-500'">
+                    Exp {{ new Date(device.key_expiry).toLocaleDateString() }}
+                  </span>
+                </div>
+              </td>
+            </template>
+
             <!-- Mobile details slot -->
             <template #extra-mobile-details="{ device }">
               <div class="grid grid-cols-2 gap-4">

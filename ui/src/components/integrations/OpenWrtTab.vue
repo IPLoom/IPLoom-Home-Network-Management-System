@@ -46,6 +46,67 @@
     </div>
 
     <template v-else-if="isConfigured && isVerified">
+      <!-- Router Health & Port Forwards -->
+      <div v-if="routerHealth" class="space-y-4">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div class="card-stat">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Router Load (1m / 5m)</span>
+            <div class="text-lg font-bold text-slate-900 dark:text-white mt-1 font-mono">
+              {{ routerHealth.system?.load_1m ?? '—' }} / {{ routerHealth.system?.load_5m ?? '—' }}
+            </div>
+            <div class="text-[11px] text-slate-400">Uptime: {{ formatUptime(routerHealth.system?.uptime_seconds) }}</div>
+          </div>
+          <div class="card-stat">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Router Memory</span>
+            <div class="text-lg font-bold text-slate-900 dark:text-white mt-1 font-mono">
+              {{ routerMemPct != null ? `${routerMemPct}%` : '—' }}
+            </div>
+            <div class="text-[11px] text-slate-400">Available: {{ formatBytes(routerHealth.system?.memory_available || routerHealth.system?.memory_free || 0) }}</div>
+          </div>
+          <div class="card-stat">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">WAN Interface</span>
+            <div class="text-sm font-bold mt-1 font-mono truncate" :class="routerHealth.wan?.up ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-500'">
+              {{ routerHealth.wan?.ipv4 || (routerHealth.wan?.up ? 'Up' : 'Down') }}
+            </div>
+            <div class="text-[11px] text-slate-400">{{ routerHealth.wan?.device || 'wan' }} · {{ routerHealth.wan?.proto || '—' }}</div>
+          </div>
+          <div class="card-stat">
+            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Port Forwards</span>
+            <div class="text-lg font-bold mt-1" :class="(routerHealth.port_forwards?.length || 0) > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-white'">
+              {{ routerHealth.port_forwards?.length || 0 }}
+            </div>
+            <div class="text-[11px] text-slate-400">Active WAN redirects</div>
+          </div>
+        </div>
+
+        <div v-if="routerHealth.port_forwards?.length" class="card-base !p-0 overflow-hidden">
+          <div class="px-5 py-3 border-b border-slate-100 dark:border-slate-700/80 flex items-center justify-between">
+            <h3 class="text-sm font-semibold text-slate-900 dark:text-white">Active Firewall Port Forwards</h3>
+            <span class="text-xs font-mono text-slate-400">{{ routerHealth.port_forwards.length }} rules</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs">
+              <thead>
+                <tr class="text-left text-[10px] uppercase text-slate-400 border-b border-slate-100 dark:border-slate-800">
+                  <th class="px-5 py-2.5">Rule</th>
+                  <th class="px-5 py-2.5">Proto</th>
+                  <th class="px-5 py-2.5">External Port</th>
+                  <th class="px-5 py-2.5">Internal Target</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
+                <tr v-for="pf in routerHealth.port_forwards" :key="pf.id" class="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                  <td class="px-5 py-2.5 font-medium text-slate-800 dark:text-slate-100">{{ pf.name }}</td>
+                  <td class="px-5 py-2.5 font-mono uppercase text-slate-500">{{ pf.proto }}</td>
+                  <td class="px-5 py-2.5 font-mono font-semibold text-amber-600 dark:text-amber-400">:{{ pf.src_dport || '*' }}</td>
+                  <td class="px-5 py-2.5 font-mono text-slate-700 dark:text-slate-200">{{ pf.dest_ip }}:{{ pf.dest_port }}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
       <!-- Synced Devices Table -->
       <div class="space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -181,6 +242,7 @@ import {
   Cpu,
   Search
 } from 'lucide-vue-next'
+import { formatBytes } from '@/utils/format'
 
 const { notifySuccess, notifyError } = useNotifications()
 
@@ -193,6 +255,22 @@ const isVerified = ref(false)
 const url = ref('')
 const devices = ref([])
 const searchQuery = ref('')
+const routerHealth = ref(null)
+
+const routerMemPct = computed(() => {
+  const sys = routerHealth.value?.system
+  if (!sys?.memory_total) return null
+  const avail = sys.memory_available ?? sys.memory_free ?? 0
+  return Math.round(((sys.memory_total - avail) / sys.memory_total) * 100)
+})
+
+const formatUptime = (secs) => {
+  if (!secs) return '—'
+  const d = Math.floor(secs / 86400)
+  const h = Math.floor((secs % 86400) / 3600)
+  const m = Math.floor((secs % 3600) / 60)
+  return d > 0 ? `${d}d ${h}h` : `${h}h ${m}m`
+}
 
 // Action states
 const deviceToEdit = ref(null)
@@ -211,6 +289,11 @@ const fetchOpenWrtData = async () => {
     isVerified.value = res.data.verified
     url.value = res.data.url || ''
     devices.value = res.data.devices || []
+    if (isConfigured.value && isVerified.value) {
+      api.get('/integrations/openwrt/router-health')
+        .then(r => { routerHealth.value = r.data })
+        .catch(() => { routerHealth.value = null })
+    }
   } catch (err) {
     console.error('Error fetching OpenWrt data:', err)
     error.value = err.response?.data?.detail || 'Failed to load OpenWrt integration details.'
