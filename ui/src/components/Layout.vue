@@ -34,12 +34,17 @@
           </ul>
         </nav>
 
-        <!-- Version & Toggle -->
+        <!-- Settings, Version & Toggle -->
         <div class="p-2 border-t border-slate-200 dark:border-slate-800 space-y-1">
-          <div v-if="!sidebarCollapsed"
-            class="text-[10px] font-medium tracking-wider text-slate-400 dark:text-slate-500 text-center py-0.5">
-            {{ version }}
-          </div>
+          <router-link to="/settings" class="nav-item group flex items-center" :class="[
+            $route.path.startsWith('/settings')
+              ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-semibold shadow-sm'
+              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100',
+            sidebarCollapsed ? 'justify-center !px-0 w-9 h-9 mx-auto' : 'justify-start'
+          ]" v-tooltip:right="sidebarCollapsed ? 'Settings' : null">
+            <Settings class="h-[18px] w-[18px] flex-shrink-0" :class="sidebarCollapsed ? '' : 'mr-2.5'" />
+            <span v-if="!sidebarCollapsed" class="text-[13px]">Settings</span>
+          </router-link>
           <button @click="sidebarCollapsed = !sidebarCollapsed"
             :aria-label="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
             class="w-full flex items-center p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition-colors"
@@ -48,6 +53,10 @@
             <component :is="sidebarCollapsed ? ChevronRight : ChevronLeft" class="h-4 w-4 flex-shrink-0" />
             <span v-if="!sidebarCollapsed" class="text-xs font-medium">Collapse</span>
           </button>
+          <div v-if="!sidebarCollapsed"
+            class="text-[10px] font-medium tracking-wider text-slate-400 dark:text-slate-500 text-center py-0.5">
+            {{ version }}
+          </div>
         </div>
       </aside>
 
@@ -74,8 +83,18 @@
               </li>
             </ul>
           </nav>
-          <div class="px-6 py-4 border-t border-slate-100 dark:border-slate-700/50 text-[10px] uppercase font-bold tracking-widest text-slate-400 text-center">
-            {{ version }}
+          <div class="px-2 pt-2 border-t border-slate-100 dark:border-slate-700/50 space-y-2">
+            <router-link to="/settings" @click="mobileMenuOpen = false" class="nav-item flex items-center !px-4 !py-3" :class="[
+              $route.path.startsWith('/settings')
+                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 font-semibold shadow-sm'
+                : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-slate-100'
+            ]">
+              <Settings class="h-5 w-5 mr-3 flex-shrink-0" />
+              <span class="text-sm font-medium tracking-wide">Settings</span>
+            </router-link>
+            <div class="pb-2 text-[10px] uppercase font-bold tracking-widest text-slate-400 text-center">
+              {{ version }}
+            </div>
           </div>
         </div>
       </Drawer>
@@ -143,7 +162,6 @@ const navItems = computed(() => [
   { name: 'IP Occupancy', path: '/occupancy', icon: Grid3x3 },
   { name: 'Logs & Activity', path: '/logs', icon: ScrollText },
   { name: 'SSH', path: '/ssh', icon: Terminal },
-  { name: 'Settings', path: '/settings', icon: Settings },
 ])
 </script>
 
