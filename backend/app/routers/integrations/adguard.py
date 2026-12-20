@@ -117,9 +117,14 @@ def trigger_sync(background_tasks: BackgroundTasks):
         if not conf.get("url"):
              raise HTTPException(status_code=400, detail="Adguard URL missing")
              
+        from app.services.workers.scheduler import active_tasks
+        from app.services.integrations import run_guarded_sync
+        if "adguard" in active_tasks:
+            raise HTTPException(status_code=409, detail="AdGuard sync is already in progress.")
+
         client = AdguardClient(conf["url"], conf.get("username"), conf.get("password"))
-        
-        background_tasks.add_task(client.sync, force=True)
+        active_tasks.add("adguard")
+        background_tasks.add_task(run_guarded_sync, "adguard", client.sync, force=True)
         return {"status": "queued", "message": "Adguard sync started in background"}
     finally:
         conn.close()
@@ -244,6 +249,8 @@ def get_adguard_data():
                 "url": config.get("url"),
                 "stats": None
             }
+        finally:
+            conn_dns.close()
     except Exception as e:
         logger.error(f"Error fetching Adguard integration data: {e}")
         raise HTTPException(status_code=500, detail=str(e))

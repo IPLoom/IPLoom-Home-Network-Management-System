@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, BackgroundTasks
+from fastapi import APIRouter, HTTPException, BackgroundTasks, Query
 from app.services.integrations.deco import DecoClient
 from app.models.deco import DecoConfig, DecoVerifyRequest
 from app.core.db import get_connection, commit
@@ -43,7 +43,7 @@ def save_config(config: DecoConfig):
         existing = json.loads(row[0]) if row else {}
 
         new_conf = config.dict()
-        if config.password is None or config.password == "*****":
+        if config.password is None or config.password in ("*****", "******"):
             new_conf["password"] = existing.get("password")
 
         # Merge existing state fields
@@ -92,7 +92,7 @@ def save_config(config: DecoConfig):
 @router.post("/verify")
 def verify_connection(creds: DecoVerifyRequest):
     password = creds.password
-    if password == "******":
+    if password in ("*****", "******"):
         conn = get_connection()
         try:
             row = conn.execute("SELECT config FROM integrations WHERE name = 'deco'").fetchone()
@@ -161,16 +161,22 @@ def trigger_sync(background_tasks: BackgroundTasks):
                 detail="Configuration not verified. Please save or test connection first.",
             )
 
+        from app.services.workers.scheduler import active_tasks
+        from app.services.integrations import run_guarded_sync
+        if "deco" in active_tasks:
+            raise HTTPException(status_code=409, detail="Deco sync is already in progress.")
+
         conf = json.loads(row[0])
         client = DecoClient(conf["host"], conf["password"])
-        background_tasks.add_task(client.sync, force=True)
+        active_tasks.add("deco")
+        background_tasks.add_task(run_guarded_sync, "deco", client.sync, force=True)
         return {"status": "queued", "message": "Deco sync started in background"}
     finally:
         conn.close()
 
 
 @router.get("/signal-history/{device_id}")
-def get_signal_history(device_id: str, hours: int = 24):
+def get_signal_history(device_id: str, hours: int = Query(24, ge=1, le=720)):
     """Get RSSI signal history for a device from wifi_signal_history."""
     conn = get_connection()
     try:

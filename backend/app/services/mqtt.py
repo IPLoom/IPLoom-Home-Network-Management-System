@@ -5,16 +5,10 @@ import time
 import threading
 from typing import Any, Optional
 from app.core.config import get_settings
-from app.core.db import get_connection
+from app.core.db import get_connection, commit
 from app.core.date_utils import format_iso, parse_iso_utc
 
 logger = logging.getLogger(__name__)
-# Add a dedicated file handler for MQTT debugging if not already present
-if not any(isinstance(h, logging.FileHandler) and h.baseFilename.endswith('mqtt_debug.log') for h in logger.handlers):
-    fh = logging.FileHandler('mqtt_debug.log')
-    fh.setFormatter(logging.Formatter('%(asctime)s - %(name)s - %(levelname)s - %(message)s'))
-    logger.addHandler(fh)
-    logger.setLevel(logging.INFO)
 
 # Paho MQTT 2.0 compatibility helper
 def get_mqtt_client(client_id: str):
@@ -28,6 +22,7 @@ def get_mqtt_client(client_id: str):
 
 class MQTTManager:
     _instance: Optional['MQTTManager'] = None
+    _instance_lock = threading.Lock()
     
     def __init__(self):
         self.last_status = "unknown"
@@ -42,7 +37,9 @@ class MQTTManager:
     @classmethod
     def get_instance(cls):
         if cls._instance is None:
-            cls._instance = cls()
+            with cls._instance_lock:
+                if cls._instance is None:
+                    cls._instance = cls()
         return cls._instance
 
     def _load_status(self):
@@ -72,7 +69,7 @@ class MQTTManager:
         try:
             conn.execute("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES ('mqtt_status', ?, now())", [status])
             conn.execute("INSERT OR REPLACE INTO config (key, value, updated_at) VALUES ('mqtt_error', ?, now())", [error or ""])
-            conn.commit()
+            commit(conn)
             
             # Broadcast update via WebSocket
             from app.core.notifications import manager
@@ -227,20 +224,16 @@ class MQTTManager:
             if connect_event.wait(timeout=2.0):
                 if result["success"]:
                     logger.info("MQTT connection test successful.")
-                    client.disconnect()
-                    client.loop_stop()
                     if not custom_config:
                         self._save_status("online")
                     return True, "Connected successfully"
                 else:
                     logger.warning(f"MQTT connection test failed: {result['error']}")
-                    client.loop_stop()
                     if not custom_config:
                         self._save_status("offline", result["error"])
                     return False, result["error"]
             else:
                 logger.warning("MQTT connection test timed out.")
-                client.loop_stop()
                 if not custom_config:
                     self._save_status("offline", "Connection timeout")
                 return False, "Connection timeout"
@@ -249,6 +242,15 @@ class MQTTManager:
             if not custom_config:
                 self._save_status("offline", str(e))
             return False, str(e)
+        finally:
+            try:
+                client.disconnect()
+            except Exception:
+                pass
+            try:
+                client.loop_stop()
+            except Exception:
+                pass
 
     def check_health(self):
         """Periodic health check for MQTT broker."""

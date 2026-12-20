@@ -55,7 +55,7 @@ def save_config(config: OpenWRTConfig):
         existing = json.loads(row[0]) if row else {}
         
         new_conf = config.dict()
-        if config.password is None or config.password == "*****":
+        if config.password is None or config.password in ("*****", "******"):
              new_conf["password"] = existing.get("password")
         
         # Merge existing state fields
@@ -87,7 +87,7 @@ def save_config(config: OpenWRTConfig):
 @router.post("/verify")
 def verify_connection(creds: VerifyRequest):
     password = creds.password
-    if password == "******":
+    if password in ("*****", "******"):
         conn = get_connection()
         try:
             row = conn.execute("SELECT config FROM integrations WHERE name = 'openwrt'").fetchone()
@@ -154,8 +154,14 @@ def trigger_sync(background_tasks: BackgroundTasks):
         # if not conf.get("enabled", True):
         #      raise HTTPException(status_code=400, detail="Integration disabled")
              
+        from app.services.workers.scheduler import active_tasks
+        from app.services.integrations import run_guarded_sync
+        if "openwrt" in active_tasks:
+            raise HTTPException(status_code=409, detail="OpenWRT sync is already in progress.")
+
         client = OpenWRTClient(conf["url"], conf["username"], conf["password"])
-        background_tasks.add_task(client.sync, force=True)
+        active_tasks.add("openwrt")
+        background_tasks.add_task(run_guarded_sync, "openwrt", client.sync, force=True)
         return {"status": "queued", "message": "Sync started in background"}
     finally:
         conn.close()
@@ -270,7 +276,7 @@ def reserve_device_ip(mac: str, req: ReserveIPRequest):
         
         # Update local database
         conn.execute(
-            "UPDATE devices SET ip = ?, ip_type = 'static' WHERE id = ?",
+            "UPDATE devices SET ip = ?, ip_type = 'reserved' WHERE id = ?",
             [req.ip, device_id]
         )
         conn.commit()

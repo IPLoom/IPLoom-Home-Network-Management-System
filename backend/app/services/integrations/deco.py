@@ -90,8 +90,12 @@ def aes_decrypt(key: bytes, iv: bytes, ciphertext: bytes) -> bytes:
     return decrypted
 
 
+from app.services.integrations import validate_integration_url
+
+
 class DecoClient:
     def __init__(self, host: str, password: str | None):
+        validate_integration_url(host, allow_bare_host=True)
         self.host = host.rstrip("/")
         self.password = password or ""
         self.stok = None
@@ -823,3 +827,8 @@ class DecoClient:
             )
 
             raise
+        finally:
+            try:
+                self.client.close()
+            except Exception:
+                pass

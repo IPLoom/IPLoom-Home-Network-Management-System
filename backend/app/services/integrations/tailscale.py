@@ -58,10 +58,14 @@ def _resolve_lan_device_id(conn, endpoints: list, hostname: str) -> str | None:
             return rows[0][0]
     return None
 
+from urllib.parse import quote
+
+
 class TailscaleClient:
     def __init__(self, api_key: str, tailnet: str):
         self.api_key = api_key
-        self.tailnet = tailnet or "-"
+        self.tailnet = (tailnet or "-").strip() or "-"
+        self._encoded_tailnet = quote(self.tailnet, safe="")
         self.base_url = "https://api.tailscale.com/api/v2"
         # Use IPv4 explicitly to prevent httpx from hanging on broken IPv6 routes
         self.client = httpx.Client(
@@ -72,12 +76,12 @@ class TailscaleClient:
 
     def verify(self) -> bool:
         """Verify API credentials by fetching devices."""
-        resp = self.client.get(f"{self.base_url}/tailnet/{self.tailnet}/devices")
+        resp = self.client.get(f"{self.base_url}/tailnet/{self._encoded_tailnet}/devices")
         resp.raise_for_status()
         return True
 
     def get_devices(self) -> list:
-        resp = self.client.get(f"{self.base_url}/tailnet/{self.tailnet}/devices", params={"fields": "all"})
+        resp = self.client.get(f"{self.base_url}/tailnet/{self._encoded_tailnet}/devices", params={"fields": "all"})
         resp.raise_for_status()
         data = resp.json()
         return data.get("devices", [])
@@ -170,6 +174,18 @@ class TailscaleClient:
             )
             return True
 
+        except (httpx.ConnectError, httpx.TimeoutException, ConnectionError) as e:
+            duration = int((time.time() - start_time) * 1000)
+            logger.warning(f"Tailscale API unreachable: {e}")
+            log_task_event(
+                task_type="tailscale_sync",
+                event_type="failed",
+                message=f"Tailscale API unreachable: {e}",
+                target="tailscale",
+                duration_ms=duration,
+                level="WARNING",
+            )
+            return False
         except Exception as e:
             logger.error(f"Tailscale sync failed: {e}", exc_info=True)
             duration = int((time.time() - start_time) * 1000)
@@ -182,3 +198,8 @@ class TailscaleClient:
                 level="ERROR",
             )
             raise
+        finally:
+            try:
+                self.client.close()
+            except Exception:
+                pass

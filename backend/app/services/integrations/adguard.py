@@ -9,12 +9,14 @@ from app.core.config import get_settings
 from app.core.db import get_connection, commit
 from app.core.dns_db import get_dns_connection, commit_dns
 from app.core.task_logger import log_task_event
+from app.services.integrations import validate_integration_url
 import time
 
 logger = logging.getLogger(__name__)
 
 class AdguardClient:
     def __init__(self, base_url, username, password):
+        validate_integration_url(base_url)
         self.base_url = base_url.rstrip('/')
         self.username = username
         self.password = password
@@ -43,8 +45,8 @@ class AdguardClient:
         except requests.exceptions.HTTPError as e:
             if e.response.status_code == 401:
                 raise Exception("Authentication failed: Invalid username or password")
-            logger.error(f"Adguard connection failed: {e}. Response: {e.response.text}")
-            raise Exception(f"HTTP Error {e.response.status_code}: {e.response.text}")
+            logger.error(f"Adguard connection failed: HTTP {e.response.status_code}")
+            raise Exception(f"HTTP Error {e.response.status_code}")
         except Exception as e:
             logger.error(f"Adguard connection failed: {e}")
             raise e
@@ -182,6 +184,7 @@ class AdguardClient:
             processed_device_stats = {} # device_id -> {queries: 0, blocked: 0}
 
             try:
+                conn_dns.execute("BEGIN TRANSACTION")
                 for item in logs:
                     # item format: { "time": "2023-...", "question": { "name": "..." }, "client": "1.2.3.4", "status": "FilteredBlackList", "elapsedMs": "..." }
                     ts_str = item.get("time")
@@ -286,7 +289,7 @@ class AdguardClient:
                         if is_blocked:
                             processed_device_stats[device_id]["blocked"] += 1
 
-                commit_dns()
+                commit_dns(conn_dns)
                 dns_write_ok = True
                 logger.info(f"Adguard Sync: {processed_count} new entries.")
                 
@@ -307,6 +310,10 @@ class AdguardClient:
                             logger.error(f"Failed to update Adguard source for device {dev_id}: {e}")
             except Exception as e:
                 dns_write_ok = False
+                try:
+                    conn_dns.execute("ROLLBACK")
+                except Exception:
+                    pass
                 logger.error(f"Error during DNS DB operations: {e}")
 
             # 4. Update Main DB Stats (Devices)
@@ -366,16 +373,23 @@ class AdguardClient:
                 
                 commit(conn_main)
                 
-                commit_dns()
-                
-                # 5. Retention Cleanup (roll into hourly buckets then prune; 0 disables)
+                # 5. Retention Cleanup (close BOTH conn_main and conn_dns BEFORE acquiring maintenance_lock to prevent lock-inversion)
                 try:
-                    from app.services.maintenance import get_retention_days, rollup_and_prune_dns
+                    from app.services.maintenance import get_retention_days, rollup_and_prune_dns, maintenance_lock
                     dns_retention_days = get_retention_days(conn_main, "retention_dns_days")
                     if dns_retention_days > 0:
-                        raw_del, hourly_del, domain_del = rollup_and_prune_dns(conn_dns, dns_retention_days)
-                        if raw_del > 0 or hourly_del > 0 or domain_del > 0:
-                            commit_dns()
+                        if conn_main is not None:
+                            conn_main.close()
+                            conn_main = None
+                        if conn_dns is not None:
+                            conn_dns.close()
+                            conn_dns = None
+                        with maintenance_lock:
+                            prune_conn = get_dns_connection()
+                            try:
+                                rollup_and_prune_dns(prune_conn, dns_retention_days)
+                            finally:
+                                prune_conn.close()
                 except Exception as e:
                     logger.error(f"Error during retention cleanup: {e}")
                 
@@ -396,6 +410,18 @@ class AdguardClient:
             
             return True
 
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout, ConnectionError) as e:
+            duration = int((time.time() - start_time) * 1000)
+            logger.warning(f"AdGuard host unreachable ({self.base_url}): {e}")
+            log_task_event(
+                task_type="adguard_sync",
+                event_type="failed",
+                message=f"AdGuard unreachable ({self.base_url}): {e}",
+                target="adguard",
+                duration_ms=duration,
+                level="WARNING",
+            )
+            return False
         except Exception as e:
             logger.error(f"Failed to fetch Adguard data: {e}")
             
@@ -410,8 +436,14 @@ class AdguardClient:
             
             raise e
         finally:
-            if 'conn_main' in locals():
+            if 'conn_dns' in locals() and conn_dns is not None:
+                conn_dns.close()
+            if 'conn_main' in locals() and conn_main is not None:
                 conn_main.close()
+            try:
+                self.session.close()
+            except Exception:
+                pass
 
     def get_custom_rules(self):
         """Fetch custom filtering rules"""

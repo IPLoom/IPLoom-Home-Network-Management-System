@@ -26,8 +26,12 @@ def sanitize_hostname(name: str) -> str:
     # Limit length to 63 chars
     return sanitized[:63].lower()
 
+from app.services.integrations import validate_integration_url
+
+
 class OpenWRTClient:
     def __init__(self, base_url, username, password=None):
+        validate_integration_url(base_url)
         self.base_url = base_url.rstrip('/')
         self.username = username
         self.password = password
@@ -240,29 +244,27 @@ class OpenWRTClient:
         return arp_entries
 
     def _calculate_deltas(self, current_stats):
-        """Calculates usage since last sync using a local cache file"""
-        cache_file = "data/openwrt_stats.json"
+        """Calculates usage since last sync using an atomic cache file alongside the DB."""
+        from pathlib import Path
+        from app.core.config import get_settings
+
+        cache_path = Path(get_settings().db_path).parent / "openwrt_stats.json"
         prev_stats = {}
         
-        if os.path.exists(cache_file):
+        if cache_path.exists():
             try:
-                with open(cache_file, 'r') as f:
-                    prev_stats = json.load(f)
-            except:
+                prev_stats = json.loads(cache_path.read_text(encoding="utf-8"))
+            except Exception:
                 pass
         
         deltas = {}
         for mac, curr in current_stats.items():
             if mac not in prev_stats:
-                # First time seeing this device (or cache lost). 
-                # value is cumulative, so we can't determine usage since last sync.
-                # Treat as 0 delta to avoid massive spikes (e.g. 60GB) being logged.
                 deltas[mac] = {"down": 0, "up": 0}
                 continue
 
             prev = prev_stats[mac]
             
-            # Normal case: Calculate diff
             # Handle restart (curr < prev): assume curr is all new traffic (reset)
             down_delta = curr["down"] - prev["down"] if curr["down"] >= prev["down"] else curr["down"]
             up_delta = curr["up"] - prev["up"] if curr["up"] >= prev["up"] else curr["up"]
@@ -270,17 +272,17 @@ class OpenWRTClient:
             deltas[mac] = {"down": down_delta, "up": up_delta}
         
         try:
-             os.makedirs("data", exist_ok=True)
-             with open(cache_file, 'w') as f:
-                 json.dump(current_stats, f)
-        except:
-             pass
+            cache_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_path = cache_path.with_suffix(".json.tmp")
+            tmp_path.write_text(json.dumps(current_stats), encoding="utf-8")
+            os.replace(tmp_path, cache_path)
+        except Exception as e:
+            logger.warning(f"OpenWRT: failed to persist delta cache: {e}")
              
         return {"deltas": deltas, "totals": current_stats}
 
     def sync(self, force: bool = False):
         """Pull data and update DB: DHCP Leases = Dynamic, Others = Static"""
-        os.makedirs("data", exist_ok=True) # Ensure data directory exists for config file
 
 
 
@@ -520,6 +522,18 @@ class OpenWRTClient:
             
             return True
                 
+        except (requests.exceptions.ConnectionError, requests.exceptions.Timeout, ConnectionError) as e:
+            duration = int((time.time() - start_time) * 1000)
+            logger.warning(f"OpenWRT host unreachable ({self.base_url}): {e}")
+            log_task_event(
+                task_type="openwrt_sync",
+                event_type="failed",
+                message=f"OpenWRT unreachable ({self.base_url}): {e}",
+                target="openwrt",
+                duration_ms=duration,
+                level="WARNING",
+            )
+            return False
         except Exception as e:
             logger.error(f"OpenWRT Sync Failed: {e}", exc_info=True)
             
@@ -533,9 +547,17 @@ class OpenWRTClient:
             )
             
             raise e
+        finally:
+            try:
+                self.session.close()
+            except Exception:
+                pass
 
     def block_device(self, mac: str):
         """Block a device by MAC address using OpenWrt firewall (uci)."""
+        import ipaddress
+        if not mac or not re.match(r"^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", mac):
+            raise ValueError(f"Invalid MAC address: {mac!r}")
         logger.info(f"OpenWRT: Blocking device {mac}")
         mac = mac.lower()
         sanitized_mac = mac.replace(':', '')
@@ -587,6 +609,7 @@ class OpenWRTClient:
             leases = self.get_dhcp_leases()
             ip = next((l["ip"] for l in leases if l["mac"].lower() == mac.lower()), None)
             if ip:
+                ipaddress.ip_address(ip)
                 logger.info(f"OpenWRT: Flushing conntrack for IP {ip}")
                 # Clear all states where this IP is source or destination
                 self._call("file", "exec", {
@@ -604,6 +627,8 @@ class OpenWRTClient:
 
     def unblock_device(self, mac: str):
         """Unblock a device by MAC address using OpenWrt firewall (uci)."""
+        if not mac or not re.match(r"^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", mac):
+            raise ValueError(f"Invalid MAC address: {mac!r}")
         logger.info(f"OpenWRT: Unblocking device {mac}")
         mac = mac.lower()
         sanitized_mac = mac.replace(':', '')

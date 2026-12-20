@@ -40,17 +40,22 @@ def save_config(config: TailscaleConfig):
     """Save the Tailscale configuration."""
     conn = get_connection()
     try:
+        existing = conn.execute("SELECT config FROM integrations WHERE name = 'tailscale'").fetchone()
+        existing_cfg = json.loads(existing[0]) if existing and existing[0] else {}
+
         payload = config.model_dump()
         if not payload.get("api_key") or payload.get("api_key") in (MASKED_KEY, "*****"):
-            existing = conn.execute("SELECT config FROM integrations WHERE name = 'tailscale'").fetchone()
-            if existing and existing[0]:
-                existing_cfg = json.loads(existing[0])
-                payload["api_key"] = existing_cfg.get("api_key", "")
+            payload["api_key"] = existing_cfg.get("api_key", "")
+
+        for key in ("last_sync", "last_run", "interval"):
+            if key in existing_cfg and key not in payload:
+                payload[key] = existing_cfg[key]
+
         conn.execute(
             "INSERT OR REPLACE INTO integrations (name, config) VALUES ('tailscale', ?)",
             [json.dumps(payload)]
         )
-        commit()
+        commit(conn)
         return {"status": "success", "message": "Tailscale config saved"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -60,8 +65,17 @@ def save_config(config: TailscaleConfig):
 @router.post("/verify")
 def verify_credentials(config: TailscaleConfig):
     """Verify Tailscale API credentials."""
+    api_key = config.api_key
+    if not api_key or api_key in (MASKED_KEY, "*****"):
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT config FROM integrations WHERE name = 'tailscale'").fetchone()
+            if row and row[0]:
+                api_key = json.loads(row[0]).get("api_key", "")
+        finally:
+            conn.close()
     try:
-        client = TailscaleClient(config.api_key, config.tailnet)
+        client = TailscaleClient(api_key, config.tailnet)
         client.verify()
         return {"status": "success", "message": "Connection verified"}
     except Exception as e:
@@ -81,10 +95,15 @@ def sync_now(background_tasks: BackgroundTasks):
         if not config.get("enabled", False):
             raise HTTPException(status_code=400, detail="Tailscale integration is disabled")
             
+        from app.services.workers.scheduler import active_tasks
+        from app.services.integrations import run_guarded_sync
+        if "tailscale" in active_tasks:
+            raise HTTPException(status_code=409, detail="Tailscale sync is already in progress.")
+
         client = TailscaleClient(config["api_key"], config["tailnet"])
-        
+        active_tasks.add("tailscale")
         # Run sync in background so we don't block the API request
-        background_tasks.add_task(client.sync)
+        background_tasks.add_task(run_guarded_sync, "tailscale", client.sync)
         
         return {"status": "success", "message": "Sync started in the background"}
     except Exception as e:
