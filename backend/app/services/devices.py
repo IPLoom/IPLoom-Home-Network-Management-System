@@ -298,17 +298,23 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
             conn.close()
 
     def sync_batch_upsert():
+        import random
         import time
-        max_retries = 3
+        max_retries = 5
         for attempt in range(max_retries):
             try:
                 return _sync_batch_upsert_inner()
             except Exception as e:
                 err_str = str(e).lower()
-                if "write-write conflict" in err_str or "database is locked" in err_str:
+                if (
+                    "write-write conflict" in err_str
+                    or "conflict on update" in err_str
+                    or "database is locked" in err_str
+                ):
                     if attempt < max_retries - 1:
-                        logger.warning(f"Database lock or write conflict (attempt {attempt+1}/{max_retries}). Retrying in 1s...")
-                        time.sleep(1)
+                        delay = 0.5 * (2 ** attempt) + random.uniform(0, 0.25)
+                        logger.warning(f"Database lock or write conflict (attempt {attempt+1}/{max_retries}). Retrying in {delay:.2f}s...")
+                        time.sleep(delay)
                     else:
                         logger.error(f"Failed to batch upsert devices after {max_retries} attempts: {e}")
                         raise
