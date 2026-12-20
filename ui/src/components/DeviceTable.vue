@@ -64,9 +64,9 @@
       <tbody class="divide-y divide-slate-100 dark:divide-slate-800/70">
         <template v-for="device in devices" :key="device.id">
           <!-- Main Row -->
-          <tr @click="navigateToDetails(device.id)"
-              @keydown.enter="navigateToDetails(device.id)"
-              @keydown.space.prevent="navigateToDetails(device.id)"
+          <tr @click="navigateToDetails(device)"
+              @keydown.enter="navigateToDetails(device)"
+              @keydown.space.prevent="navigateToDetails(device)"
               tabindex="0"
               class="hover-row group cursor-pointer focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-700/70">
             
@@ -214,7 +214,7 @@
             <!-- Actions Column -->
             <td v-if="columns.includes('actions')" class="table-data-cell text-right hidden md:table-cell w-20" @click.stop>
               <div class="flex items-center justify-end gap-1">
-                <Button @click="navigateToDetails(device.id)"
+                <Button @click="navigateToDetails(device)"
                         severity="secondary"
                         text
                         v-tooltip="'View Details'"
@@ -243,7 +243,7 @@
               <div class="space-y-4">
                 <!-- Actions Row -->
                 <div v-if="columns.includes('actions')" class="flex gap-2 mb-4">
-                  <Button @click="navigateToDetails(device.id)"
+                  <Button @click="navigateToDetails(device)"
                           severity="secondary" outlined size="small"
                           :pt="{ root: 'flex-1 justify-center text-xs font-medium gap-1.5 rounded-lg py-2' }">
                     <template #icon><component :is="Eye" class="h-3.5 w-3.5" /></template>
@@ -376,10 +376,14 @@ const props = defineProps({
   sortOrder: {
     type: String,
     default: 'asc'
+  },
+  customRowClick: {
+    type: Boolean,
+    default: false
   }
 })
 
-const emit = defineEmits(['approve', 'block-toggle', 'edit', 'delete', 'sort'])
+const emit = defineEmits(['approve', 'block-toggle', 'edit', 'delete', 'sort', 'row-click'])
 
 const router = useRouter()
 const expandedRows = ref(new Set())
@@ -419,8 +423,12 @@ const isNewDevice = (firstSeen) => {
   }
 }
 
-const navigateToDetails = (id) => {
-  router.push({ name: 'DeviceDetails', params: { id } })
+const navigateToDetails = (device) => {
+  if (props.customRowClick) {
+    emit('row-click', device)
+    return
+  }
+  router.push({ name: 'DeviceDetails', params: { id: device.id } })
 }
 
 // Overflow menu for secondary actions (Edit, Delete)

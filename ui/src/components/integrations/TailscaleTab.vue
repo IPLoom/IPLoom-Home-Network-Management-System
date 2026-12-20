@@ -72,6 +72,8 @@
             :devices="filteredDevices"
             :columns="['device', 'network', 'last_seen', 'actions']"
             :approvingId="approvingId"
+            :customRowClick="true"
+            @row-click="handleNodeClick"
             @approve="approveDevice"
             @edit="openEditDialog"
             @delete="confirmDelete"
@@ -85,10 +87,54 @@
                     {{ device.os || 'Unknown' }}
                   </span>
                 </div>
+                <div>
+                  <p class="text-[10px] uppercase tracking-wider text-slate-400 font-bold mb-1">LAN Device</p>
+                  <span class="text-xs font-semibold" :class="device.device_id ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-400'">
+                    {{ device.device_id ? (device.linked_device_name || 'Linked') : 'Unlinked' }}
+                  </span>
+                </div>
               </div>
             </template>
           </DeviceTable>
         </div>
+
+        <!-- Link Unlinked Tailscale Node to LAN Device Modal -->
+        <Dialog
+          v-model:visible="isLinkModalOpen"
+          modal
+          :header="nodeToLink ? `Link ${nodeToLink.display_name || nodeToLink.ip} to LAN Device` : 'Link to LAN Device'"
+          class="w-full max-w-md"
+        >
+          <div class="space-y-3">
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              This Tailscale node is not linked to a LAN device yet. Select a LAN device below to connect them so clicking this node opens its Device Details page.
+            </p>
+            <InputText
+              v-model="lanSearch"
+              placeholder="Search LAN devices by name, IP, or MAC..."
+              class="w-full"
+              :pt="{ root: 'input-base' }"
+            />
+            <div class="max-h-64 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg">
+              <div v-if="loadingLanDevices" class="p-4 text-center text-xs text-slate-400">Loading LAN devices...</div>
+              <div v-else-if="filteredLanDevices.length === 0" class="p-4 text-center text-xs text-slate-400">No matching LAN devices</div>
+              <button
+                v-for="d in filteredLanDevices"
+                :key="d.id"
+                type="button"
+                @click="linkToLanDevice(d)"
+                :disabled="linking"
+                class="w-full flex items-center justify-between px-3 py-2.5 text-left hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors cursor-pointer border-none bg-transparent"
+              >
+                <div class="min-w-0">
+                  <div class="text-xs font-semibold text-slate-900 dark:text-white truncate">{{ d.display_name || d.name || d.ip }}</div>
+                  <div class="text-[11px] font-mono text-slate-400 truncate">{{ d.ip }} <span v-if="d.mac">· {{ d.mac }}</span></div>
+                </div>
+                <span class="text-[11px] font-semibold text-blue-600 dark:text-blue-400 shrink-0 ml-2">Link</span>
+              </button>
+            </div>
+          </div>
+        </Dialog>
 
         <!-- Modals -->
         <EditDeviceModal 
@@ -148,7 +194,9 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
 import Skeleton from 'primevue/skeleton'
+import Dialog from 'primevue/dialog'
 import api from '@/utils/api'
 import { useNotifications } from '@/composables/useNotifications'
 import DeviceTable from '@/components/DeviceTable.vue'
@@ -168,6 +216,7 @@ import {
 } from 'lucide-vue-next'
 
 const { notifySuccess, notifyError } = useNotifications()
+const router = useRouter()
 
 const loading = ref(true)
 const syncing = ref(false)
@@ -177,6 +226,60 @@ const isConfigured = ref(false)
 const tailnet = ref('-')
 const devices = ref([])
 const searchQuery = ref('')
+
+// Link-to-LAN modal state
+const isLinkModalOpen = ref(false)
+const nodeToLink = ref(null)
+const lanDevices = ref([])
+const loadingLanDevices = ref(false)
+const linking = ref(false)
+const lanSearch = ref('')
+
+const filteredLanDevices = computed(() => {
+  const q = lanSearch.value.toLowerCase().trim()
+  if (!q) return lanDevices.value
+  return lanDevices.value.filter(d =>
+    (d.display_name || '').toLowerCase().includes(q) ||
+    (d.name || '').toLowerCase().includes(q) ||
+    (d.ip || '').toLowerCase().includes(q) ||
+    (d.mac || '').toLowerCase().includes(q)
+  )
+})
+
+const handleNodeClick = async (node) => {
+  if (node.device_id) {
+    router.push({ name: 'DeviceDetails', params: { id: node.device_id } })
+    return
+  }
+  nodeToLink.value = node
+  lanSearch.value = ''
+  isLinkModalOpen.value = true
+  loadingLanDevices.value = true
+  try {
+    const res = await api.get('/devices/', { params: { limit: 500 } })
+    lanDevices.value = res.data?.items || []
+  } catch (e) {
+    notifyError('Failed to load LAN devices')
+  } finally {
+    loadingLanDevices.value = false
+  }
+}
+
+const linkToLanDevice = async (lanDevice) => {
+  if (!nodeToLink.value || linking.value) return
+  linking.value = true
+  try {
+    await api.patch(`/integrations/tailscale/devices/${nodeToLink.value.id}`, { device_id: lanDevice.id })
+    notifySuccess(`Linked ${nodeToLink.value.display_name || nodeToLink.value.ip} to ${lanDevice.display_name || lanDevice.ip}`)
+    isLinkModalOpen.value = false
+    await fetchTailscaleData()
+    router.push({ name: 'DeviceDetails', params: { id: lanDevice.id } })
+  } catch (e) {
+    notifyError('Failed to link Tailscale node')
+  } finally {
+    linking.value = false
+  }
+}
 
 // Action states
 const deviceToEdit = ref(null)
