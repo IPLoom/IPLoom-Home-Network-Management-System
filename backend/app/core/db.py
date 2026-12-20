@@ -587,13 +587,62 @@ def migrate_db(conn: duckdb.DuckDBPyConnection) -> None:
         )
     """)
 
-    # Add brand columns to devices if they don't exist
-    try:
-        conn.execute("ALTER TABLE devices ADD COLUMN brand TEXT")
-    except: pass
-    try:
-        conn.execute("ALTER TABLE devices ADD COLUMN brand_icon TEXT")
-    except: pass
+    # Add brand & metadata columns to devices if they don't exist
+    for col_sql in (
+        "ALTER TABLE devices ADD COLUMN brand TEXT",
+        "ALTER TABLE devices ADD COLUMN brand_icon TEXT",
+        "ALTER TABLE devices ADD COLUMN notes TEXT",
+        "ALTER TABLE devices ADD COLUMN tags TEXT",
+        "ALTER TABLE devices ADD COLUMN group_id TEXT",
+    ):
+        try:
+            conn.execute(col_sql)
+        except Exception:
+            pass
+
+    # Ensure roadmap tables exist on upgraded databases
+    for ddl in (
+        """CREATE TABLE IF NOT EXISTS device_groups (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'group',
+            icon TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS group_block_schedules (
+            id TEXT PRIMARY KEY, group_id TEXT NOT NULL, name TEXT,
+            start_time TEXT NOT NULL, end_time TEXT NOT NULL, days TEXT NOT NULL,
+            enabled BOOLEAN DEFAULT TRUE, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS group_quotas (
+            id TEXT PRIMARY KEY, group_id TEXT NOT NULL UNIQUE, limit_bytes BIGINT NOT NULL,
+            period_hours INTEGER NOT NULL DEFAULT 24, current_usage BIGINT DEFAULT 0,
+            last_reset_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, is_exceeded BOOLEAN DEFAULT FALSE,
+            enabled BOOLEAN DEFAULT TRUE
+        )""",
+        """CREATE TABLE IF NOT EXISTS service_monitors (
+            id TEXT PRIMARY KEY, device_id TEXT, name TEXT NOT NULL, kind TEXT NOT NULL,
+            target TEXT NOT NULL, interval_seconds INTEGER NOT NULL DEFAULT 60,
+            expected_status INTEGER DEFAULT 200, enabled BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+        """CREATE TABLE IF NOT EXISTS service_monitor_history (
+            timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP, monitor_id TEXT NOT NULL,
+            up BOOLEAN NOT NULL DEFAULT FALSE, latency_ms DOUBLE, status_code INTEGER,
+            cert_days_left INTEGER, error TEXT
+        )""",
+        """CREATE TABLE IF NOT EXISTS wan_speedtests (
+            id TEXT PRIMARY KEY, timestamp TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            down_mbps DOUBLE, up_mbps DOUBLE, idle_ms DOUBLE, loaded_ms DOUBLE, jitter_ms DOUBLE
+        )""",
+        """CREATE TABLE IF NOT EXISTS wol_schedules (
+            id TEXT PRIMARY KEY, device_id TEXT, name TEXT NOT NULL, mac TEXT NOT NULL,
+            broadcast TEXT NOT NULL DEFAULT '255.255.255.255', port INTEGER NOT NULL DEFAULT 9,
+            time_hhmm TEXT NOT NULL, days TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE,
+            last_run_at TIMESTAMP, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )""",
+    ):
+        try:
+            conn.execute(ddl)
+        except Exception:
+            pass
 
     # Ensure asset directories exist
     assets_dir = Path(settings.assets_dir)

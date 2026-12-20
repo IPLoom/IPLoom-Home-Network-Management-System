@@ -30,6 +30,9 @@ class DeviceRead(BaseModel):
     is_quota_exceeded: bool = False
     is_manual_unblock: bool = False
     watch_uptime: bool = False
+    notes: Optional[str] = None
+    tags: Optional[list[str]] = []
+    group_id: Optional[str] = None
     quota: Optional[dict] = None # {limit_bytes: int, current_usage: int, enabled: bool}
     vpn_nodes: Optional[list] = []
 
@@ -53,6 +56,9 @@ class DeviceUpdate(BaseModel):
     is_manual_block: Optional[bool] = None
     is_manual_unblock: Optional[bool] = None
     watch_uptime: Optional[bool] = None
+    notes: Optional[str] = None
+    tags: Optional[list[str]] = None
+    group_id: Optional[str] = None
 
 class PaginatedDevicesResponse(BaseModel):
     items: list[DeviceRead]

@@ -78,7 +78,8 @@ DEVICE_COLUMNS = """
     d.vendor, d.icon, d.status, d.ip_type, d.open_ports, d.attributes, d.is_trusted, 
     d.brand, d.brand_icon, d.parent_id, d.is_blocked, d.has_schedule, d.is_manual_block, 
     d.is_scheduled_block, d.is_quota_exceeded, d.is_manual_unblock,
-    q.limit_bytes, q.current_usage, q.enabled as quota_enabled
+    q.limit_bytes, q.current_usage, q.enabled as quota_enabled,
+    d.notes, d.tags, d.group_id
 """
 
 def get_base_query():
@@ -134,6 +135,14 @@ def row_to_dict(row, conn=None):
             "current_usage": row[25],
             "enabled": bool(row[26])
         } if row[24] is not None else None
+    if len(row) > 27: d["notes"] = row[27]
+    if len(row) > 28:
+        raw_tags = row[28]
+        try:
+            d["tags"] = json.loads(raw_tags) if isinstance(raw_tags, str) else (raw_tags or [])
+        except Exception:
+            d["tags"] = []
+    if len(row) > 29: d["group_id"] = row[29]
         
     return d
 
@@ -167,6 +176,8 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
             recovered_count = 0
             last_new_device = None
             last_recovered_device = None
+            new_alert_devices = []
+            watched_recovered_devices = []
 
             from app.services.classification import classify_device, get_vendor_locally
 
@@ -324,9 +335,28 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
                 if is_new:
                     new_count += 1
                     last_new_device = {"ip": ip, "name": hostname or ip, "id": device_id}
+                    new_alert_devices.append({
+                        "id": device_id,
+                        "ip": ip,
+                        "mac": mac,
+                        "name": hostname or ip,
+                        "vendor": data.get("vendor") or (get_vendor_locally(mac) if mac else None),
+                    })
                 elif old_status != 'online':
                     recovered_count += 1
                     last_recovered_device = {"ip": ip, "name": hostname or ip, "id": device_id}
+                    if old_status == 'offline':
+                        w_row = conn.execute(
+                            "SELECT watch_uptime, display_name, name, mac FROM devices WHERE id = ?",
+                            [device_id],
+                        ).fetchone()
+                        if w_row and w_row[0]:
+                            watched_recovered_devices.append({
+                                "id": device_id,
+                                "ip": ip,
+                                "mac": w_row[3] or mac,
+                                "name": w_row[1] or w_row[2] or hostname or ip,
+                            })
 
                 # Always notify on discovery to ensure MQTT state (HA) stays fresh
                 dev_row = conn.execute(f"{get_base_query()} WHERE d.id = ?", [device_id]).fetchone()
@@ -360,6 +390,26 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
 
             from app.core.db import commit
             commit()
+            if new_alert_devices or watched_recovered_devices:
+                from app.services.alerting import dispatch_alert_fire_and_forget
+                for nd in new_alert_devices:
+                    dispatch_alert_fire_and_forget(
+                        event_type="new_device",
+                        title=f"New device joined: {nd['name']}",
+                        message=f"Unknown device {nd['name']} ({nd['ip']}) joined the LAN.",
+                        target=nd["id"],
+                        severity="INFO",
+                        details=nd,
+                    )
+                for wr in watched_recovered_devices:
+                    dispatch_alert_fire_and_forget(
+                        event_type="device_recovered",
+                        title=f"Watched device online: {wr['name']}",
+                        message=f"{wr['name']} ({wr['ip']}) is back online.",
+                        target=wr["id"],
+                        severity="INFO",
+                        details=wr,
+                    )
             return upserted_ids, new_devices_to_enrich, online_notifications
         finally:
             conn.close()
@@ -676,7 +726,8 @@ async def update_device_fields(device_id: str, fields: Dict[str, Any]) -> Option
             valid_cols = {
                 'name', 'display_name', 'device_type', 'icon', 'attributes', 
                 'ip_type', 'is_trusted', 'brand', 'brand_icon', 
-                'vendor', 'open_ports', 'is_manual_block', 'is_manual_unblock', 'watch_uptime'
+                'vendor', 'open_ports', 'is_manual_block', 'is_manual_unblock', 'watch_uptime',
+                'notes', 'tags', 'group_id'
             }
             updates = []
             params = []
@@ -686,7 +737,7 @@ async def update_device_fields(device_id: str, fields: Dict[str, Any]) -> Option
                     if k in ('is_manual_block', 'is_manual_unblock'):
                         trigger_policy = True
                     # Handle JSON serialization for dict/list fields
-                    if k in ('attributes', 'open_ports') and not isinstance(v, str):
+                    if k in ('attributes', 'open_ports', 'tags') and v is not None and not isinstance(v, str):
                         v = json.dumps(v)
                     updates.append(f"{k} = ?")
                     params.append(v)
@@ -844,8 +895,15 @@ def recalculate_device_status(conn, device_id: str):
         if status == 'online' and is_fresh:
             overall_status = "online"
 
-    old_row = conn.execute("SELECT status, last_seen FROM devices WHERE id = ?", [device_id]).fetchone()
+    old_row = conn.execute(
+        "SELECT status, last_seen, watch_uptime, display_name, name, ip, mac FROM devices WHERE id = ?",
+        [device_id],
+    ).fetchone()
     old_status = old_row[0] if old_row else "unknown"
+    is_watched = bool(old_row[2]) if old_row and len(old_row) > 2 else False
+    dev_label = (old_row[3] or old_row[4] or old_row[5] or device_id) if old_row and len(old_row) > 5 else device_id
+    dev_ip = old_row[5] if old_row and len(old_row) > 5 else None
+    dev_mac = old_row[6] if old_row and len(old_row) > 6 else None
     
     final_last_seen = max_last_seen or now
     
@@ -861,6 +919,26 @@ def recalculate_device_status(conn, device_id: str):
             "INSERT INTO device_status_history (id, device_id, status, changed_at) VALUES (?, ?, ?, ?)",
             [str(uuid4()), device_id, overall_status, now]
         )
+        if is_watched:
+            from app.services.alerting import dispatch_alert_fire_and_forget
+            if overall_status == "offline" and old_status == "online":
+                dispatch_alert_fire_and_forget(
+                    event_type="device_offline",
+                    title=f"Watched device offline: {dev_label}",
+                    message=f"{dev_label} ({dev_ip or 'unknown IP'}) went offline.",
+                    target=device_id,
+                    severity="WARNING",
+                    details={"id": device_id, "name": dev_label, "ip": dev_ip, "mac": dev_mac, "status": "offline"},
+                )
+            elif overall_status == "online" and old_status == "offline":
+                dispatch_alert_fire_and_forget(
+                    event_type="device_recovered",
+                    title=f"Watched device online: {dev_label}",
+                    message=f"{dev_label} ({dev_ip or 'unknown IP'}) is back online.",
+                    target=device_id,
+                    severity="INFO",
+                    details={"id": device_id, "name": dev_label, "ip": dev_ip, "mac": dev_mac, "status": "online"},
+                )
 
 
 def merge_devices(target_id: str, source_id: str) -> Dict[str, Any]:
@@ -898,6 +976,8 @@ def merge_devices(target_id: str, source_id: str) -> Dict[str, Any]:
                 "device_traffic_history",
                 "wifi_signal_history",
                 "device_block_schedules",
+                "service_monitors",
+                "wol_schedules",
             ):
                 conn.execute(f"UPDATE {tbl} SET device_id = ? WHERE device_id = ?", [target_id, source_id])
 

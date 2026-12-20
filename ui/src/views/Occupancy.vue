@@ -50,6 +50,16 @@
         <!-- Error State -->
         <ErrorBanner :message="fetchError" @retry="fetchOccupancy" />
 
+        <!-- IPAM Conflict Alert Banner -->
+        <div v-if="ipam.conflicts.length > 0" role="alert"
+            class="px-4 py-3 rounded-lg bg-red-500/10 border border-red-500/30 text-red-700 dark:text-red-400 text-xs flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <strong class="font-semibold">IP Conflict Detected ({{ ipam.conflicts.length }}):</strong>
+                <span class="ml-1 font-mono">{{ ipam.conflicts.map(c => c.ip).join(', ') }}</span>
+            </div>
+            <span class="text-[11px] opacity-80">Multiple MAC addresses seen on the same IP</span>
+        </div>
+
         <!-- Summary Stats -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
             <template v-if="loading && devices.length === 0">
@@ -282,14 +292,22 @@ const parsePortsCount = (ports) => {
 const loading = ref(false)
 const fetchError = ref('')
 const showSuccess = ref(false)
+const ipam = ref({ reserved: [], conflicts: [], dhcp_pool: { start: null, end: null } })
 const refreshIcon = computed(() => showSuccess.value ? CheckCircle : RefreshCw)
 
 const fetchOccupancy = async () => {
     loading.value = true
     fetchError.value = ''
     try {
-        const res = await api.get('/devices/export/json')
-        devices.value = res.data.items || res.data
+        const [res, ipamRes] = await Promise.allSettled([
+            api.get('/devices/export/json'),
+            api.get('/devices/ipam')
+        ])
+        if (res.status !== 'fulfilled') throw res.reason
+        devices.value = res.value.data.items || res.value.data
+        if (ipamRes.status === 'fulfilled' && ipamRes.value.data) {
+            ipam.value = ipamRes.value.data
+        }
 
         // Show success state
         showSuccess.value = true

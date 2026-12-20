@@ -170,19 +170,26 @@ async def check_and_apply_schedules():
             now = _get_schedule_now(conn)
 
             devices_to_check = conn.execute("""
-                SELECT DISTINCT d.id, d.is_scheduled_block, d.display_name, d.mac
+                SELECT DISTINCT d.id, d.is_scheduled_block, d.display_name, d.mac, d.group_id
                 FROM devices d
                 LEFT JOIN device_block_schedules s ON d.id = s.device_id AND s.enabled = TRUE
-                WHERE d.is_scheduled_block = TRUE OR s.id IS NOT NULL
+                LEFT JOIN group_block_schedules gs ON d.group_id = gs.group_id AND gs.enabled = TRUE
+                WHERE d.is_scheduled_block = TRUE OR s.id IS NOT NULL OR gs.id IS NOT NULL
             """).fetchall()
 
             devices_in_window = {}
-            for device_id, db_is_scheduled, name, mac in devices_to_check:
+            for device_id, db_is_scheduled, name, mac, group_id in devices_to_check:
                 schedules = conn.execute("""
                     SELECT start_time, end_time, days 
                     FROM device_block_schedules 
                     WHERE device_id = ? AND enabled = TRUE
                 """, [device_id]).fetchall()
+                if group_id:
+                    schedules = list(schedules) + conn.execute("""
+                        SELECT start_time, end_time, days
+                        FROM group_block_schedules
+                        WHERE group_id = ? AND enabled = TRUE
+                    """, [group_id]).fetchall()
 
                 in_window = any(is_schedule_active(start, end, days, now) for start, end, days in schedules)
                 devices_in_window[device_id] = (in_window, db_is_scheduled, name, mac)

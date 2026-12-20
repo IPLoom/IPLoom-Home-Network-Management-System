@@ -212,6 +212,38 @@
       </div>
     </div>
 
+    <!-- Possible Duplicates (Smart Randomized-MAC Merge Suggestions) -->
+    <div v-if="mergeSuggestions.length > 0" class="card-base !p-4 space-y-3">
+      <div class="flex items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Possible Duplicate Devices ({{ mergeSuggestions.length }})</h2>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Likely rotated/randomized MAC pairs — merge to preserve unified history</p>
+        </div>
+      </div>
+      <div class="divide-y divide-slate-100 dark:divide-slate-700/60 border border-slate-200/80 dark:border-slate-700/70 rounded-lg overflow-hidden">
+        <div v-for="s in mergeSuggestions" :key="s.source.id + '->' + s.target.id"
+          class="p-3 bg-white dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <div class="min-w-0 space-y-0.5">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="font-semibold text-slate-900 dark:text-white">{{ s.source.name }}</span>
+              <span class="font-mono text-[10px] text-slate-400">({{ s.source.mac }})</span>
+              <span class="text-slate-400">→</span>
+              <span class="font-semibold text-emerald-600 dark:text-emerald-400">{{ s.target.name }}</span>
+              <span class="font-mono text-[10px] text-slate-400">({{ s.target.mac }})</span>
+              <span class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-[10px] font-semibold tabular-nums">{{ s.confidence }}% match</span>
+            </div>
+            <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ s.reasons.join(' · ') }}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" @click="mergeSuggested(s)" :disabled="mergingId === s.source.id"
+              class="btn-primary h-7 !px-2.5 !text-[11px]">
+              {{ mergingId === s.source.id ? 'Merging…' : 'Merge' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Actionable New & Stale Lists -->
     <div class="content-panel">
       <!-- Tabs & Bulk Actions -->
@@ -446,6 +478,8 @@ const facts = ref({
 })
 
 const selectedStaleIds = ref([])
+const mergeSuggestions = ref([])
+const mergingId = ref('')
 const deleting = ref(false)
 const deleteModal = reactive({ open: false, title: '', message: '', ids: [] })
 
@@ -469,8 +503,13 @@ const fetchLifecycle = async () => {
   loading.value = true
   fetchError.value = ''
   try {
-    const res = await api.get('/devices/lifecycle')
-    const data = res.data || {}
+    const [res, sugRes] = await Promise.allSettled([
+      api.get('/devices/lifecycle'),
+      api.get('/devices/merge-suggestions')
+    ])
+    if (res.status !== 'fulfilled') throw res.reason
+    const data = res.value.data || {}
+    mergeSuggestions.value = sugRes.status === 'fulfilled' ? (sugRes.value.data?.suggestions || []) : []
     staleDays.value = data.stale_days ?? 20
     summary.value = data.summary || summary.value
     newDevices.value = data.new_devices || []
@@ -497,6 +536,19 @@ const trustDevice = async (device) => {
     await Promise.all([fetchLifecycle(), deviceStore.fetchStats()])
   } catch {
     notifyError('Failed to trust device')
+  }
+}
+
+const mergeSuggested = async (s) => {
+  mergingId.value = s.source.id
+  try {
+    await api.post(`/devices/${s.target.id}/merge`, { source_id: s.source.id })
+    notifySuccess(`Merged ${s.source.name} into ${s.target.name}`)
+    await Promise.all([fetchLifecycle(), deviceStore.fetchStats()])
+  } catch (e) {
+    notifyError(e.response?.data?.detail || 'Failed to merge devices')
+  } finally {
+    mergingId.value = ''
   }
 }
 

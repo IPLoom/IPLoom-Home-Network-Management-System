@@ -59,14 +59,66 @@ async def check_and_apply_quotas():
                         actions.append(("unexceed", q_id, dev_id))
                 except Exception as row_err:
                     logger.error(f"[Quota] Error processing quota {q_id} for device {dev_id}: {row_err}")
+
+            # Shared Group Quotas: sum traffic across all devices in each group
+            g_rows = conn.execute("""
+                SELECT id, group_id, last_reset_at, period_hours, is_exceeded, limit_bytes
+                FROM group_quotas
+                WHERE enabled = TRUE
+            """).fetchall()
+            for gq_id, grp_id, last_reset, period, exceeded, limit in g_rows:
+                try:
+                    period = period if (period is not None and period > 0) else 24
+                    if last_reset is None:
+                        last_reset = now
+                    elif isinstance(last_reset, str):
+                        last_reset = datetime.fromisoformat(last_reset.replace("Z", "+00:00"))
+                    if last_reset.tzinfo is None:
+                        from datetime import timezone
+                        last_reset = last_reset.replace(tzinfo=timezone.utc)
+
+                    member_ids = [r[0] for r in conn.execute("SELECT id FROM devices WHERE group_id = ?", [grp_id]).fetchall()]
+                    if not member_ids:
+                        continue
+
+                    if now >= last_reset + timedelta(hours=period):
+                        conn.execute(
+                            "UPDATE group_quotas SET current_usage = 0, last_reset_at = ?, is_exceeded = FALSE WHERE id = ?",
+                            [now, gq_id],
+                        )
+                        commit(conn)
+                        for mid in member_ids:
+                            actions.append(("group_reset", gq_id, mid))
+                        continue
+
+                    placeholders = ",".join(["?"] * len(member_ids))
+                    u_row = conn.execute(
+                        f"""SELECT COALESCE(SUM(COALESCE(rx_bytes, 0) + COALESCE(tx_bytes, 0)), 0)
+                            FROM device_traffic_history
+                            WHERE device_id IN ({placeholders}) AND timestamp >= ?""",
+                        [*member_ids, last_reset],
+                    ).fetchone()
+                    total_usage = int(u_row[0] or 0)
+                    conn.execute("UPDATE group_quotas SET current_usage = ? WHERE id = ?", [total_usage, gq_id])
+                    commit(conn)
+
+                    lim = limit or 0
+                    if not exceeded and lim > 0 and total_usage >= lim:
+                        actions.append(("group_exceed", gq_id, member_ids))
+                    elif exceeded and (lim <= 0 or total_usage < lim):
+                        actions.append(("group_unexceed", gq_id, member_ids))
+                except Exception as g_err:
+                    logger.error(f"[Quota] Error processing group quota {gq_id}: {g_err}")
+
             return actions
         finally:
             conn.close()
 
-    def _set_exceeded(q_id: str, value: bool):
+    def _set_exceeded(q_id: str, value: bool, is_group: bool = False):
         conn = get_connection()
         try:
-            conn.execute("UPDATE device_quotas SET is_exceeded = ? WHERE id = ?", [value, q_id])
+            tbl = "group_quotas" if is_group else "device_quotas"
+            conn.execute(f"UPDATE {tbl} SET is_exceeded = ? WHERE id = ?", [value, q_id])
             commit(conn)
         finally:
             conn.close()
@@ -75,7 +127,7 @@ async def check_and_apply_quotas():
         actions = await asyncio.to_thread(_evaluate_quotas)
         for action_type, q_id, dev_id in actions:
             try:
-                if action_type == "reset":
+                if action_type in ("reset", "group_reset"):
                     await update_policy_flags(dev_id, {
                         "is_quota_exceeded": False,
                         "is_manual_unblock": False,
@@ -96,6 +148,28 @@ async def check_and_apply_quotas():
                     applied = await update_policy_flag(dev_id, "is_quota_exceeded", False)
                     if applied:
                         await asyncio.to_thread(_set_exceeded, q_id, False)
+                elif action_type == "group_exceed":
+                    all_ok = True
+                    for mid in dev_id:
+                        if not await update_policy_flag(mid, "is_quota_exceeded", True):
+                            all_ok = False
+                    if all_ok:
+                        await asyncio.to_thread(_set_exceeded, q_id, True, True)
+                        from app.services.alerting import dispatch_alert_fire_and_forget
+                        dispatch_alert_fire_and_forget(
+                            event_type="quota_exceeded",
+                            title="Group Shared Data Quota Exceeded",
+                            message=f"Shared group quota ({q_id}) reached its limit; {len(dev_id)} device(s) blocked.",
+                            target=q_id,
+                            severity="WARNING",
+                        )
+                elif action_type == "group_unexceed":
+                    all_ok = True
+                    for mid in dev_id:
+                        if not await update_policy_flag(mid, "is_quota_exceeded", False):
+                            all_ok = False
+                    if all_ok:
+                        await asyncio.to_thread(_set_exceeded, q_id, False, True)
             except Exception as act_err:
                 logger.error(f"[Quota] Error applying quota action {action_type} for {dev_id}: {act_err}")
     except Exception as e:

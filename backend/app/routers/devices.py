@@ -54,6 +54,8 @@ async def _internal_list_devices(
     status: str | None = None,
     search: str | None = None,
     new_only: bool = False,
+    tag: str | None = None,
+    group_id: str | None = None,
     sort_by: str = "ip",
     sort_order: str = "asc",
     page: int = 1,
@@ -75,6 +77,12 @@ async def _internal_list_devices(
                 params.append(status)
             if new_only:
                 clauses.append("first_seen > now() - interval '24 hours'")
+            if tag:
+                clauses.append("tags ILIKE ?")
+                params.append(f'%"{tag.strip()}"%')
+            if group_id:
+                clauses.append("group_id = ?")
+                params.append(group_id)
             if search:
                 clauses.append("(ip ILIKE ? OR mac ILIKE ? OR name ILIKE ? OR display_name ILIKE ? OR vendor ILIKE ?)")
                 # Support multi-word wild search by replacing spaces with %
@@ -132,7 +140,7 @@ async def _internal_list_devices(
                        (SELECT COUNT(*) FROM device_block_schedules s WHERE s.device_id = d.id AND s.enabled = TRUE) as schedule_count,
                        d.is_manual_block, d.is_scheduled_block, d.is_quota_exceeded, d.is_manual_unblock,
                        q.limit_bytes, q.current_usage, q.enabled as quota_enabled,
-                       d.parent_id
+                       d.parent_id, d.notes, d.tags, d.group_id
                 FROM devices d
                 LEFT JOIN device_quotas q ON d.id = q.device_id
             """
@@ -215,6 +223,9 @@ async def _internal_list_devices(
                         "enabled": bool(r[25])
                     } if len(r) > 23 and r[23] is not None else None,
                     parent_id=r[26] if len(r) > 26 else None,
+                    notes=r[27] if len(r) > 27 else None,
+                    tags=(json.loads(r[28]) if isinstance(r[28], str) else (r[28] or [])) if len(r) > 28 and r[28] else [],
+                    group_id=r[29] if len(r) > 29 else None,
                     traffic_history=traffic_map.get(r[0], [])
                 )
                 for r in rows
@@ -243,6 +254,8 @@ async def list_devices(
     status: Annotated[str | None, Query()] = None,
     search: Annotated[str | None, Query()] = None,
     new_only: Annotated[bool, Query()] = False,
+    tag: Annotated[str | None, Query()] = None,
+    group_id: Annotated[str | None, Query()] = None,
     sort_by: Annotated[str, Query()] = "ip",
     sort_order: Annotated[str, Query()] = "asc",
     page: Annotated[int, Query(ge=1)] = 1,
@@ -253,6 +266,8 @@ async def list_devices(
         status=status, 
         search=search,
         new_only=new_only,
+        tag=tag,
+        group_id=group_id,
         sort_by=sort_by,
         sort_order=sort_order,
         page=page,
@@ -461,6 +476,155 @@ async def get_device_lifecycle():
     return await asyncio.to_thread(query)
 
 
+@router.get("/merge-suggestions")
+async def get_merge_suggestions():
+    """Detect likely duplicate devices caused by randomized MAC rotation."""
+    def query():
+        conn = get_connection()
+        try:
+            rows = conn.execute("""
+                SELECT id, ip, mac, name, display_name, device_type, vendor, status, first_seen, last_seen
+                FROM devices
+                WHERE mac IS NOT NULL
+            """).fetchall()
+
+            def _norm_host(name_val, display_val):
+                raw = (display_val or name_val or "").strip().lower()
+                if not raw or raw in ("unknown", "unnamed", "localhost") or raw.replace(".", "").isdigit():
+                    return ""
+                return raw.split(".")[0]
+
+            devices = []
+            for r in rows:
+                devices.append({
+                    "id": r[0], "ip": r[1], "mac": r[2], "name": r[3], "display_name": r[4],
+                    "label": r[4] or r[3] or r[1],
+                    "device_type": r[5], "vendor": r[6], "status": r[7],
+                    "first_seen": _as_utc(r[8]), "last_seen": _as_utc(r[9]),
+                    "norm_host": _norm_host(r[3], r[4]),
+                    "is_randomized": _is_randomized_mac(r[2]),
+                })
+
+            suggestions = []
+            seen_pairs = set()
+            for i, a in enumerate(devices):
+                for b in devices[i + 1:]:
+                    if a["mac"] == b["mac"]:
+                        continue
+                    pair_key = tuple(sorted((a["id"], b["id"])))
+                    if pair_key in seen_pairs:
+                        continue
+
+                    # Prefer merging an offline / older randomized-MAC record into an online / newer target
+                    if a["status"] == "online" and b["status"] == "online":
+                        continue
+                    if not (a["is_randomized"] or b["is_randomized"]):
+                        # Allow non-randomized only on exact normalized hostname match
+                        if not (a["norm_host"] and a["norm_host"] == b["norm_host"]):
+                            continue
+
+                    score = 0
+                    reasons = []
+                    if a["norm_host"] and a["norm_host"] == b["norm_host"]:
+                        score += 65
+                        reasons.append(f"Same hostname ({a['norm_host']})")
+                    if a["is_randomized"] or b["is_randomized"]:
+                        score += 20
+                        reasons.append("Randomized MAC")
+                    if a["device_type"] and a["device_type"] == b["device_type"] and a["device_type"] != "unknown":
+                        score += 10
+                        reasons.append(f"Same type ({a['device_type']})")
+                    if a["vendor"] and a["vendor"] == b["vendor"] and a["vendor"] != "Unknown":
+                        score += 10
+                        reasons.append(f"Same vendor ({a['vendor']})")
+
+                    if score < 70:
+                        continue
+
+                    seen_pairs.add(pair_key)
+                    # Choose target = online device (or most recently seen)
+                    a_rank = (1 if a["status"] == "online" else 0, a["last_seen"] or datetime.min.replace(tzinfo=timezone.utc))
+                    b_rank = (1 if b["status"] == "online" else 0, b["last_seen"] or datetime.min.replace(tzinfo=timezone.utc))
+                    target, source = (a, b) if a_rank >= b_rank else (b, a)
+
+                    suggestions.append({
+                        "confidence": min(99, score),
+                        "reasons": reasons,
+                        "target": {
+                            "id": target["id"], "name": target["label"], "ip": target["ip"],
+                            "mac": target["mac"], "status": target["status"],
+                            "is_randomized": target["is_randomized"],
+                            "last_seen": target["last_seen"].isoformat() if target["last_seen"] else None,
+                        },
+                        "source": {
+                            "id": source["id"], "name": source["label"], "ip": source["ip"],
+                            "mac": source["mac"], "status": source["status"],
+                            "is_randomized": source["is_randomized"],
+                            "last_seen": source["last_seen"].isoformat() if source["last_seen"] else None,
+                        },
+                    })
+
+            suggestions.sort(key=lambda s: s["confidence"], reverse=True)
+            return {"suggestions": suggestions[:20]}
+        finally:
+            conn.close()
+
+    return await asyncio.to_thread(query)
+
+
+@router.get("/ipam")
+async def get_ipam_overlay(subnet: Optional[str] = Query(default=None)):
+    """Return IPAM metadata: reserved IPs, IP conflicts (multiple MACs sharing an IP), and DHCP pool hints."""
+    def query():
+        conn = get_connection()
+        try:
+            rows = conn.execute(
+                "SELECT id, ip, mac, display_name, name, ip_type, status, last_seen FROM devices"
+            ).fetchall()
+
+            by_ip: Dict[str, List[Dict[str, Any]]] = {}
+            reserved = []
+            for r in rows:
+                ip = r[1]
+                if subnet and not ip.startswith(subnet.rstrip(".") + "."):
+                    continue
+                item = {
+                    "id": r[0], "ip": ip, "mac": r[2],
+                    "name": r[3] or r[4] or ip, "ip_type": r[5] or "dynamic",
+                    "status": r[6],
+                }
+                by_ip.setdefault(ip, []).append(item)
+                if item["ip_type"] in ("reserved", "static"):
+                    reserved.append(item)
+
+            conflicts = []
+            for ip, devs in by_ip.items():
+                macs = {d["mac"] for d in devs if d["mac"]}
+                if len(macs) > 1:
+                    conflicts.append({"ip": ip, "devices": devs})
+
+            # Optional DHCP pool bounds from config if set
+            pool = {"start": None, "end": None}
+            try:
+                p_row = conn.execute("SELECT value FROM config WHERE key = 'dhcp_pool_range'").fetchone()
+                if p_row and p_row[0]:
+                    parsed = json.loads(p_row[0])
+                    if isinstance(parsed, dict):
+                        pool = {"start": parsed.get("start"), "end": parsed.get("end")}
+            except Exception:
+                pass
+
+            return {
+                "reserved": reserved,
+                "conflicts": conflicts,
+                "dhcp_pool": pool,
+            }
+        finally:
+            conn.close()
+
+    return await asyncio.to_thread(query)
+
+
 @router.get("/{device_id}", response_model=DeviceRead)
 async def get_device(device_id: str):
     def query():
@@ -473,7 +637,7 @@ async def get_device(device_id: str):
                        (SELECT COUNT(*) FROM device_block_schedules s WHERE s.device_id = d.id AND s.enabled = TRUE) as schedule_count,
                        d.is_manual_block, d.is_scheduled_block, d.is_quota_exceeded, d.is_manual_unblock,
                        q.limit_bytes, q.current_usage, q.enabled as quota_enabled,
-                       d.parent_id, d.watch_uptime
+                       d.parent_id, d.watch_uptime, d.notes, d.tags, d.group_id
                 FROM devices d
                 LEFT JOIN device_quotas q ON d.id = q.device_id
                 WHERE d.id = ?
@@ -553,6 +717,9 @@ async def get_device(device_id: str):
                 } if len(row) > 23 and row[23] is not None else None,
                 parent_id=row[26] if len(row) > 26 else None,
                 watch_uptime=bool(row[27]) if len(row) > 27 and row[27] is not None else False,
+                notes=row[28] if len(row) > 28 else None,
+                tags=(json.loads(row[29]) if isinstance(row[29], str) else (row[29] or [])) if len(row) > 29 and row[29] else [],
+                group_id=row[30] if len(row) > 30 else None,
                 upstream_source=upstream_source,
                 traffic_history=traffic,
                 vpn_nodes=vpn_nodes

@@ -32,6 +32,18 @@
 
         <div class="w-px h-4 bg-slate-200 dark:bg-slate-700"></div>
 
+        <!-- Groups -->
+        <button
+          @click="isGroupsOpen = true"
+          class="px-2.5 h-7 rounded hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 flex items-center gap-1.5 text-xs font-medium cursor-pointer border-none bg-transparent"
+          v-tooltip="'Manage Device Groups & Shared Quotas'"
+        >
+          <Users class="w-3.5 h-3.5" />
+          <span class="hidden sm:inline">Groups</span>
+        </button>
+
+        <div class="w-px h-4 bg-slate-200 dark:bg-slate-700"></div>
+
         <!-- Find New -->
         <button
           @click="isDiscoveryOpen = true"
@@ -245,6 +257,7 @@
 
     <!-- Discovery Modal -->
     <DiscoveryModal :isOpen="isDiscoveryOpen" @close="isDiscoveryOpen = false" @onboarded="fetchDevices" />
+    <GroupsManagerModal :isOpen="isGroupsOpen" @close="isGroupsOpen = false" @updated="fetchDevices" />
   </div>
 </template>
 
@@ -255,10 +268,11 @@ import api from '@/utils/api'
 import { formatBytes } from '@/utils/format'
 import EditDeviceModal from '@/components/EditDeviceModal.vue'
 import DiscoveryModal from '@/components/DiscoveryModal.vue'
+import GroupsManagerModal from '@/components/GroupsManagerModal.vue'
 import DeviceTable from '@/components/DeviceTable.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import { getIcon } from '@/utils/icons'
-import { Download, Upload, RefreshCw, Loader2, Search, ChevronUp, ChevronDown, ChevronRight, ArrowUpDown, Activity, Wifi, Network, Database, ZapOff, Ticket, Filter, Layers, ShieldCheck, ShieldAlert, Radar, Ban, Zap, Clock } from 'lucide-vue-next'
+import { Download, Upload, RefreshCw, Loader2, Search, ChevronUp, ChevronDown, ChevronRight, ArrowUpDown, Activity, Wifi, Network, Database, ZapOff, Ticket, Filter, Layers, ShieldCheck, ShieldAlert, Radar, Ban, Zap, Clock, Users } from 'lucide-vue-next'
 import { DateTime } from 'luxon'
 import { formatRelativeTime, parseUTC } from '@/utils/date'
 import { useNotifications } from '@/composables/useNotifications'
@@ -326,6 +340,7 @@ watch([search, statusFilter, typeFilter, currentPage], () => {
 
 const isScanning = ref(false)
 const isDiscoveryOpen = ref(false)
+const isGroupsOpen = ref(false)
 const loading = ref(false)
 const approvingId = ref(null)
 const deviceToApprove = ref(null)

@@ -67,9 +67,13 @@ CREATE TABLE IF NOT EXISTS devices (
     is_scheduled_block BOOLEAN DEFAULT FALSE,
     is_quota_exceeded BOOLEAN DEFAULT FALSE,
     is_manual_unblock BOOLEAN DEFAULT FALSE,
+    watch_uptime  BOOLEAN DEFAULT FALSE,
     dns_stats     TEXT,
     brand         TEXT,
-    brand_icon    TEXT
+    brand_icon    TEXT,
+    notes         TEXT,
+    tags          TEXT,
+    group_id      TEXT
 );
 
 -- device_quotas
@@ -324,6 +328,88 @@ CREATE TABLE IF NOT EXISTS wan_health_history (
     public_ip       TEXT
 );
 
+-- device_groups: household people or logical device groups
+CREATE TABLE IF NOT EXISTS device_groups (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    kind        TEXT NOT NULL DEFAULT 'group', -- 'group' or 'person'
+    icon        TEXT,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- group_block_schedules: shared access schedules applied to all devices in a group
+CREATE TABLE IF NOT EXISTS group_block_schedules (
+    id          TEXT PRIMARY KEY,
+    group_id    TEXT NOT NULL,
+    name        TEXT,
+    start_time  TEXT NOT NULL,
+    end_time    TEXT NOT NULL,
+    days        TEXT NOT NULL,
+    enabled     BOOLEAN DEFAULT TRUE,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- group_quotas: shared data caps summed across all devices in a group
+CREATE TABLE IF NOT EXISTS group_quotas (
+    id            TEXT PRIMARY KEY,
+    group_id      TEXT NOT NULL UNIQUE,
+    limit_bytes   BIGINT NOT NULL,
+    period_hours  INTEGER NOT NULL DEFAULT 24,
+    current_usage BIGINT DEFAULT 0,
+    last_reset_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    is_exceeded   BOOLEAN DEFAULT FALSE,
+    enabled       BOOLEAN DEFAULT TRUE
+);
+
+-- service_monitors: homelab HTTP/TCP/TLS uptime & certificate monitors
+CREATE TABLE IF NOT EXISTS service_monitors (
+    id               TEXT PRIMARY KEY,
+    device_id        TEXT,
+    name             TEXT NOT NULL,
+    kind             TEXT NOT NULL, -- 'http', 'tcp', 'tls'
+    target           TEXT NOT NULL,
+    interval_seconds INTEGER NOT NULL DEFAULT 60,
+    expected_status  INTEGER DEFAULT 200,
+    enabled          BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS service_monitor_history (
+    timestamp      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    monitor_id     TEXT NOT NULL,
+    up             BOOLEAN NOT NULL DEFAULT FALSE,
+    latency_ms     DOUBLE,
+    status_code    INTEGER,
+    cert_days_left INTEGER,
+    error          TEXT
+);
+
+-- wan_speedtests: scheduled/manual WAN throughput & bufferbloat history
+CREATE TABLE IF NOT EXISTS wan_speedtests (
+    id          TEXT PRIMARY KEY,
+    timestamp   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    down_mbps   DOUBLE,
+    up_mbps     DOUBLE,
+    idle_ms     DOUBLE,
+    loaded_ms   DOUBLE,
+    jitter_ms   DOUBLE
+);
+
+-- wol_schedules: scheduled Wake-on-LAN jobs
+CREATE TABLE IF NOT EXISTS wol_schedules (
+    id          TEXT PRIMARY KEY,
+    device_id   TEXT,
+    name        TEXT NOT NULL,
+    mac         TEXT NOT NULL,
+    broadcast   TEXT NOT NULL DEFAULT '255.255.255.255',
+    port        INTEGER NOT NULL DEFAULT 9,
+    time_hhmm   TEXT NOT NULL,
+    days        TEXT NOT NULL,
+    enabled     BOOLEAN NOT NULL DEFAULT TRUE,
+    last_run_at TIMESTAMP,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Additional indexes (idx_devices_mac_unique & idx_vpn_nodes_device_id are created in migrate_db() after legacy upgrade/dedup)
 CREATE INDEX IF NOT EXISTS idx_traffic_hourly_hour ON device_traffic_hourly(hour);
 CREATE INDEX IF NOT EXISTS idx_wifi_hourly_hour ON wifi_signal_hourly(hour);
@@ -335,3 +421,6 @@ CREATE INDEX IF NOT EXISTS idx_upstream_history_device_id ON device_upstream_his
 CREATE INDEX IF NOT EXISTS idx_upstream_history_changed_at ON device_upstream_history(changed_at);
 CREATE INDEX IF NOT EXISTS idx_wan_health_timestamp ON wan_health_history(timestamp);
 CREATE INDEX IF NOT EXISTS idx_wan_health_target_type ON wan_health_history(target_type);
+CREATE INDEX IF NOT EXISTS idx_service_monitor_history_mid ON service_monitor_history(monitor_id);
+CREATE INDEX IF NOT EXISTS idx_service_monitor_history_ts ON service_monitor_history(timestamp);
+CREATE INDEX IF NOT EXISTS idx_wan_speedtests_ts ON wan_speedtests(timestamp);
