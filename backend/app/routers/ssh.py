@@ -7,8 +7,9 @@ import paramiko
 import logging
 import json
 import threading
+import uuid
 from pathlib import Path
-from typing import Optional
+from typing import Dict, Optional, Tuple
 from app.core.auth import verify_ws_token
 from app.core.config import get_settings
 from app.core.db import get_connection
@@ -18,6 +19,16 @@ import io
 router = APIRouter()
 logger = logging.getLogger(__name__)
 _known_hosts_lock = threading.Lock()
+_sessions_lock = threading.Lock()
+_ACTIVE_SESSIONS: Dict[str, Tuple[str, "SSHSession"]] = {}
+
+
+def get_active_session(session_id: str, username: str) -> Optional["SSHSession"]:
+    with _sessions_lock:
+        entry = _ACTIVE_SESSIONS.get(session_id)
+        if not entry or entry[0] != username:
+            return None
+        return entry[1]
 
 
 def _is_valid_ip(host: str) -> bool:
@@ -158,6 +169,14 @@ class SSHSession:
         self.pkey = pkey
         self.client = paramiko.SSHClient()
         self.shell = None
+        self._sftp = None
+        self.sftp_lock = threading.Lock()
+
+    def get_sftp(self):
+        """Lazily open SFTP on the active transport. Caller must hold self.sftp_lock."""
+        if self._sftp is None:
+            self._sftp = self.client.open_sftp()
+        return self._sftp
 
     async def connect(self, trust_fingerprint: Optional[str] = None):
         def _connect_and_open():
@@ -194,6 +213,9 @@ class SSHSession:
                     expected_fingerprint=_key_fingerprint(e.expected_key),
                 ) from e
 
+            transport = self.client.get_transport()
+            if transport:
+                transport.set_keepalive(30)
             shell = self.client.invoke_shell(term="xterm")
             shell.setblocking(0)
             return shell
@@ -225,7 +247,23 @@ class SSHSession:
         if self.shell:
             await asyncio.to_thread(self.shell.send, data)
 
+    async def resize(self, cols: int, rows: int):
+        if self.shell and not self.shell.closed:
+            w = max(1, min(int(cols), 500))
+            h = max(1, min(int(rows), 200))
+            try:
+                await asyncio.to_thread(self.shell.resize_pty, width=w, height=h)
+            except Exception:
+                pass
+
     def close(self):
+        with self.sftp_lock:
+            if self._sftp is not None:
+                try:
+                    self._sftp.close()
+                except Exception:
+                    pass
+                self._sftp = None
         self.client.close()
 
 
@@ -247,6 +285,7 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
 
     await websocket.accept()
     session: Optional[SSHSession] = None
+    session_id: Optional[str] = None
 
     try:
         # 1. Wait for credentials (bounded timeout)
@@ -322,6 +361,10 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
 
         if connected:
             logger.info("SSH Connected Successfully")
+            session_id = str(uuid.uuid4())
+            with _sessions_lock:
+                _ACTIVE_SESSIONS[session_id] = (user["username"], session)
+            await websocket.send_text(json.dumps({"type": "session_ready", "session_id": session_id}))
             await websocket.send_text("\r\n*** Connected to " + ip + " ***\r\n")
         else:
             logger.warning("SSH Connection Failed")
@@ -350,6 +393,14 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
 
         while True:
             data = await websocket.receive_text()
+            if data.startswith('{"type":"resize",'):
+                try:
+                    msg = json.loads(data)
+                    if isinstance(msg, dict) and msg.get("type") == "resize":
+                        await session.resize(msg.get("cols", 80), msg.get("rows", 24))
+                        continue
+                except (ValueError, TypeError):
+                    pass
             await session.write(data)
 
     except WebSocketDisconnect:
@@ -363,5 +414,8 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
                 await reader_task
             except asyncio.CancelledError:
                 pass
+        if session_id:
+            with _sessions_lock:
+                _ACTIVE_SESSIONS.pop(session_id, None)
         if session:
             await asyncio.to_thread(session.close)
