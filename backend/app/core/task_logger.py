@@ -21,16 +21,21 @@ class NotificationWorker(threading.Thread):
         self._stop_event = threading.Event()
         self.conn = None
 
-    def stop(self):
-        self._stop_event.set()
-        self.queue.put(None)
+    def stop(self, timeout: float = 5.0):
+        if not self._stop_event.is_set():
+            self._stop_event.set()
+            self.queue.put(None)
+        if self.is_alive() and threading.current_thread() is not self:
+            self.join(timeout=timeout)
 
     def run(self):
-        from app.core.db import get_connection, commit
+        from app.core.db import get_connection
         
-        while not self._stop_event.is_set():
+        while True:
             item = self.queue.get()
-            if item is None: break # Shutdown
+            if item is None:
+                self.queue.task_done()
+                break
             
             try:
                 # Use the shared connection cursor

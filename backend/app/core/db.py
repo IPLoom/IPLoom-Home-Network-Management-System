@@ -2,6 +2,7 @@ import duckdb
 import shutil
 import json
 import uuid
+import time
 from pathlib import Path
 from app.core.config import get_settings
 import logging
@@ -11,6 +12,54 @@ logger = logging.getLogger(__name__)
 
 _shared_conn: duckdb.DuckDBPyConnection = None
 _db_lock = threading.RLock()
+_cursor_cond = threading.Condition(_db_lock)
+_active_cursors = 0
+_closing = False
+
+
+class _ManagedCursor:
+    """Thin cursor proxy that tracks active cursor count for safe shared-connection close."""
+
+    __slots__ = ("_cursor", "_on_close", "_closed")
+
+    def __init__(self, cursor: duckdb.DuckDBPyConnection, on_close):
+        self._cursor = cursor
+        self._on_close = on_close
+        self._closed = False
+
+    def close(self):
+        if not self._closed:
+            self._closed = True
+            try:
+                self._cursor.close()
+            finally:
+                self._on_close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+        return False
+
+    def __getattr__(self, name):
+        return getattr(self._cursor, name)
+
+    def __del__(self):
+        try:
+            self.close()
+        except Exception:
+            pass
+
+
+def _release_cursor():
+    global _active_cursors
+    with _cursor_cond:
+        if _active_cursors > 0:
+            _active_cursors -= 1
+        if _active_cursors == 0:
+            _cursor_cond.notify_all()
+
 
 def get_db_lock():
     """Returns the global database lock for maintenance operations."""
@@ -18,12 +67,13 @@ def get_db_lock():
 
 def get_connection() -> duckdb.DuckDBPyConnection:
     """
-    Returns a cursor from a shared DuckDB connection.
-    This pattern is much more stable on Windows to prevent 'Database is locked' errors.
-    The shared connection handles the file lock, and each call returns a thread-safe cursor.
+    Returns a managed cursor from a shared DuckDB connection.
+    Tracks active cursors so close_shared_connection() can drain in-flight queries safely.
     """
-    global _shared_conn
-    with _db_lock:
+    global _shared_conn, _active_cursors
+    with _cursor_cond:
+        while _closing:
+            _cursor_cond.wait()
         if _shared_conn is None:
             settings = get_settings()
             db_path = Path(settings.db_path)
@@ -61,29 +111,46 @@ def get_connection() -> duckdb.DuckDBPyConnection:
             )
             _shared_conn.execute("SET TimeZone='UTC'")
         
-        # Return a cursor based on the master connection
-        return _shared_conn.cursor()
+        cursor = _shared_conn.cursor()
+        _active_cursors += 1
+        return _ManagedCursor(cursor, _release_cursor)
 
-def close_shared_connection():
-    """Closes the global shared connection. Useful for operations like restore or backup."""
-    global _shared_conn
-    with _db_lock:
-        if _shared_conn:
-            try:
-                _shared_conn.close()
-                logger.info("Shared database connection closed.")
-            except Exception as e:
-                logger.error(f"Error closing shared connection: {e}")
-            _shared_conn = None
+def close_shared_connection(drain_timeout: float = 10.0):
+    """Drains active cursors (up to drain_timeout) and closes the global shared connection."""
+    global _shared_conn, _closing
+    with _cursor_cond:
+        _closing = True
+        try:
+            deadline = time.monotonic() + drain_timeout
+            while _active_cursors > 0:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    logger.warning(
+                        f"Timed out waiting for {_active_cursors} active DB cursor(s) to close; forcing close."
+                    )
+                    break
+                _cursor_cond.wait(timeout=remaining)
+
+            if _shared_conn:
+                try:
+                    _shared_conn.close()
+                    logger.info("Shared database connection closed.")
+                except Exception as e:
+                    logger.error(f"Error closing shared connection: {e}")
+                _shared_conn = None
+        finally:
+            _closing = False
+            _cursor_cond.notify_all()
 
 def commit(conn=None) -> None:
     """
-    Commits the global shared connection. 
-    The 'conn' argument is accepted for backward compatibility but ignored.
+    Commits the provided cursor (if given) or the global shared connection under _db_lock.
     """
     global _shared_conn
     with _db_lock:
-        if _shared_conn:
+        if conn is not None:
+            conn.commit()
+        elif _shared_conn:
             _shared_conn.commit()
 
 def init_db() -> None:
@@ -95,6 +162,18 @@ def init_db() -> None:
         if settings.db_init_mode == "recreate":
             print("Recreating database tables...")
             conn.execute("""
+                DROP TABLE IF EXISTS custom_assets;
+                DROP TABLE IF EXISTS notifications;
+                DROP TABLE IF EXISTS wifi_signal_hourly;
+                DROP TABLE IF EXISTS device_traffic_hourly;
+                DROP TABLE IF EXISTS wifi_signal_history;
+                DROP TABLE IF EXISTS integrations;
+                DROP TABLE IF EXISTS vpn_nodes;
+                DROP TABLE IF EXISTS device_discovery_sources;
+                DROP TABLE IF EXISTS device_block_schedules;
+                DROP TABLE IF EXISTS device_traffic_history;
+                DROP TABLE IF EXISTS device_status_history;
+                DROP TABLE IF EXISTS device_quotas;
                 DROP TABLE IF EXISTS scan_schedules;
                 DROP TABLE IF EXISTS device_ports;
                 DROP TABLE IF EXISTS devices;
@@ -102,6 +181,7 @@ def init_db() -> None:
                 DROP TABLE IF EXISTS scans;
                 DROP TABLE IF EXISTS config;
                 DROP TABLE IF EXISTS classification_rules;
+                DROP TABLE IF EXISTS users;
             """)
 
         print(f"Loading schema from {settings.db_schema_path}...")
@@ -508,9 +588,6 @@ def migrate_db(conn: duckdb.DuckDBPyConnection) -> None:
         conn.execute("UPDATE scan_results SET mac = NULL WHERE mac IS NULL OR LOWER(mac) = 'unknown' OR TRIM(mac) = ''")
         conn.execute("UPDATE devices SET mac = LOWER(TRIM(mac)) WHERE mac IS NOT NULL AND mac != LOWER(TRIM(mac))")
         conn.execute("UPDATE scan_results SET mac = LOWER(TRIM(mac)) WHERE mac IS NOT NULL AND mac != LOWER(TRIM(mac))")
-        
-        print("Migration: Deleting offline stale devices with NULL MAC address...")
-        conn.execute("DELETE FROM devices WHERE mac IS NULL AND status = 'offline'")
 
         # Deduplicate any pre-existing duplicate MACs before enforcing UNIQUE index
         dup_macs = conn.execute("""

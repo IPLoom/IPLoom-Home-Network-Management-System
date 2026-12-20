@@ -77,7 +77,7 @@ async def lifespan(_app: FastAPI):
 
         try:
             from app.core.task_logger import _worker
-            _worker.stop()
+            await asyncio.to_thread(_worker.stop, 5.0)
         except Exception:
             pass
 
@@ -115,10 +115,9 @@ def cleanup_stale_scans():
 _background_tasks: list[asyncio.Task] = []
 
 def _checkpoint_databases():
-    """Checkpoints the main DuckDB and (if present) the DNS logs DuckDB."""
-    from pathlib import Path
+    """Checkpoints the main DuckDB and (if open) the DNS logs DuckDB."""
     from app.core.db import get_connection, get_db_lock
-    from app.core.dns_db import get_dns_connection, get_dns_db_lock
+    from app.core.dns_db import get_dns_connection, get_dns_db_lock, is_dns_connection_open
 
     with get_db_lock():
         conn = get_connection()
@@ -127,8 +126,7 @@ def _checkpoint_databases():
         finally:
             conn.close()
 
-    dns_db_path = Path(get_settings().db_path).parent / "dns_logs.duckdb"
-    if dns_db_path.exists():
+    if is_dns_connection_open():
         with get_dns_db_lock():
             conn_dns = get_dns_connection()
             try:

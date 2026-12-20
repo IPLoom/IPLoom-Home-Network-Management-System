@@ -65,6 +65,7 @@ def _compact_single_db(
     get_conn_fn,
     close_conn_fn,
     drain_notifications: bool = False,
+    memory_limit: str | None = None,
     on_progress=None,
     pct_start: int = 0,
     pct_end: int = 100,
@@ -79,6 +80,7 @@ def _compact_single_db(
 
     settings = get_settings()
     threads = max(1, int(settings.duckdb_threads))
+    effective_mem_limit = memory_limit or settings.duckdb_memory_limit
     wal_path = Path(f"{db_path}.wal")
     tmp_path = db_path.with_name(f".{db_path.name}.compact.tmp")
     tmp_wal_path = Path(f"{tmp_path}.wal")
@@ -93,7 +95,6 @@ def _compact_single_db(
             conn.execute("CHECKPOINT")
         finally:
             conn.close()
-        close_conn_fn()
 
         before_bytes = _file_with_wal_bytes(db_path)
         required_bytes = int(before_bytes * 1.1)
@@ -104,6 +105,8 @@ def _compact_single_db(
                 f"need ~{required_bytes} bytes, only {free_bytes} bytes free."
             )
 
+        close_conn_fn()
+
         _unlink_if_exists(tmp_path)
         _unlink_if_exists(tmp_wal_path)
 
@@ -113,7 +116,7 @@ def _compact_single_db(
         mem = duckdb.connect(":memory:")
         try:
             mem.execute(f"SET threads TO {threads}")
-            mem.execute(f"SET memory_limit = '{settings.duckdb_memory_limit}'")
+            mem.execute(f"SET memory_limit = '{effective_mem_limit}'")
             mem.execute("SET preserve_insertion_order = false")
             mem.execute(f"SET temp_directory = '{_sql_quote_path(temp_dir)}'")
             mem.execute(f"ATTACH '{_sql_quote_path(db_path)}' AS src_db (READ_ONLY)")
@@ -203,6 +206,7 @@ def compact_databases(
                 get_dns_db_lock(),
                 get_dns_connection,
                 close_dns_connection,
+                memory_limit=get_settings().duckdb_dns_memory_limit,
                 on_progress=on_progress,
                 pct_start=dns_start,
                 pct_end=100,

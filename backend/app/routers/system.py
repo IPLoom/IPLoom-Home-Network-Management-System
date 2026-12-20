@@ -69,18 +69,53 @@ async def download_backup():
     )
 
 
+MAX_RESTORE_UPLOAD_BYTES = 512 * 1024 * 1024  # 512 MB
+
+
 @router.post("/restore")
 async def restore_backup(file: UploadFile = File(...)):
+    import tempfile
+    from pathlib import Path
+
     if not file.filename or not file.filename.lower().endswith(".duckdb"):
         raise HTTPException(status_code=400, detail="Invalid backup file. Expected a .duckdb file.")
-    content = await file.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Uploaded backup file is empty.")
+
+    db_dir = SystemService.get_backup_path().parent
+    db_dir.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=".upload_restore_", suffix=".duckdb", dir=str(db_dir))
+    tmp_path = Path(tmp_name)
+    total_bytes = 0
     try:
-        await SystemService.restore_backup(content)
+        with os.fdopen(fd, "wb") as out:
+            while True:
+                chunk = await file.read(1024 * 1024)
+                if not chunk:
+                    break
+                total_bytes += len(chunk)
+                if total_bytes > MAX_RESTORE_UPLOAD_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Backup file exceeds maximum allowed size ({MAX_RESTORE_UPLOAD_BYTES // (1024 * 1024)} MB).",
+                    )
+                out.write(chunk)
+
+        if total_bytes == 0:
+            raise HTTPException(status_code=400, detail="Uploaded backup file is empty.")
+
+        await SystemService.restore_backup(tmp_path)
         return {"status": "success", "message": "Database restored successfully"}
-    except Exception as e:
-        raise HTTPException(status_code=400, detail=f"Database restore failed: {e}")
+    except HTTPException:
+        raise
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception:
+        raise HTTPException(status_code=500, detail="Database restore failed.")
+    finally:
+        if tmp_path.exists():
+            try:
+                tmp_path.unlink()
+            except OSError:
+                pass
 
 
 @router.post("/prune", status_code=202)

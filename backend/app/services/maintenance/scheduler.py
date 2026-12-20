@@ -22,7 +22,7 @@ def seconds_until_next_midnight(now_local: datetime | None = None) -> float:
 def _has_running_scans() -> bool:
     conn = get_connection()
     try:
-        row = conn.execute("SELECT COUNT(*) FROM scans WHERE status = 'running'").fetchone()
+        row = conn.execute("SELECT COUNT(*) FROM scans WHERE status IN ('running', 'queued')").fetchone()
         return bool(row and row[0] > 0)
     finally:
         conn.close()

@@ -112,10 +112,14 @@ def _rollup_wifi_chunk(conn, batch_end, hourly_cutoff) -> None:
         ON CONFLICT (device_id, hour) DO UPDATE SET
             min_rssi = LEAST(wifi_signal_hourly.min_rssi, EXCLUDED.min_rssi),
             max_rssi = GREATEST(wifi_signal_hourly.max_rssi, EXCLUDED.max_rssi),
-            avg_rssi = (
-                (COALESCE(wifi_signal_hourly.avg_rssi, 0) * wifi_signal_hourly.samples)
-                + (COALESCE(EXCLUDED.avg_rssi, 0) * EXCLUDED.samples)
-            ) / NULLIF(wifi_signal_hourly.samples + EXCLUDED.samples, 0),
+            avg_rssi = CASE
+                WHEN wifi_signal_hourly.avg_rssi IS NULL THEN EXCLUDED.avg_rssi
+                WHEN EXCLUDED.avg_rssi IS NULL THEN wifi_signal_hourly.avg_rssi
+                ELSE (
+                    (wifi_signal_hourly.avg_rssi * wifi_signal_hourly.samples)
+                    + (EXCLUDED.avg_rssi * EXCLUDED.samples)
+                ) / NULLIF(wifi_signal_hourly.samples + EXCLUDED.samples, 0)
+            END,
             band = COALESCE(EXCLUDED.band, wifi_signal_hourly.band),
             mesh_node = COALESCE(EXCLUDED.mesh_node, wifi_signal_hourly.mesh_node),
             source = COALESCE(EXCLUDED.source, wifi_signal_hourly.source),
@@ -134,7 +138,7 @@ def _delete_in_day_batches(
     on_progress=None,
     before_delete=None,
 ) -> int:
-    """Delete expired rows in 1-day timestamp chunks to keep DuckDB WAL/memory bounded."""
+    """Delete expired rows in 1-day timestamp chunks atomically to keep DuckDB WAL/memory bounded."""
     row = conn.execute(
         f"SELECT MIN({ts_col}), CAST(? AS TIMESTAMP) FROM {table} WHERE {ts_col} < ?",
         [cutoff, cutoff],
@@ -146,17 +150,24 @@ def _delete_in_day_batches(
     total = 0
     while cursor < end_ts:
         batch_end = min(cursor + timedelta(days=1), end_ts)
-        if before_delete is not None:
-            before_delete(batch_end)
-        batch_del = _delete_count(
-            conn,
-            f"DELETE FROM {table} WHERE {ts_col} < ?",
-            [batch_end],
-        )
+        conn.execute("BEGIN TRANSACTION")
+        try:
+            if before_delete is not None:
+                before_delete(batch_end)
+            batch_del = _delete_count(
+                conn,
+                f"DELETE FROM {table} WHERE {ts_col} < ?",
+                [batch_end],
+            )
+            conn.execute("COMMIT")
+        except Exception:
+            try:
+                conn.execute("ROLLBACK")
+            except Exception:
+                pass
+            raise
         if batch_del > 0:
             total += batch_del
-            if commit_fn is not None:
-                commit_fn()
             if on_progress is not None:
                 on_progress(table, batch_del)
         cursor = batch_end
@@ -192,36 +203,47 @@ def rollup_and_prune_dns(
             cursor = min_row[0]
             while cursor < raw_cutoff:
                 batch_end = min(cursor + timedelta(days=1), raw_cutoff)
-                if batch_end > hourly_cutoff:
-                    conn_dns.execute(
-                        """
-                        INSERT INTO dns_device_hourly (hour, device_id, total_queries, blocked_queries, avg_response_ms)
-                        SELECT
-                            date_trunc('hour', timestamp) AS hour,
-                            COALESCE(device_id, '') AS device_id,
-                            COUNT(*) AS total_queries,
-                            COUNT(CASE WHEN is_blocked = TRUE THEN 1 END) AS blocked_queries,
-                            AVG(response_time) AS avg_response_ms
-                        FROM dns_logs
-                        WHERE timestamp < ? AND timestamp >= ?
-                        GROUP BY COALESCE(device_id, ''), date_trunc('hour', timestamp)
-                        ON CONFLICT (device_id, hour) DO UPDATE SET
-                            avg_response_ms = (
-                                (COALESCE(dns_device_hourly.avg_response_ms, 0) * dns_device_hourly.total_queries)
-                                + (COALESCE(EXCLUDED.avg_response_ms, 0) * EXCLUDED.total_queries)
-                            ) / NULLIF(dns_device_hourly.total_queries + EXCLUDED.total_queries, 0),
-                            total_queries = dns_device_hourly.total_queries + EXCLUDED.total_queries,
-                            blocked_queries = dns_device_hourly.blocked_queries + EXCLUDED.blocked_queries
-                        """,
-                        [batch_end, hourly_cutoff],
+                conn_dns.execute("BEGIN TRANSACTION")
+                try:
+                    if batch_end > hourly_cutoff:
+                        conn_dns.execute(
+                            """
+                            INSERT INTO dns_device_hourly (hour, device_id, total_queries, blocked_queries, avg_response_ms)
+                            SELECT
+                                date_trunc('hour', timestamp) AS hour,
+                                COALESCE(device_id, '') AS device_id,
+                                COUNT(*) AS total_queries,
+                                COUNT(CASE WHEN is_blocked = TRUE THEN 1 END) AS blocked_queries,
+                                AVG(response_time) AS avg_response_ms
+                            FROM dns_logs
+                            WHERE timestamp < ? AND timestamp >= ?
+                            GROUP BY COALESCE(device_id, ''), date_trunc('hour', timestamp)
+                            ON CONFLICT (device_id, hour) DO UPDATE SET
+                                avg_response_ms = CASE
+                                    WHEN dns_device_hourly.avg_response_ms IS NULL THEN EXCLUDED.avg_response_ms
+                                    WHEN EXCLUDED.avg_response_ms IS NULL THEN dns_device_hourly.avg_response_ms
+                                    ELSE (
+                                        (dns_device_hourly.avg_response_ms * dns_device_hourly.total_queries)
+                                        + (EXCLUDED.avg_response_ms * EXCLUDED.total_queries)
+                                    ) / NULLIF(dns_device_hourly.total_queries + EXCLUDED.total_queries, 0)
+                                END,
+                                total_queries = dns_device_hourly.total_queries + EXCLUDED.total_queries,
+                                blocked_queries = dns_device_hourly.blocked_queries + EXCLUDED.blocked_queries
+                            """,
+                            [batch_end, hourly_cutoff],
+                        )
+                    batch_del = _delete_count(
+                        conn_dns, "DELETE FROM dns_logs WHERE timestamp < ?", [batch_end]
                     )
-                batch_del = _delete_count(
-                    conn_dns, "DELETE FROM dns_logs WHERE timestamp < ?", [batch_end]
-                )
+                    conn_dns.execute("COMMIT")
+                except Exception:
+                    try:
+                        conn_dns.execute("ROLLBACK")
+                    except Exception:
+                        pass
+                    raise
                 if batch_del > 0:
                     raw_deleted += batch_del
-                    if commit_each_batch:
-                        commit_dns()
                     if on_progress is not None:
                         on_progress("dns_logs", batch_del)
                 cursor = batch_end

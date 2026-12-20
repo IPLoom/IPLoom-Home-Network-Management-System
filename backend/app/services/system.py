@@ -5,7 +5,7 @@ import duckdb
 import asyncio
 from pathlib import Path
 from app.core.config import get_settings
-from app.core.db import get_connection, _shared_conn
+from app.core.db import get_connection
 
 logger = logging.getLogger(__name__)
 
@@ -60,54 +60,120 @@ class SystemService:
         return Path(temp_path)
 
     @staticmethod
-    async def restore_backup(file_content: bytes):
+    def _validate_backup_file(path: Path) -> None:
+        """Verify uploaded file is a readable DuckDB database containing core IPLoom tables."""
+        try:
+            check_conn = duckdb.connect(str(path), read_only=True)
+            try:
+                rows = check_conn.execute(
+                    "SELECT table_name FROM information_schema.tables "
+                    "WHERE table_name IN ('devices', 'users', 'config')"
+                ).fetchall()
+                found = {r[0] for r in rows}
+                missing = {"devices", "users", "config"} - found
+                if missing:
+                    raise ValueError(f"Backup missing required table(s): {', '.join(sorted(missing))}")
+            finally:
+                check_conn.close()
+        except ValueError:
+            raise
+        except Exception as e:
+            raise ValueError(f"Invalid or corrupted DuckDB backup file: {e}") from e
+
+    @staticmethod
+    async def restore_backup(file_source: bytes | Path):
         """
-        Restore the database by replacing the current file.
-        Holds get_db_lock() to prevent any other database access.
+        Validate and atomically restore the database from bytes or a staged temp file.
+        Never overwrites the live DB until the candidate passes DuckDB read-only validation.
         """
+        import tempfile
         from app.core.db import get_db_lock
         from app.services.maintenance.locks import maintenance_lock
+
         settings = get_settings()
         db_path = Path(settings.db_path)
+        db_path.parent.mkdir(parents=True, exist_ok=True)
         backup_db_path = db_path.with_suffix(".duckdb.bak")
 
         logger.info(f"Starting database restore to {db_path}")
 
         def sync_restore():
-            with maintenance_lock, get_db_lock():
+            owns_stage = False
+            if isinstance(file_source, (bytes, bytearray)):
+                fd, tmp_name = tempfile.mkstemp(prefix=".restore_", suffix=".duckdb", dir=str(db_path.parent))
+                stage_path = Path(tmp_name)
+                owns_stage = True
                 try:
-                    # 1. Close the global connection
+                    with os.fdopen(fd, "wb") as f:
+                        f.write(file_source)
+                except Exception:
+                    if stage_path.exists():
+                        stage_path.unlink()
+                    raise
+            else:
+                src = Path(file_source)
+                if src.parent.resolve() == db_path.parent.resolve():
+                    stage_path = src
+                else:
+                    fd, tmp_name = tempfile.mkstemp(prefix=".restore_", suffix=".duckdb", dir=str(db_path.parent))
+                    os.close(fd)
+                    stage_path = Path(tmp_name)
+                    owns_stage = True
+                    shutil.copy2(src, stage_path)
+
+            try:
+                # 1. Validate candidate DB BEFORE touching live connection/files
+                SystemService._validate_backup_file(stage_path)
+
+                with maintenance_lock, get_db_lock():
                     import app.core.db as db_module
-                    db_module.close_shared_connection()
 
-                    # 2. Backup current DB just in case
-                    if db_path.exists():
-                        shutil.copy2(db_path, backup_db_path)
-                        logger.info(f"Created temporary backup at {backup_db_path}")
+                    try:
+                        # 2. Flush WAL & close shared connection (draining active cursors)
+                        if db_path.exists():
+                            try:
+                                conn = db_module.get_connection()
+                                try:
+                                    conn.execute("CHECKPOINT")
+                                finally:
+                                    conn.close()
+                            except Exception as cp_err:
+                                logger.warning(f"Pre-restore CHECKPOINT skipped: {cp_err}")
+                        db_module.close_shared_connection()
 
-                    # 3. Overwrite with new content
-                    with open(db_path, "wb") as f:
-                        f.write(file_content)
-                    
-                    # 4. Remove WAL file if exists
-                    wal_path = Path(str(db_path) + ".wal")
-                    if wal_path.exists():
-                        wal_path.unlink()
+                        # 3. Backup current DB for rollback
+                        if db_path.exists():
+                            shutil.copy2(db_path, backup_db_path)
+                            logger.info(f"Created temporary backup at {backup_db_path}")
 
-                    logger.info("Database file replaced successfully.")
-                    
-                    # 5. Initialize/Migrate immediately
-                    logger.info("Initializing/Migrating restored database...")
-                    db_module.init_db()
-                    return True
-                except Exception as e:
-                    logger.error(f"Failed to restore database: {e}")
-                    if backup_db_path.exists():
-                        shutil.copy2(backup_db_path, db_path)
-                        logger.info("Restored from temporary backup after failure.")
-                    raise e
-                finally:
-                    if backup_db_path.exists():
-                        backup_db_path.unlink()
+                        # 4. Remove stale WAL and atomically swap DB file
+                        wal_path = Path(str(db_path) + ".wal")
+                        if wal_path.exists():
+                            wal_path.unlink()
+
+                        os.replace(stage_path, db_path)
+                        logger.info("Database file replaced atomically.")
+
+                        # 5. Initialize/Migrate immediately
+                        logger.info("Initializing/Migrating restored database...")
+                        db_module.init_db()
+                        return True
+                    except Exception as e:
+                        logger.error(f"Failed to restore database: {e}")
+                        # Close any handle opened during init_db() before rolling back
+                        db_module.close_shared_connection()
+                        wal_path = Path(str(db_path) + ".wal")
+                        if wal_path.exists():
+                            wal_path.unlink()
+                        if backup_db_path.exists():
+                            os.replace(backup_db_path, db_path)
+                            logger.info("Restored from temporary backup after failure.")
+                        raise
+                    finally:
+                        if backup_db_path.exists():
+                            backup_db_path.unlink()
+            finally:
+                if owns_stage and stage_path.exists():
+                    stage_path.unlink()
 
         return await asyncio.to_thread(sync_restore)

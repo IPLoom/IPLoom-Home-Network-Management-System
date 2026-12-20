@@ -53,8 +53,12 @@ def setup_logging():
     
     # Remove existing handlers to avoid duplicates/conflicts if re-initialized
     if root_logger.handlers:
-        for h in root_logger.handlers:
+        for h in list(root_logger.handlers):
             root_logger.removeHandler(h)
+            try:
+                h.close()
+            except Exception:
+                pass
             
     root_logger.addHandler(handler)
     

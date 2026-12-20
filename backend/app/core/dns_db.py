@@ -1,6 +1,8 @@
 import duckdb
+import time
 from pathlib import Path
 from app.core.config import get_settings
+from app.core.db import _ManagedCursor
 import logging
 import threading
 
@@ -8,6 +10,25 @@ logger = logging.getLogger(__name__)
 
 _shared_conn: duckdb.DuckDBPyConnection = None
 _db_lock = threading.RLock()
+_cursor_cond = threading.Condition(_db_lock)
+_active_cursors = 0
+_closing = False
+
+
+def _release_dns_cursor():
+    global _active_cursors
+    with _cursor_cond:
+        if _active_cursors > 0:
+            _active_cursors -= 1
+        if _active_cursors == 0:
+            _cursor_cond.notify_all()
+
+
+def is_dns_connection_open() -> bool:
+    """Returns True if the shared DNS DB connection is currently open."""
+    with _db_lock:
+        return _shared_conn is not None
+
 
 def get_dns_db_lock():
     """Returns the global database lock for DNS DB operations."""
@@ -15,11 +36,13 @@ def get_dns_db_lock():
 
 def get_dns_connection() -> duckdb.DuckDBPyConnection:
     """
-    Returns a cursor from a shared DuckDB connection for the DNS logs database.
+    Returns a managed cursor from a shared DuckDB connection for the DNS logs database.
     Target DB: backend/data/dns_logs.duckdb
     """
-    global _shared_conn
-    with _db_lock:
+    global _shared_conn, _active_cursors
+    with _cursor_cond:
+        while _closing:
+            _cursor_cond.wait()
         if _shared_conn is None:
             settings = get_settings()
             # Construct path relative to the main DB path or explicit setting
@@ -61,7 +84,9 @@ def get_dns_connection() -> duckdb.DuckDBPyConnection:
             
             _init_schema(_shared_conn)
         
-        return _shared_conn.cursor()
+        cursor = _shared_conn.cursor()
+        _active_cursors += 1
+        return _ManagedCursor(cursor, _release_dns_cursor)
 
 def _init_schema(conn: duckdb.DuckDBPyConnection):
     """Initializes the DNS database schema."""
@@ -148,19 +173,36 @@ def _init_schema(conn: duckdb.DuckDBPyConnection):
         logger.error(f"Failed to initialize DNS DB schema: {e}")
         raise e
 
-def close_dns_connection():
-    global _shared_conn
-    with _db_lock:
-        if _shared_conn:
-            try:
-                _shared_conn.close()
-                logger.info("DNS database connection closed.")
-            except Exception as e:
-                logger.error(f"Error closing DNS connection: {e}")
-            _shared_conn = None
+def close_dns_connection(drain_timeout: float = 10.0):
+    global _shared_conn, _closing
+    with _cursor_cond:
+        _closing = True
+        try:
+            deadline = time.monotonic() + drain_timeout
+            while _active_cursors > 0:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    logger.warning(
+                        f"Timed out waiting for {_active_cursors} active DNS DB cursor(s) to close; forcing close."
+                    )
+                    break
+                _cursor_cond.wait(timeout=remaining)
 
-def commit_dns():
+            if _shared_conn:
+                try:
+                    _shared_conn.close()
+                    logger.info("DNS database connection closed.")
+                except Exception as e:
+                    logger.error(f"Error closing DNS connection: {e}")
+                _shared_conn = None
+        finally:
+            _closing = False
+            _cursor_cond.notify_all()
+
+def commit_dns(conn=None):
     global _shared_conn
     with _db_lock:
-        if _shared_conn:
+        if conn is not None:
+            conn.commit()
+        elif _shared_conn:
             _shared_conn.commit()

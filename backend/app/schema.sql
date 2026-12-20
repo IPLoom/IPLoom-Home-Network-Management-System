@@ -66,7 +66,10 @@ CREATE TABLE IF NOT EXISTS devices (
     is_manual_block BOOLEAN DEFAULT FALSE,
     is_scheduled_block BOOLEAN DEFAULT FALSE,
     is_quota_exceeded BOOLEAN DEFAULT FALSE,
-    is_manual_unblock BOOLEAN DEFAULT FALSE
+    is_manual_unblock BOOLEAN DEFAULT FALSE,
+    dns_stats     TEXT,
+    brand         TEXT,
+    brand_icon    TEXT
 );
 
 -- device_quotas
@@ -185,3 +188,77 @@ CREATE TABLE IF NOT EXISTS vpn_nodes (
     status           TEXT DEFAULT 'offline',
     is_trusted       BOOLEAN DEFAULT FALSE
 );
+
+-- integrations
+CREATE TABLE IF NOT EXISTS integrations (
+    name        TEXT PRIMARY KEY,
+    config      TEXT,
+    updated_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- wifi_signal_history
+CREATE TABLE IF NOT EXISTS wifi_signal_history (
+    id          TEXT PRIMARY KEY,
+    device_id   TEXT NOT NULL,
+    rssi        INTEGER,
+    band        TEXT,
+    mesh_node   TEXT,
+    source      TEXT DEFAULT 'deco',
+    timestamp   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Hourly rollup tables
+CREATE TABLE IF NOT EXISTS device_traffic_hourly (
+    hour        TIMESTAMP NOT NULL,
+    device_id   TEXT NOT NULL,
+    rx_bytes    BIGINT NOT NULL DEFAULT 0,
+    tx_bytes    BIGINT NOT NULL DEFAULT 0,
+    down_rate   BIGINT NOT NULL DEFAULT 0,
+    up_rate     BIGINT NOT NULL DEFAULT 0,
+    samples     INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (device_id, hour)
+);
+
+CREATE TABLE IF NOT EXISTS wifi_signal_hourly (
+    hour        TIMESTAMP NOT NULL,
+    device_id   TEXT NOT NULL,
+    min_rssi    INTEGER,
+    avg_rssi    DOUBLE,
+    max_rssi    INTEGER,
+    band        TEXT,
+    mesh_node   TEXT,
+    source      TEXT,
+    samples     INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (device_id, hour)
+);
+
+-- notifications
+CREATE TABLE IF NOT EXISTS notifications (
+    id          TEXT PRIMARY KEY,
+    type        TEXT NOT NULL,
+    task_type   TEXT,
+    event_type  TEXT,
+    message     TEXT NOT NULL,
+    level       TEXT NOT NULL,
+    target      TEXT,
+    details     JSON,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    read_at     TIMESTAMP
+);
+
+-- custom_assets
+CREATE TABLE IF NOT EXISTS custom_assets (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    type        TEXT NOT NULL, -- 'brand' or 'device'
+    path        TEXT NOT NULL,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Additional indexes (idx_devices_mac_unique & idx_vpn_nodes_device_id are created in migrate_db() after legacy upgrade/dedup)
+CREATE INDEX IF NOT EXISTS idx_traffic_hourly_hour ON device_traffic_hourly(hour);
+CREATE INDEX IF NOT EXISTS idx_wifi_hourly_hour ON wifi_signal_hourly(hour);
+CREATE INDEX IF NOT EXISTS idx_wifi_signal_device_id ON wifi_signal_history(device_id);
+CREATE INDEX IF NOT EXISTS idx_wifi_signal_timestamp ON wifi_signal_history(timestamp);
+CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications(created_at);
+CREATE INDEX IF NOT EXISTS idx_notifications_read_at ON notifications(read_at);
