@@ -631,7 +631,8 @@ class DecoClient:
 
                     device_id = row[0]
                     current_ip = row[3]
-                    new_ip = node.get("ip", "")
+                    from app.services.devices import choose_preferred_ip
+                    new_ip = choose_preferred_ip(current_ip, node.get("ip", ""))
 
                     db_attrs = {}
                     if row[1]:
@@ -740,7 +741,8 @@ class DecoClient:
 
                     device_id = row[0]
                     current_ip = row[3]
-                    new_ip = client.get("ip", "")
+                    from app.services.devices import choose_preferred_ip
+                    new_ip = choose_preferred_ip(current_ip, client.get("ip", ""))
                     if new_ip and new_ip != current_ip:
                         conn.execute(
                             "UPDATE devices SET ip = ? WHERE id = ?",

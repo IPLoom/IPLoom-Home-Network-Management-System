@@ -230,13 +230,14 @@ class OpenWRTClient:
         logger.info("OpenWRT: Fetching ARP table via getHostHints...")
         res = self._call("luci-rpc", "getHostHints", optional=True)
         
+        from app.services.devices import pick_lan_ipv4
         arp_entries = {}
         if isinstance(res, dict):
             for mac, info in res.items():
                 if not isinstance(info, dict):
                     continue
                 ipaddrs = info.get("ipaddrs")
-                ip = ipaddrs[0] if ipaddrs and isinstance(ipaddrs, list) else None
+                ip = pick_lan_ipv4(ipaddrs) if isinstance(ipaddrs, list) else None
                 mac_lower = mac.lower()
                 if ip and mac_lower and mac_lower != "00:00:00:00:00:00" and len(mac_lower) == 17:
                     arp_entries[ip] = mac_lower
@@ -496,6 +497,8 @@ class OpenWRTClient:
 
                     # Update Device Table
                     if row:
+                        from app.services.devices import choose_preferred_ip
+                        safe_ip = choose_preferred_ip(existing_ip, ip)
                         try:
                              conn.execute("""
                                 UPDATE devices SET
@@ -503,7 +506,7 @@ class OpenWRTClient:
                                     ip = COALESCE(?, ip),
                                     ip_type = ?
                                 WHERE id = ?
-                            """, [mac, ip, ip_type, target_id])
+                            """, [mac, safe_ip, ip_type, target_id])
                              
                              conn.execute("""
                                  INSERT OR REPLACE INTO device_discovery_sources (device_id, source, last_seen, status, attributes)

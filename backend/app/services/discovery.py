@@ -55,13 +55,14 @@ class DiscoveryService:
             conn.close()
 
         # Fallback: detect local private IPv4 and clamp to /24 to avoid /16 sweep hangs
+        from app.services.devices import is_lan_ipv4
         interfaces = psutil.net_if_addrs()
         for _, addrs in interfaces.items():
             for addr in addrs:
                 if addr.family == socket.AF_INET and not addr.address.startswith("127."):
                     ip = addr.address
                     mask = addr.netmask
-                    if ip and mask and ip.startswith(("192.168.", "10.", "172.")):
+                    if ip and mask and is_lan_ipv4(ip):
                         net = ipaddress.IPv4Network(f"{ip}/{mask}", strict=False)
                         if net.prefixlen < 24:
                             net = ipaddress.IPv4Network(f"{ip}/24", strict=False)
@@ -170,6 +171,7 @@ class DiscoveryService:
         
         # 1. Detect Subnet
         from app.services.scans import resolve_hostname
+        from app.services.devices import is_lan_ipv4
         interfaces = psutil.net_if_addrs()
         target_network = None
         for iface, addrs in interfaces.items():
@@ -177,13 +179,12 @@ class DiscoveryService:
                 if addr.family == socket.AF_INET and not addr.address.startswith("127."):
                     ip = addr.address
                     mask = addr.netmask
-                    if ip and mask:
-                        if ip.startswith(("192.168.", "10.", "172.16.", "172.31.")):
-                            net = ipaddress.IPv4Network(f"{ip}/{mask}", strict=False)
-                            if net.prefixlen < 24:
-                                net = ipaddress.IPv4Network(f"{ip}/24", strict=False)
-                            target_network = net
-                            break
+                    if ip and mask and is_lan_ipv4(ip):
+                        net = ipaddress.IPv4Network(f"{ip}/{mask}", strict=False)
+                        if net.prefixlen < 24:
+                            net = ipaddress.IPv4Network(f"{ip}/24", strict=False)
+                        target_network = net
+                        break
             if target_network: break
         
         target_str = str(target_network) if target_network else "192.168.1.0/24"
@@ -340,7 +341,8 @@ class DiscoveryService:
         }
         
         try:
-            # Detect Subnet
+            # Detect Subnet (strictly RFC1918 LAN; skip Tailscale CGNAT 100.64.0.0/10 and link-local)
+            from app.services.devices import is_lan_ipv4
             interfaces = psutil.net_if_addrs()
             target_network = None
             local_ip = None
@@ -350,17 +352,11 @@ class DiscoveryService:
                     if addr.family == socket.AF_INET and not addr.address.startswith("127."):
                         ip = addr.address
                         mask = addr.netmask
-                        if ip and mask:
-                            # 169.254.x.x is Link-Local (APIPA), skip it for automatic discovery
-                            if ip.startswith("169.254."):
-                                continue
-                                
-                            is_rfc1918 = ip.startswith(("192.168.", "10.", "172.16.", "172.31."))
-                            if not target_network or is_rfc1918:
-                                target_network = ipaddress.IPv4Network(f"{ip}/{mask}", strict=False)
-                                local_ip = ip
-                                if is_rfc1918: break
-                if target_network and target_network.is_private and not str(target_network).startswith("169.254"): 
+                        if ip and mask and is_lan_ipv4(ip):
+                            target_network = ipaddress.IPv4Network(f"{ip}/{mask}", strict=False)
+                            local_ip = ip
+                            break
+                if target_network:
                     break
 
             if not target_network or str(target_network).startswith("169.254"):

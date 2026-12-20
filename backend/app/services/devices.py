@@ -1,5 +1,6 @@
 import json
 import logging
+import ipaddress
 import httpx
 import re
 import asyncio
@@ -13,6 +14,63 @@ from app.services.mqtt import publish_device_online, publish_device_offline
 from app.core.task_logger import log_task_event
 
 logger = logging.getLogger(__name__)
+
+_CGNAT_NET = ipaddress.IPv4Network("100.64.0.0/10")
+
+
+def is_lan_ipv4(ip: Optional[str]) -> bool:
+    """Return True if `ip` is a routable RFC1918 LAN IPv4 (excludes Tailscale CGNAT, link-local, loopback, 0.0.0.0)."""
+    if not ip or not isinstance(ip, str):
+        return False
+    try:
+        addr = ipaddress.IPv4Address(ip.strip())
+        return (
+            addr.is_private
+            and not addr.is_loopback
+            and not addr.is_link_local
+            and not addr.is_unspecified
+            and addr not in _CGNAT_NET
+        )
+    except ValueError:
+        return False
+
+
+def is_non_lan_overlay_ip(ip: Optional[str]) -> bool:
+    """Return True if `ip` is Tailscale/CGNAT (100.64.0.0/10), link-local, loopback, or 0.0.0.0."""
+    if not ip or not isinstance(ip, str):
+        return False
+    try:
+        addr = ipaddress.IPv4Address(ip.strip())
+        return (
+            addr in _CGNAT_NET
+            or addr.is_link_local
+            or addr.is_loopback
+            or addr.is_unspecified
+        )
+    except ValueError:
+        return False
+
+
+def choose_preferred_ip(current_ip: Optional[str], new_ip: Optional[str]) -> Optional[str]:
+    """Never overwrite an existing RFC1918 LAN IP with a Tailscale/CGNAT, link-local, or 0.0.0.0 IP."""
+    new_clean = (new_ip or "").strip() or None
+    cur_clean = (current_ip or "").strip() or None
+    if not new_clean:
+        return cur_clean
+    if cur_clean and is_lan_ipv4(cur_clean) and is_non_lan_overlay_ip(new_clean):
+        return cur_clean
+    return new_clean
+
+
+def pick_lan_ipv4(ips: List[str]) -> Optional[str]:
+    """Pick the first RFC1918 LAN IPv4 from a candidate list, skipping Tailscale/CGNAT and link-local."""
+    for candidate in ips or []:
+        if is_lan_ipv4(candidate):
+            return candidate.strip()
+    for candidate in ips or []:
+        if isinstance(candidate, str) and candidate.strip() and not is_non_lan_overlay_ip(candidate):
+            return candidate.strip()
+    return None
 
 # Standard columns for device SELECTs
 DEVICE_COLUMNS = """
@@ -161,12 +219,13 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
                     device_id = dev["id"]
                     is_trusted = dev["is_trusted"]
                     old_status = dev["status"]
+                    effective_ip = choose_preferred_ip(dev.get("ip"), ip)
                     
                     if is_trusted:
                         # Only update telemetry/status for trusted devices
                         conn.execute(
                             "UPDATE devices SET last_seen = ?, ip = ?, mac = COALESCE(?, mac), open_ports = ?, status = 'online', missing_count = 0 WHERE id = ?",
-                            [now, ip, mac, json.dumps(ports), device_id]
+                            [now, effective_ip, mac, json.dumps(ports), device_id]
                         )
                         final_name = dev["display_name"] or dev["name"]
                         final_type = dev["device_type"]
@@ -197,7 +256,7 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
                                 missing_count = 0
                             WHERE id = ?
                             """,
-                            [now, ip, mac, final_name, final_type, final_icon, final_brand, final_brand_icon, json.dumps(ports), 'online', device_id]
+                            [now, effective_ip, mac, final_name, final_type, final_icon, final_brand, final_brand_icon, json.dumps(ports), 'online', device_id]
                         )
                 else:
                     is_new = True

@@ -346,10 +346,11 @@ async def run_scan_job(scan_id: str, target: str, scan_type: str = "arp", option
                 from app.services.integrations.deco import DecoClient
                 client = DecoClient(deco_config["host"], deco_config["password"])
                 deco_clients = await asyncio.to_thread(client.get_client_list)
+                from app.services.devices import is_non_lan_overlay_ip
                 for c in deco_clients:
                     ip = c.get("ip")
                     mac = c.get("mac")
-                    if ip and mac and mac != "00:00:00:00:00:00":
+                    if ip and mac and mac != "00:00:00:00:00:00" and not is_non_lan_overlay_ip(ip):
                         arp_cache[ip] = mac.lower().replace("-", ":")
                 logger.info(f"Populated {len(deco_clients)} client entries from Deco integration.")
             except Exception as e:

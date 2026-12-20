@@ -20,8 +20,10 @@ class MDNSListener(ServiceListener):
     def add_service(self, zc: Zeroconf, type_: str, name: str) -> None:
         info = zc.get_service_info(type_, name)
         if info:
+            from app.services.devices import pick_lan_ipv4
             addresses = [socket.inet_ntoa(addr) for addr in info.addresses if len(addr) == 4]
-            if addresses:
+            best_ip = pick_lan_ipv4(addresses) if addresses else None
+            if best_ip:
                 # Clean up name (e.g. "my-esp._http._tcp.local." -> "my-esp")
                 clean_name = name.split('.')[0]
                 props = {}
@@ -30,7 +32,7 @@ class MDNSListener(ServiceListener):
                     val = v.decode("utf-8", errors="replace") if isinstance(v, bytes) else ("" if v is None else str(v))
                     props[key] = val
                 self.results.append({
-                    "ip": addresses[0],
+                    "ip": best_ip,
                     "hostname": clean_name,
                     "type": type_,
                     "properties": props
