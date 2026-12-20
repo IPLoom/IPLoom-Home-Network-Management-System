@@ -309,6 +309,7 @@
         <div v-else-if="currentView === 'traffic'" class="space-y-4">
             <!-- WAN & Gateway Health (always available, independent of OpenWrt) -->
             <WanHealthPanel />
+            <ServiceMonitorsPanel />
 
             <!-- Existing Traffic Dashboard Content (Wrapper) -->
 
@@ -534,7 +535,8 @@
             </div>
         </div>
 
-        <div v-else-if="currentView === 'security'">
+        <div v-else-if="currentView === 'security'" class="space-y-4">
+            <SecurityHealthScoreCard />
             <div v-if="loading" class="space-y-4">
                 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <div v-for="i in 4" :key="i" class="card-stat space-y-2.5">
@@ -844,6 +846,8 @@ import DnsHealthPanel from '@/components/analytics/DnsHealthPanel.vue'
 import DnsAnomaliesPanel from '@/components/analytics/DnsAnomaliesPanel.vue'
 import DnsRootDomainsTable from '@/components/analytics/DnsRootDomainsTable.vue'
 import WanHealthPanel from '@/components/analytics/WanHealthPanel.vue'
+import ServiceMonitorsPanel from '@/components/analytics/ServiceMonitorsPanel.vue'
+import SecurityHealthScoreCard from '@/components/analytics/SecurityHealthScoreCard.vue'
 
 const { theme } = useTheme()
 const isDark = computed(() => theme.value === 'dark')

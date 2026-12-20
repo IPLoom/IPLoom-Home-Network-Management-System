@@ -594,7 +594,10 @@ def get_dns_anomalies(range: str = "24h"):
                 item["device_name"] = info.get("name") or item.get("client_ip") or "Unknown"
                 item["device_icon"] = info.get("icon")
 
-        all_items = nxdomain_spikes + tunneling_suspects + beaconing + doh_bypass + volume_spikes
+        from app.services.dns_threat_feed import get_threat_matches
+        threat_feed_matches = get_threat_matches()
+
+        all_items = nxdomain_spikes + tunneling_suspects + beaconing + doh_bypass + volume_spikes + threat_feed_matches
         return {
             "summary": {
                 "total_findings": len(all_items),
@@ -602,21 +605,31 @@ def get_dns_anomalies(range: str = "24h"):
                 "medium": sum(1 for x in all_items if x.get("severity") == "medium"),
                 "low": sum(1 for x in all_items if x.get("severity") == "low"),
             },
+            "anomalies": all_items,
             "nxdomain_spikes": nxdomain_spikes,
             "tunneling_suspects": tunneling_suspects,
             "beaconing": beaconing,
             "doh_bypass": doh_bypass,
             "volume_spikes": volume_spikes,
+            "threat_feed_matches": threat_feed_matches,
         }
     except Exception as e:
         logger.error(f"DNS Anomalies Error: {e}")
         return {
             "summary": {"total_findings": 0, "high": 0, "medium": 0, "low": 0},
+            "anomalies": [],
             "nxdomain_spikes": [],
             "tunneling_suspects": [],
             "beaconing": [],
             "doh_bypass": [],
             "volume_spikes": [],
+            "threat_feed_matches": [],
         }
     finally:
         conn.close()
+
+
+@router.post("/threat-feed/refresh")
+def refresh_dns_threat_feed():
+    from app.services.dns_threat_feed import refresh_threat_feed
+    return refresh_threat_feed()

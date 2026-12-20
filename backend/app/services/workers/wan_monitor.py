@@ -200,6 +200,78 @@ async def run_wan_probe(force_public_ip: bool = False) -> Dict[str, Any]:
     }
 
 
+_speedtest_lock = asyncio.Lock()
+
+
+async def run_wan_speedtest(down_bytes: int = 10_000_000, up_bytes: int = 5_000_000) -> Dict[str, Any]:
+    """Lightweight pure-httpx WAN speedtest & jitter probe using Cloudflare speed endpoints."""
+    if _speedtest_lock.locked():
+        raise RuntimeError("A speedtest is already in progress.")
+
+    async with _speedtest_lock:
+        import uuid
+        idle_samples = []
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            for _ in range(3):
+                t0 = time.monotonic()
+                r = await client.get("https://speed.cloudflare.com/__down?bytes=0")
+                r.raise_for_status()
+                idle_samples.append((time.monotonic() - t0) * 1000.0)
+
+            idle_ms = round(sum(idle_samples) / len(idle_samples), 1)
+            jitter_ms = round(max(idle_samples) - min(idle_samples), 1) if len(idle_samples) > 1 else 0.0
+
+            # Download probe (streamed so RPi RAM stays tiny)
+            t_down = time.monotonic()
+            got_bytes = 0
+            async with client.stream("GET", f"https://speed.cloudflare.com/__down?bytes={down_bytes}") as resp:
+                resp.raise_for_status()
+                async for chunk in resp.aiter_bytes(65536):
+                    got_bytes += len(chunk)
+            down_sec = max(0.05, time.monotonic() - t_down)
+            down_mbps = round((got_bytes * 8.0) / (down_sec * 1_000_000.0), 2)
+
+            # Loaded latency sample
+            t_load = time.monotonic()
+            r_load = await client.get("https://speed.cloudflare.com/__down?bytes=0")
+            r_load.raise_for_status()
+            loaded_ms = round((time.monotonic() - t_load) * 1000.0, 1)
+
+            # Upload probe
+            payload = b"0" * up_bytes
+            t_up = time.monotonic()
+            r_up = await client.post("https://speed.cloudflare.com/__up", content=payload)
+            r_up.raise_for_status()
+            up_sec = max(0.05, time.monotonic() - t_up)
+            up_mbps = round((up_bytes * 8.0) / (up_sec * 1_000_000.0), 2)
+
+        now_ts = utc_now()
+        sid = str(uuid.uuid4())
+
+        def _save():
+            conn = get_connection()
+            try:
+                conn.execute(
+                    """INSERT INTO wan_speedtests (id, timestamp, down_mbps, up_mbps, idle_ms, loaded_ms, jitter_ms)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    [sid, now_ts, down_mbps, up_mbps, idle_ms, loaded_ms, jitter_ms],
+                )
+                commit(conn)
+            finally:
+                conn.close()
+
+        await asyncio.to_thread(_save)
+        return {
+            "id": sid,
+            "timestamp": now_ts.isoformat(),
+            "down_mbps": down_mbps,
+            "up_mbps": up_mbps,
+            "idle_ms": idle_ms,
+            "loaded_ms": loaded_ms,
+            "jitter_ms": jitter_ms,
+        }
+
+
 async def wan_monitor_loop():
     """Periodic background WAN & gateway health probe."""
     await asyncio.sleep(5)

@@ -162,6 +162,31 @@
             </div>
             <div v-if="!anomalies.volume_spikes.length" class="text-xs text-slate-400 italic py-6 text-center">No abnormal query volume spikes in the last hour.</div>
         </div>
+
+        <!-- Threat Feed Matches -->
+        <div v-else-if="activeTab === 'threats'" class="space-y-2">
+            <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pb-1">
+                <span>Cross-checked against cached Abuse.ch URLhaus malicious domains</span>
+                <button type="button" @click="refreshThreatFeed" :disabled="refreshingFeed"
+                    class="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 font-medium">
+                    {{ refreshingFeed ? 'Refreshing…' : 'Refresh Feed' }}
+                </button>
+            </div>
+            <div v-for="item in (anomalies.threat_feed_matches || [])" :key="item.domain"
+                class="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-lg bg-red-500/5 border border-red-500/20 text-xs">
+                <div class="min-w-0">
+                    <div class="font-mono font-semibold text-red-700 dark:text-red-400 truncate">{{ item.domain }}</div>
+                    <div class="text-[11px] text-slate-500">{{ item.description }}</div>
+                </div>
+                <button type="button" @click="toggleDomain(item.domain, 'block')"
+                    class="px-2.5 py-1 rounded-md bg-red-600 hover:bg-red-700 text-white text-[11px] font-semibold">
+                    Block
+                </button>
+            </div>
+            <div v-if="!(anomalies.threat_feed_matches || []).length" class="text-xs text-slate-400 italic py-6 text-center">
+                No observed domains match the cached threat feed.
+            </div>
+        </div>
     </div>
 </template>
 
@@ -174,6 +199,7 @@ const props = defineProps({
 })
 
 const loading = ref(false)
+const refreshingFeed = ref(false)
 const activeTab = ref('nod')
 const newDomains = ref([])
 const anomalies = ref({
@@ -183,10 +209,12 @@ const anomalies = ref({
     beaconing: [],
     doh_bypass: [],
     volume_spikes: [],
+    threat_feed_matches: [],
 })
 
 const tabs = computed(() => [
     { key: 'nod', label: 'New Domains', count: newDomains.value.length },
+    { key: 'threats', label: 'Threat Feed', count: (anomalies.value.threat_feed_matches || []).length },
     { key: 'nxdomain', label: 'NXDOMAIN / DGA', count: anomalies.value.nxdomain_spikes.length },
     { key: 'tunneling', label: 'Tunneling', count: anomalies.value.tunneling_suspects.length },
     { key: 'beaconing', label: 'Beaconing', count: anomalies.value.beaconing.length },
@@ -211,6 +239,18 @@ const fetchAll = async () => {
         if (anomRes.status === 'fulfilled' && anomRes.value.data) anomalies.value = anomRes.value.data
     } finally {
         loading.value = false
+    }
+}
+
+const refreshThreatFeed = async () => {
+    refreshingFeed.value = true
+    try {
+        await api.post('/analytics/dns/threat-feed/refresh')
+        await fetchAll()
+    } catch (e) {
+        console.error('Failed to refresh threat feed:', e)
+    } finally {
+        refreshingFeed.value = false
     }
 }
 

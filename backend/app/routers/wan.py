@@ -3,13 +3,13 @@
 from datetime import timedelta
 from typing import Optional
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.core.date_utils import now as utc_now
 from app.core.db import get_connection
 from app.routers.analytics import get_date_range
-from app.services.workers.wan_monitor import get_wan_config, run_wan_probe, save_wan_config
+from app.services.workers.wan_monitor import get_wan_config, run_wan_probe, run_wan_speedtest, save_wan_config
 
 router = APIRouter()
 
@@ -36,6 +36,43 @@ def update_wan_config(body: WanConfigPayload):
 @router.post("/probe")
 async def trigger_wan_probe():
     return await run_wan_probe(force_public_ip=True)
+
+
+@router.post("/speedtest")
+async def trigger_wan_speedtest():
+    try:
+        return await run_wan_speedtest()
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Speedtest failed: {e}")
+
+
+@router.get("/speedtests")
+def list_wan_speedtests(limit: int = Query(30, ge=1, le=200)):
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            """SELECT id, timestamp, down_mbps, up_mbps, idle_ms, loaded_ms, jitter_ms
+               FROM wan_speedtests
+               ORDER BY timestamp DESC
+               LIMIT ?""",
+            [limit],
+        ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "timestamp": r[1].isoformat() if r[1] else None,
+                "down_mbps": r[2],
+                "up_mbps": r[3],
+                "idle_ms": r[4],
+                "loaded_ms": r[5],
+                "jitter_ms": r[6],
+            }
+            for r in rows
+        ]
+    finally:
+        conn.close()
 
 
 @router.get("/status")

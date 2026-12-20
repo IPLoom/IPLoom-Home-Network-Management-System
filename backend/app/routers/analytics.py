@@ -1142,3 +1142,109 @@ def get_security_risky_ports(page: int = Query(1, ge=1), limit: int = Query(10, 
         return { "items": items, "total": count, "page": page, "pages": (count + limit - 1) // limit }
     finally:
         conn.close()
+
+
+@router.get("/security/score")
+def get_security_health_score():
+    """Compute a deterministic 0–100 Network Health Score with prioritized remediation items."""
+    conn = get_connection()
+    try:
+        untrusted_online = int(conn.execute(
+            "SELECT COUNT(*) FROM devices WHERE status = 'online' AND is_trusted = FALSE"
+        ).fetchone()[0] or 0)
+        risky_ports = int(conn.execute(
+            "SELECT COUNT(*) FROM device_ports WHERE port IN (21, 23, 135, 139, 445, 3389)"
+        ).fetchone()[0] or 0)
+        port_drift_7d = int(conn.execute(
+            "SELECT COUNT(*) FROM notifications WHERE event_type = 'port_drift' AND created_at >= now() - INTERVAL '7 days'"
+        ).fetchone()[0] or 0)
+
+        stale_days = 20
+        try:
+            s_row = conn.execute("SELECT value FROM config WHERE key = 'stale_device_days'").fetchone()
+            if s_row and s_row[0] is not None and str(s_row[0]).strip() != "":
+                stale_days = max(0, int(str(s_row[0]).strip()))
+        except Exception:
+            pass
+        stale_count = 0
+        if stale_days > 0:
+            stale_count = int(conn.execute(
+                "SELECT COUNT(*) FROM devices WHERE status = 'offline' AND last_seen IS NOT NULL AND last_seen <= now() - (? * INTERVAL '1 day')",
+                [stale_days],
+            ).fetchone()[0] or 0)
+
+        down_monitors = 0
+        try:
+            down_monitors = int(conn.execute("""
+                SELECT COUNT(*) FROM (
+                    SELECT monitor_id, up,
+                           ROW_NUMBER() OVER (PARTITION BY monitor_id ORDER BY timestamp DESC) AS rn
+                    FROM service_monitor_history
+                ) t WHERE rn = 1 AND up = FALSE
+            """).fetchone()[0] or 0)
+        except Exception:
+            pass
+
+        score = 100
+        deductions = []
+
+        if untrusted_online > 0:
+            pen = min(25, untrusted_online * 5)
+            score -= pen
+            deductions.append({
+                "id": "untrusted_online",
+                "label": f"{untrusted_online} untrusted online device(s)",
+                "penalty": pen,
+                "severity": "medium",
+                "route": "/analytics?tab=security",
+            })
+        if risky_ports > 0:
+            pen = min(25, risky_ports * 6)
+            score -= pen
+            deductions.append({
+                "id": "risky_ports",
+                "label": f"{risky_ports} risky open port(s) exposed (Telnet/FTP/SMB/RDP)",
+                "penalty": pen,
+                "severity": "high",
+                "route": "/analytics?tab=security",
+            })
+        if port_drift_7d > 0:
+            pen = min(20, port_drift_7d * 10)
+            score -= pen
+            deductions.append({
+                "id": "port_drift",
+                "label": f"{port_drift_7d} port-drift event(s) in last 7 days",
+                "penalty": pen,
+                "severity": "high",
+                "route": "/logs?tab=connectivity",
+            })
+        if down_monitors > 0:
+            pen = min(20, down_monitors * 10)
+            score -= pen
+            deductions.append({
+                "id": "service_down",
+                "label": f"{down_monitors} monitored homelab service(s) down",
+                "penalty": pen,
+                "severity": "high",
+                "route": "/analytics?tab=traffic",
+            })
+        if stale_count > 0:
+            pen = min(10, stale_count * 2)
+            score -= pen
+            deductions.append({
+                "id": "stale_devices",
+                "label": f"{stale_count} stale offline device(s) (≥ {stale_days}d)",
+                "penalty": pen,
+                "severity": "low",
+                "route": "/devices/lifecycle?tab=stale",
+            })
+
+        score = max(0, min(100, score))
+        grade = "A" if score >= 90 else ("B" if score >= 75 else ("C" if score >= 60 else "D"))
+        return {
+            "score": score,
+            "grade": grade,
+            "deductions": deductions,
+        }
+    finally:
+        conn.close()
