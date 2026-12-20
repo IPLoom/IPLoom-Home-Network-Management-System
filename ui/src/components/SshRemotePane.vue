@@ -1,0 +1,474 @@
+<template>
+  <div
+    class="flex flex-col h-full min-h-0 bg-white dark:bg-slate-800/90 relative"
+    @dragover.prevent="dragging = true"
+    @dragleave.self="dragging = false"
+    @drop.prevent="onDrop"
+  >
+    <!-- Header & Operations Toolbar -->
+    <div class="px-2.5 py-1.5 border-b border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 min-w-0 flex-1">
+        <span class="px-1.5 py-0.5 rounded bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-[10px] font-bold uppercase tracking-wider shrink-0">
+          Target
+        </span>
+
+        <!-- Editable Path Bar or Breadcrumbs -->
+        <form v-if="editingPath" @submit.prevent="submitPath" class="flex items-center gap-1 flex-1 min-w-0">
+          <input ref="pathInput" v-model="pathDraft" type="text" aria-label="Remote path"
+            @keydown.esc="editingPath = false"
+            class="box-input h-6 !py-0 !px-2 !text-xs font-mono flex-1 min-w-0" />
+          <button type="submit" class="btn-primary h-6 !px-2 !text-[10px]">Go</button>
+          <button type="button" @click="editingPath = false" aria-label="Cancel path edit" class="op-btn"><X class="w-3 h-3" /></button>
+        </form>
+        <nav v-else class="flex items-center gap-0.5 text-xs font-mono text-slate-600 dark:text-slate-300 overflow-x-auto whitespace-nowrap flex-1 min-w-0" aria-label="Remote path">
+          <button type="button" @click="navigate('/')" class="px-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 font-semibold">/</button>
+          <template v-for="(seg, idx) in breadcrumbs" :key="seg.path">
+            <span class="text-slate-400">/</span>
+            <button type="button" @click="navigate(seg.path)"
+              class="px-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 truncate max-w-[110px]"
+              :class="idx === breadcrumbs.length - 1 ? 'font-semibold text-slate-900 dark:text-white' : ''">
+              {{ seg.name }}
+            </button>
+          </template>
+          <button type="button" @click="startPathEdit" aria-label="Edit path" v-tooltip="'Jump to path'" class="op-btn ml-0.5 shrink-0">
+            <Pencil class="w-3 h-3" />
+          </button>
+        </nav>
+      </div>
+
+      <div class="flex items-center gap-0.5 shrink-0">
+        <button type="button" @click="goUp" :disabled="cwd === '/'" aria-label="Parent folder" v-tooltip="'Up'" class="op-btn">
+          <CornerLeftUp class="w-3.5 h-3.5" />
+        </button>
+        <button type="button" @click="navigate('.')" aria-label="Home directory" v-tooltip="'Home'" class="op-btn">
+          <Home class="w-3.5 h-3.5" />
+        </button>
+        <button type="button" @click="showHidden = !showHidden" :aria-label="showHidden ? 'Hide dotfiles' : 'Show dotfiles'"
+          v-tooltip="showHidden ? 'Hide dotfiles' : 'Show dotfiles'" class="op-btn" :class="showHidden ? 'bg-slate-200 dark:bg-slate-700 text-slate-900 dark:text-white' : ''">
+          <component :is="showHidden ? Eye : EyeOff" class="w-3.5 h-3.5" />
+        </button>
+        <button type="button" @click="startPrompt('newfile')" aria-label="New file" v-tooltip="'New file'" class="op-btn">
+          <FilePlus class="w-3.5 h-3.5" />
+        </button>
+        <button type="button" @click="startPrompt('mkdir')" aria-label="New folder" v-tooltip="'New folder'" class="op-btn">
+          <FolderPlus class="w-3.5 h-3.5" />
+        </button>
+        <button type="button" @click="fileInput?.click()" aria-label="Upload files" v-tooltip="'Upload files'" class="op-btn">
+          <Upload class="w-3.5 h-3.5" />
+        </button>
+        <input ref="fileInput" type="file" multiple class="hidden" @change="onFilePick" />
+        <button type="button" @click="refresh" :disabled="loading" aria-label="Refresh remote files" v-tooltip="'Refresh'" class="op-btn">
+          <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Filter Bar -->
+    <div v-if="sessionId" class="px-2.5 py-1 border-b border-slate-100 dark:border-slate-700/60 flex items-center gap-2 shrink-0">
+      <div class="relative flex-1 min-w-0">
+        <Search class="w-3 h-3 text-slate-400 absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input v-model="filter" type="text" aria-label="Filter remote files" placeholder="Filter files…"
+          class="w-full h-6 pl-6 pr-6 bg-slate-50 dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-700/80 rounded text-[11px] text-slate-800 dark:text-slate-200 placeholder-slate-400 outline-none focus:border-slate-900 dark:focus:border-slate-300" />
+        <button v-if="filter" type="button" @click="filter = ''" aria-label="Clear filter"
+          class="absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-white">
+          <X class="w-3 h-3" />
+        </button>
+      </div>
+      <span class="text-[10px] font-mono text-slate-400 tabular-nums shrink-0">{{ visibleEntries.length }} items</span>
+    </div>
+
+    <!-- Inline Mkdir / New File / Rename / Chmod Prompt -->
+    <form v-if="promptMode" @submit.prevent="submitPrompt"
+      class="px-2.5 py-1.5 border-b border-slate-200/80 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-900/70 flex flex-wrap items-center gap-1.5 shrink-0">
+      <span class="text-[11px] font-semibold text-slate-500 uppercase shrink-0">{{ promptLabel }}</span>
+      <input ref="promptInput" v-model="promptValue" type="text"
+        :placeholder="promptMode === 'chmod' ? '0644' : 'name'"
+        class="box-input h-7 !py-0.5 !text-xs font-mono flex-1 min-w-[90px]" required />
+      <template v-if="promptMode === 'chmod'">
+        <button v-for="preset in ['644', '755', '600']" :key="preset" type="button" @click="promptValue = preset"
+          class="px-1.5 h-7 rounded border border-slate-200 dark:border-slate-700 text-[10px] font-mono text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700">
+          {{ preset }}
+        </button>
+      </template>
+      <button type="submit" class="btn-primary h-7 !px-2.5 !text-[11px]">OK</button>
+      <button type="button" @click="promptMode = null" class="pagination-btn h-7 !py-0 !px-2">Cancel</button>
+    </form>
+
+    <!-- Error Bar -->
+    <div v-if="error" role="alert"
+      class="px-2.5 py-1.5 bg-red-50 dark:bg-red-900/20 border-b border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 text-[11px] flex items-center justify-between gap-2 shrink-0">
+      <span class="truncate">{{ error }}</span>
+      <button type="button" @click="error = ''" aria-label="Dismiss error" class="p-0.5"><X class="w-3 h-3" /></button>
+    </div>
+
+    <!-- File List -->
+    <div class="flex-1 overflow-y-auto min-h-0">
+      <div v-if="!sessionId" class="p-6 text-center text-xs text-slate-400">Waiting for SSH session…</div>
+      <div v-else-if="loading && !entries.length" class="p-3 space-y-1.5">
+        <Skeleton v-for="i in 5" :key="i" height="1.75rem" borderRadius="6px" />
+      </div>
+      <div v-else-if="!visibleEntries.length" class="p-6 text-center text-xs text-slate-400">
+        {{ filter ? 'No matching files' : 'Empty directory' }}
+      </div>
+      <table v-else class="w-full text-left border-collapse">
+        <thead class="sticky top-0 bg-white dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700/70 z-10">
+          <tr class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            <th class="py-1.5 pl-2.5 pr-2">
+              <button type="button" @click="toggleSort('name')" class="inline-flex items-center gap-0.5 hover:text-slate-900 dark:hover:text-white">
+                Name <component :is="sortIcon('name')" class="w-3 h-3" />
+              </button>
+            </th>
+            <th class="py-1.5 px-2 text-right w-16">
+              <button type="button" @click="toggleSort('size')" class="inline-flex items-center gap-0.5 hover:text-slate-900 dark:hover:text-white">
+                Size <component :is="sortIcon('size')" class="w-3 h-3" />
+              </button>
+            </th>
+            <th class="py-1.5 px-2 hidden xl:table-cell w-24">Perms</th>
+            <th class="py-1.5 pl-1 pr-2.5 text-right w-32">Actions</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50 text-xs">
+          <tr v-for="e in visibleEntries" :key="e.path" class="hover-row group">
+            <td class="py-1.5 pl-2.5 pr-2 min-w-0">
+              <button v-if="e.is_dir" type="button" @click="navigate(e.path)"
+                class="flex items-center gap-1.5 text-left font-medium text-slate-900 dark:text-white hover:underline truncate max-w-full">
+                <Folder class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span class="truncate font-mono text-[12px]">{{ e.name }}</span>
+                <Link2 v-if="e.is_link" class="w-3 h-3 text-slate-400 shrink-0" v-tooltip="'Symlink'" />
+              </button>
+              <button v-else type="button" @dblclick="editingFile = e"
+                class="flex items-center gap-1.5 text-left text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white truncate max-w-full cursor-pointer"
+                title="Double-click to edit">
+                <FileText class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span class="truncate font-mono text-[12px]">{{ e.name }}</span>
+                <Link2 v-if="e.is_link" class="w-3 h-3 text-slate-400 shrink-0" v-tooltip="'Symlink'" />
+              </button>
+            </td>
+            <td class="py-1.5 px-2 text-right font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+              {{ e.is_dir ? '—' : formatBytes(e.size, 1) }}
+            </td>
+            <td class="py-1.5 px-2 hidden xl:table-cell font-mono text-[10px] text-slate-400 whitespace-nowrap">
+              {{ e.mode }}
+            </td>
+            <td class="py-1.5 pl-1 pr-2 text-right whitespace-nowrap">
+              <div class="inline-flex items-center gap-0.5">
+                <button v-if="!e.is_dir" type="button" @click="editingFile = e" :aria-label="`Edit ${e.name}`" v-tooltip="'Edit file'" class="op-btn">
+                  <FileCode class="w-3 h-3" />
+                </button>
+                <button v-if="!e.is_dir" type="button" @click="downloadEntry(e)" :aria-label="`Download ${e.name}`" v-tooltip="'Download'" class="op-btn">
+                  <Download class="w-3 h-3" />
+                </button>
+                <button type="button" @click="startPrompt('chmod', e)" :aria-label="`Permissions ${e.name}`" v-tooltip="'Permissions (chmod)'" class="op-btn">
+                  <Shield class="w-3 h-3" />
+                </button>
+                <button type="button" @click="startPrompt('rename', e)" :aria-label="`Rename ${e.name}`" v-tooltip="'Rename'" class="op-btn">
+                  <Pencil class="w-3 h-3" />
+                </button>
+                <button type="button" @click="copyPath(e.path)" :aria-label="`Copy path ${e.name}`" v-tooltip="'Copy path'" class="op-btn">
+                  <Copy class="w-3 h-3" />
+                </button>
+                <button type="button" @click="pendingDelete = e" :aria-label="`Delete ${e.name}`" v-tooltip="'Delete'"
+                  class="op-btn hover:!text-red-600 dark:hover:!text-red-400">
+                  <Trash2 class="w-3 h-3" />
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Transfer Status Strip -->
+    <div v-if="transfer" class="px-2.5 py-1.5 border-t border-slate-200/80 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-900/60 flex items-center gap-2 text-[11px] shrink-0">
+      <Loader2 class="w-3 h-3 animate-spin text-slate-500 shrink-0" />
+      <span class="truncate text-slate-700 dark:text-slate-300 font-mono flex-1">{{ transfer.label }}</span>
+      <span v-if="transfer.pct != null" class="font-mono font-semibold tabular-nums text-slate-900 dark:text-white">{{ transfer.pct }}%</span>
+    </div>
+
+    <!-- Drop Overlay -->
+    <div v-if="dragging"
+      class="absolute inset-0 z-20 bg-slate-900/10 dark:bg-white/10 backdrop-blur-[1px] border-2 border-dashed border-slate-900 dark:border-white rounded-lg flex items-center justify-center pointer-events-none">
+      <span class="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-lg">
+        Drop files to upload to {{ cwd }}
+      </span>
+    </div>
+
+    <SshFileEditorModal
+      :sessionId="sessionId"
+      :file="editingFile"
+      @close="editingFile = null"
+      @saved="refresh"
+    />
+
+    <ConfirmationModal
+      :isOpen="!!pendingDelete"
+      :title="`Delete ${pendingDelete?.is_dir ? 'folder' : 'file'}?`"
+      :message="pendingDelete ? `Permanently delete '${pendingDelete.name}' on the remote host?` : ''"
+      confirmText="Delete"
+      type="danger"
+      :loading="deleting"
+      @close="pendingDelete = null"
+      @confirm="confirmDelete"
+    />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, watch, nextTick } from 'vue'
+import Skeleton from 'primevue/skeleton'
+import ConfirmationModal from '@/components/ConfirmationModal.vue'
+import SshFileEditorModal from '@/components/SshFileEditorModal.vue'
+import {
+  CornerLeftUp, Home, RefreshCw, Eye, EyeOff, FolderPlus, FilePlus, Upload, Download,
+  Folder, FileText, FileCode, Pencil, Shield, Copy, Trash2, Loader2, X, Search, Link2,
+  ArrowUpDown, ChevronUp, ChevronDown
+} from 'lucide-vue-next'
+import api from '@/utils/api'
+import { formatBytes } from '@/utils/format'
+
+const props = defineProps({
+  sessionId: { type: String, default: '' },
+  saveToLocal: { type: Function, default: null }
+})
+
+const cwd = ref('.')
+const entries = ref([])
+const loading = ref(false)
+const error = ref('')
+const showHidden = ref(false)
+const filter = ref('')
+const sortBy = ref('name')
+const sortAsc = ref(true)
+const dragging = ref(false)
+const transfer = ref(null)
+const fileInput = ref(null)
+
+const editingPath = ref(false)
+const pathDraft = ref('')
+const pathInput = ref(null)
+
+const promptMode = ref(null) // 'mkdir' | 'newfile' | 'rename' | 'chmod'
+const promptTarget = ref(null)
+const promptValue = ref('')
+const promptInput = ref(null)
+
+const pendingDelete = ref(null)
+const deleting = ref(false)
+const editingFile = ref(null)
+
+const promptLabel = computed(() => ({
+  mkdir: 'New folder:',
+  newfile: 'New file:',
+  rename: 'Rename:',
+  chmod: `chmod (${promptTarget.value?.name || ''}):`
+}[promptMode.value] || ''))
+
+const toggleSort = (col) => {
+  if (sortBy.value === col) sortAsc.value = !sortAsc.value
+  else { sortBy.value = col; sortAsc.value = true }
+}
+const sortIcon = (col) => (sortBy.value !== col ? ArrowUpDown : sortAsc.value ? ChevronUp : ChevronDown)
+
+const visibleEntries = computed(() => {
+  const q = filter.value.trim().toLowerCase()
+  const list = entries.value.filter(e => {
+    if (!showHidden.value && e.name.startsWith('.')) return false
+    if (q && !e.name.toLowerCase().includes(q)) return false
+    return true
+  })
+  const dir = sortAsc.value ? 1 : -1
+  return [...list].sort((a, b) => {
+    if (a.is_dir !== b.is_dir) return a.is_dir ? -1 : 1
+    if (sortBy.value === 'size') return (a.size - b.size) * dir
+    return a.name.localeCompare(b.name) * dir
+  })
+})
+
+const breadcrumbs = computed(() => {
+  const parts = (cwd.value || '/').split('/').filter(Boolean)
+  let acc = ''
+  return parts.map(name => {
+    acc += '/' + name
+    return { name, path: acc }
+  })
+})
+
+const startPathEdit = async () => {
+  pathDraft.value = cwd.value
+  editingPath.value = true
+  await nextTick()
+  pathInput.value?.select()
+}
+
+const submitPath = () => {
+  const p = pathDraft.value.trim()
+  editingPath.value = false
+  if (p) navigate(p)
+}
+
+const navigate = async (path) => {
+  if (!props.sessionId) return
+  loading.value = true
+  error.value = ''
+  try {
+    const res = await api.get(`/ssh/sftp/${props.sessionId}/list`, { params: { path } })
+    cwd.value = res.data.cwd
+    entries.value = res.data.entries
+  } catch (e) {
+    error.value = e.response?.data?.detail || 'Failed to list directory'
+  } finally {
+    loading.value = false
+  }
+}
+
+const refresh = () => navigate(cwd.value)
+const goUp = () => {
+  if (cwd.value === '/') return
+  const parent = cwd.value.replace(/\/[^/]+$/, '') || '/'
+  navigate(parent)
+}
+
+const uploadFile = async (file) => {
+  if (!props.sessionId || !file) return
+  error.value = ''
+  transfer.value = { label: `Uploading ${file.name}…`, pct: 0 }
+  try {
+    const formData = new FormData()
+    formData.append('file', file)
+    await api.post(`/ssh/sftp/${props.sessionId}/upload`, formData, {
+      params: { path: cwd.value },
+      headers: { 'Content-Type': 'multipart/form-data' },
+      onUploadProgress: (ev) => {
+        if (ev.total) transfer.value = { label: `Uploading ${file.name}…`, pct: Math.round((ev.loaded * 100) / ev.total) }
+      }
+    })
+    await refresh()
+  } catch (e) {
+    error.value = e.response?.data?.detail || `Failed to upload ${file.name}`
+  } finally {
+    transfer.value = null
+  }
+}
+
+const onFilePick = async (ev) => {
+  const files = Array.from(ev.target.files || [])
+  ev.target.value = ''
+  for (const f of files) await uploadFile(f)
+}
+
+const onDrop = async (ev) => {
+  dragging.value = false
+  const files = Array.from(ev.dataTransfer?.files || [])
+  for (const f of files) await uploadFile(f)
+}
+
+const downloadEntry = async (entry) => {
+  if (!props.sessionId) return
+  error.value = ''
+  transfer.value = { label: `Downloading ${entry.name}…`, pct: null }
+  try {
+    const res = await api.get(`/ssh/sftp/${props.sessionId}/download`, {
+      params: { path: entry.path },
+      responseType: 'blob'
+    })
+    const savedDirectly = props.saveToLocal ? await props.saveToLocal(entry.name, res.data) : false
+    if (!savedDirectly) {
+      const url = URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = entry.name
+      a.click()
+      URL.revokeObjectURL(url)
+    }
+  } catch (e) {
+    error.value = e.response?.data?.detail || `Failed to download ${entry.name}`
+  } finally {
+    transfer.value = null
+  }
+}
+
+const startPrompt = async (mode, entry = null) => {
+  promptMode.value = mode
+  promptTarget.value = entry
+  promptValue.value = mode === 'rename' ? (entry?.name || '') : mode === 'chmod' ? '644' : ''
+  await nextTick()
+  promptInput.value?.focus()
+  promptInput.value?.select?.()
+}
+
+const submitPrompt = async () => {
+  const val = promptValue.value.trim()
+  if (!val || !props.sessionId) return
+  error.value = ''
+  try {
+    if (promptMode.value === 'chmod' && promptTarget.value) {
+      if (!/^0?[0-7]{3,4}$/.test(val)) {
+        error.value = 'Enter octal mode like 644 or 0755.'
+        return
+      }
+      await api.post(`/ssh/sftp/${props.sessionId}/chmod`, { path: promptTarget.value.path, mode: val })
+      promptMode.value = null
+      await refresh()
+      return
+    }
+    if (val.includes('/') || val === '.' || val === '..') {
+      error.value = 'Name cannot contain slashes or relative path segments.'
+      return
+    }
+    const base = cwd.value === '/' ? '' : cwd.value
+    if (promptMode.value === 'mkdir') {
+      await api.post(`/ssh/sftp/${props.sessionId}/mkdir`, { path: `${base}/${val}` })
+    } else if (promptMode.value === 'newfile') {
+      const formData = new FormData()
+      formData.append('file', new File([''], val, { type: 'text/plain' }))
+      await api.post(`/ssh/sftp/${props.sessionId}/upload`, formData, {
+        params: { path: cwd.value },
+        headers: { 'Content-Type': 'multipart/form-data' }
+      })
+      promptMode.value = null
+      await refresh()
+      editingFile.value = { name: val, path: `${base}/${val}`, size: 0 }
+      return
+    } else if (promptMode.value === 'rename' && promptTarget.value) {
+      await api.post(`/ssh/sftp/${props.sessionId}/rename`, {
+        old_path: promptTarget.value.path,
+        new_path: `${base}/${val}`
+      })
+    }
+    promptMode.value = null
+    await refresh()
+  } catch (e) {
+    error.value = e.response?.data?.detail || 'Operation failed'
+  }
+}
+
+const confirmDelete = async () => {
+  if (!pendingDelete.value || !props.sessionId) return
+  deleting.value = true
+  error.value = ''
+  try {
+    await api.delete(`/ssh/sftp/${props.sessionId}`, { params: { path: pendingDelete.value.path } })
+    pendingDelete.value = null
+    await refresh()
+  } catch (e) {
+    error.value = e.response?.data?.detail || 'Delete failed'
+  } finally {
+    deleting.value = false
+  }
+}
+
+const copyPath = (p) => navigator.clipboard?.writeText(p)
+
+watch(() => props.sessionId, (sid) => {
+  if (sid) navigate('.')
+  else { entries.value = []; cwd.value = '.' }
+}, { immediate: true })
+
+defineExpose({ uploadFile, refresh, cwd })
+</script>
+
+<style scoped>
+.op-btn {
+  @apply p-1 rounded hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
+}
+</style>

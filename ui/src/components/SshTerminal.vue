@@ -1,6 +1,6 @@
 <template>
   <div class="flex flex-col h-full min-h-0 bg-slate-50/50 dark:bg-slate-900/40">
-    <!-- Session toolbar -->
+    <!-- Session Toolbar (visible once connected/active) -->
     <div v-if="terminalActive"
       class="flex items-center justify-between gap-2 px-3 py-1.5 bg-white dark:bg-slate-800 border-b border-slate-200/80 dark:border-slate-700/80 shrink-0">
       <div class="flex items-center gap-2 min-w-0">
@@ -20,27 +20,48 @@
           {{ form.username }}@{{ host.ip }}:{{ host.port }}
         </span>
       </div>
-      <div class="flex items-center gap-1.5 shrink-0">
-        <button type="button" @click="copyText" aria-label="Copy screen text" v-tooltip="'Copy screen text'"
-          class="btn-action !p-1.5">
-          <component :is="copied ? Check : Copy" class="w-3.5 h-3.5" :class="{ 'text-emerald-500': copied }" />
-        </button>
-        <button type="button" @click="clearTerm" aria-label="Clear terminal" v-tooltip="'Clear terminal'"
-          class="btn-action !p-1.5">
-          <Trash2 class="w-3.5 h-3.5" />
-        </button>
-        <button v-if="!connected && !connecting" type="button" @click="resetToForm" aria-label="Reconnect"
-          v-tooltip="'Reconnect'" class="btn-action !p-1.5">
-          <RefreshCw class="w-3.5 h-3.5" />
-        </button>
-        <button v-else type="button" @click="disconnect" aria-label="Disconnect" v-tooltip="'Disconnect'"
-          class="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors">
-          <Power class="w-3.5 h-3.5" />
-        </button>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <!-- WinSCP-Style Layout Preset Switcher -->
+        <div v-if="sessionId" class="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-700"
+          role="group" aria-label="Workspace layout">
+          <button v-for="p in layoutPresets" :key="p.id" type="button"
+            @click="setLayout(p.id)"
+            :aria-label="p.label" v-tooltip="p.label"
+            class="p-1 rounded transition-colors"
+            :class="layout === p.id
+              ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm'
+              : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'">
+            <component :is="p.icon" class="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1">
+          <button type="button" @click="adjustFont(-1)" aria-label="Decrease terminal font size" v-tooltip="'Zoom out'"
+            class="btn-action !px-1.5 !py-1 text-[10px] font-mono font-bold">A-</button>
+          <button type="button" @click="adjustFont(1)" aria-label="Increase terminal font size" v-tooltip="'Zoom in'"
+            class="btn-action !px-1.5 !py-1 text-[10px] font-mono font-bold">A+</button>
+          <button type="button" @click="copyText" aria-label="Copy screen text" v-tooltip="'Copy screen text'"
+            class="btn-action !p-1.5">
+            <component :is="copied ? Check : Copy" class="w-3.5 h-3.5" :class="{ 'text-emerald-500': copied }" />
+          </button>
+          <button type="button" @click="clearTerm" aria-label="Clear terminal" v-tooltip="'Clear terminal'"
+            class="btn-action !p-1.5">
+            <Trash2 class="w-3.5 h-3.5" />
+          </button>
+          <button v-if="!connected && !connecting" type="button" @click="resetToForm" aria-label="Reconnect"
+            v-tooltip="'Reconnect'" class="btn-action !p-1.5">
+            <RefreshCw class="w-3.5 h-3.5" />
+          </button>
+          <button v-else type="button" @click="disconnect" aria-label="Disconnect" v-tooltip="'Disconnect'"
+            class="p-1.5 rounded-lg bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 hover:bg-red-100 dark:hover:bg-red-900/40 transition-colors">
+            <Power class="w-3.5 h-3.5" />
+          </button>
+        </div>
       </div>
     </div>
 
-    <!-- Connect form -->
+    <!-- Connect Form -->
     <div v-if="!terminalActive" class="flex-1 flex items-center justify-center p-6 overflow-y-auto">
       <form @submit.prevent="connect"
         class="w-full max-w-sm card-base !p-5 space-y-4">
@@ -124,38 +145,83 @@
       </form>
     </div>
 
-    <!-- Live Terminal Canvas (dark surface for ANSI legibility) -->
-    <div v-show="terminalActive" class="flex-1 min-h-0 p-3 bg-slate-950 relative">
-      <div ref="termEl" class="h-full w-full custom-terminal"></div>
+    <!-- Active Workspace: Terminal + Rearrangeable & Resizable SFTP Panes -->
+    <div v-show="terminalActive" ref="workspaceEl" class="flex-1 min-h-0 flex relative"
+      :class="[effectiveLayout === 'bottom' ? 'flex-col' : 'flex-row', draggingSplit ? 'select-none' : '']">
 
-      <!-- TOFU Host-Key Verification Overlay -->
-      <div v-if="hostKeyPrompt" class="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-6">
-        <div class="w-full max-w-md p-5 rounded-lg border bg-white dark:bg-slate-900 shadow-2xl space-y-3"
-          :class="hostKeyPrompt.status === 'mismatch' ? 'border-red-500/60' : 'border-amber-500/50'">
-          <h4 class="text-sm font-bold" :class="hostKeyPrompt.status === 'mismatch' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'">
-            {{ hostKeyPrompt.status === 'mismatch' ? 'WARNING: Host Key Changed!' : 'Verify SSH Host Key' }}
-          </h4>
-          <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            <template v-if="hostKeyPrompt.status === 'mismatch'">
-              The host key for <span class="font-mono font-semibold text-slate-900 dark:text-white">{{ hostKeyPrompt.host }}</span> has changed. This could indicate a reinstall or a MITM attack.
-            </template>
-            <template v-else>
-              First connection to <span class="font-mono font-semibold text-slate-900 dark:text-white">{{ hostKeyPrompt.host }}</span>. Confirm the fingerprint before trusting:
-            </template>
-          </p>
-          <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-[11px] break-all space-y-1">
-            <div class="text-slate-500">Type: <span class="text-slate-900 dark:text-slate-200">{{ hostKeyPrompt.key_type }}</span></div>
-            <div class="text-slate-500">Fingerprint: <span class="text-slate-900 dark:text-white font-semibold">{{ hostKeyPrompt.fingerprint }}</span></div>
-            <div v-if="hostKeyPrompt.expected_fingerprint" class="text-red-600 dark:text-red-400">Previous: {{ hostKeyPrompt.expected_fingerprint }}</div>
+      <!-- Terminal Pane -->
+      <div v-show="effectiveLayout !== 'files'"
+        class="min-w-0 min-h-0 p-3 bg-slate-950 relative"
+        :class="effectiveLayout === 'bottom' ? 'order-3' : 'order-1'"
+        :style="terminalPaneStyle">
+        <div ref="termEl" class="h-full w-full custom-terminal"></div>
+
+        <!-- TOFU Host-Key Verification Overlay -->
+        <div v-if="hostKeyPrompt" class="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-6">
+          <div class="w-full max-w-md p-5 rounded-lg border bg-white dark:bg-slate-900 shadow-2xl space-y-3"
+            :class="hostKeyPrompt.status === 'mismatch' ? 'border-red-500/60' : 'border-amber-500/50'">
+            <h4 class="text-sm font-bold" :class="hostKeyPrompt.status === 'mismatch' ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400'">
+              {{ hostKeyPrompt.status === 'mismatch' ? 'WARNING: Host Key Changed!' : 'Verify SSH Host Key' }}
+            </h4>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              <template v-if="hostKeyPrompt.status === 'mismatch'">
+                The host key for <span class="font-mono font-semibold text-slate-900 dark:text-white">{{ hostKeyPrompt.host }}</span> has changed. This could indicate a reinstall or a MITM attack.
+              </template>
+              <template v-else>
+                First connection to <span class="font-mono font-semibold text-slate-900 dark:text-white">{{ hostKeyPrompt.host }}</span>. Confirm the fingerprint before trusting:
+              </template>
+            </p>
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 font-mono text-[11px] break-all space-y-1">
+              <div class="text-slate-500">Type: <span class="text-slate-900 dark:text-slate-200">{{ hostKeyPrompt.key_type }}</span></div>
+              <div class="text-slate-500">Fingerprint: <span class="text-slate-900 dark:text-white font-semibold">{{ hostKeyPrompt.fingerprint }}</span></div>
+              <div v-if="hostKeyPrompt.expected_fingerprint" class="text-red-600 dark:text-red-400">Previous: {{ hostKeyPrompt.expected_fingerprint }}</div>
+            </div>
+            <div class="flex justify-end gap-2 pt-1">
+              <button type="button" @click="respondHostKey(false)" class="pagination-btn">Reject</button>
+              <button type="button" @click="respondHostKey(true)"
+                class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors"
+                :class="hostKeyPrompt.status === 'mismatch' ? 'bg-red-600 hover:bg-red-700 text-white' : 'btn-primary'">
+                Trust &amp; Connect
+              </button>
+            </div>
           </div>
-          <div class="flex justify-end gap-2 pt-1">
-            <button type="button" @click="respondHostKey(false)" class="pagination-btn">Reject</button>
-            <button type="button" @click="respondHostKey(true)"
-              class="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors"
-              :class="hostKeyPrompt.status === 'mismatch' ? 'bg-red-600 hover:bg-red-700 text-white' : 'btn-primary'">
-              Trust &amp; Connect
-            </button>
-          </div>
+        </div>
+      </div>
+
+      <!-- Main Splitter (Terminal <-> Files) -->
+      <div v-if="sessionId && (effectiveLayout === 'side' || effectiveLayout === 'bottom')"
+        role="separator"
+        :aria-orientation="effectiveLayout === 'side' ? 'vertical' : 'horizontal'"
+        title="Drag to resize (double-click to reset)"
+        @pointerdown="startDrag('main', $event)"
+        @dblclick="resetSplit('main')"
+        class="order-2 shrink-0 bg-slate-200 dark:bg-slate-700 hover:bg-slate-400 dark:hover:bg-slate-500 transition-colors z-10"
+        :class="effectiveLayout === 'side' ? 'w-1.5 cursor-col-resize' : 'h-1.5 cursor-row-resize'">
+      </div>
+
+      <!-- SFTP Dual Panes (Target + Local) -->
+      <div v-if="sessionId && effectiveLayout !== 'terminal'"
+        ref="filesEl"
+        class="min-w-0 min-h-0 flex"
+        :class="[effectiveLayout === 'side' ? 'order-3 flex-col' : 'order-1 flex-row']"
+        :style="filesContainerStyle">
+        <div class="min-w-0 min-h-0" :class="effectiveLayout === 'side' ? 'order-1' : 'order-3'" :style="remotePaneStyle">
+          <SshRemotePane ref="remotePaneRef" :sessionId="sessionId" :saveToLocal="saveToLocal" />
+        </div>
+
+        <!-- Files Splitter (Target <-> Local) -->
+        <div
+          role="separator"
+          :aria-orientation="effectiveLayout === 'side' ? 'horizontal' : 'vertical'"
+          title="Drag to resize (double-click to reset)"
+          @pointerdown="startDrag('files', $event)"
+          @dblclick="resetSplit('files')"
+          class="order-2 shrink-0 bg-slate-200 dark:bg-slate-700 hover:bg-slate-400 dark:hover:bg-slate-500 transition-colors z-10"
+          :class="effectiveLayout === 'side' ? 'h-1.5 cursor-row-resize' : 'w-1.5 cursor-col-resize'">
+        </div>
+
+        <div class="min-w-0 min-h-0 flex-1" :class="effectiveLayout === 'side' ? 'order-3' : 'order-1'">
+          <SshLocalPane ref="localPaneRef" @upload="onLocalUpload" />
         </div>
       </div>
     </div>
@@ -169,8 +235,13 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import { Terminal } from '@xterm/xterm'
 import { FitAddon } from '@xterm/addon-fit'
 import '@xterm/xterm/css/xterm.css'
-import { Loader2, Copy, Check, Trash2, Power, RefreshCw, Eye, EyeOff, Terminal as TerminalIcon } from 'lucide-vue-next'
+import {
+  Loader2, Copy, Check, Trash2, Power, RefreshCw, Eye, EyeOff,
+  Terminal as TerminalIcon, Columns2, Rows2, FolderKanban
+} from 'lucide-vue-next'
 import api from '@/utils/api'
+import SshRemotePane from '@/components/SshRemotePane.vue'
+import SshLocalPane from '@/components/SshLocalPane.vue'
 
 const props = defineProps({
   host: { type: Object, required: true }, // { ip, port, name, profile }
@@ -178,6 +249,20 @@ const props = defineProps({
   active: { type: Boolean, default: false }
 })
 const emit = defineEmits(['status', 'manage-keys', 'saved'])
+
+const layoutPresets = [
+  { id: 'side', label: 'Side Split (Terminal left, Target/Local right)', icon: Columns2 },
+  { id: 'bottom', label: 'WinSCP Split (Dual files top, Terminal bottom)', icon: Rows2 },
+  { id: 'terminal', label: 'Terminal Only', icon: TerminalIcon },
+  { id: 'files', label: 'Files Only (Dual Pane)', icon: FolderKanban }
+]
+const layout = ref(localStorage.getItem('sshLayoutPreset') || 'side')
+const setLayout = async (id) => {
+  layout.value = id
+  localStorage.setItem('sshLayoutPreset', id)
+  await nextTick()
+  setTimeout(doFit, 50)
+}
 
 const uid = Math.random().toString(36).slice(2, 8)
 const profile = props.host.profile
@@ -199,23 +284,111 @@ const showPw = ref(false)
 const connecting = ref(false)
 const connected = ref(false)
 const terminalActive = ref(false)
+const sessionId = ref('')
 const error = ref('')
 const copied = ref(false)
 const hostKeyPrompt = ref(null)
 const termEl = ref(null)
+const workspaceEl = ref(null)
+const filesEl = ref(null)
+const remotePaneRef = ref(null)
+const localPaneRef = ref(null)
+
+// Before session_ready, show full terminal so TOFU & connect output are clear
+const effectiveLayout = computed(() => (sessionId.value ? layout.value : 'terminal'))
+
+// Draggable splitter percentages (clamped 20..80, persisted in localStorage)
+const mainSplit = ref(Number(localStorage.getItem('sshMainSplit')) || 52)
+const filesSplit = ref(Number(localStorage.getItem('sshFilesSplit')) || 55)
+const draggingSplit = ref(null)
+
+const terminalPaneStyle = computed(() => {
+  if (effectiveLayout.value === 'side') return { width: `${mainSplit.value}%` }
+  if (effectiveLayout.value === 'bottom') return { height: `${100 - mainSplit.value}%` }
+  return { flex: '1 1 0%' }
+})
+
+const filesContainerStyle = computed(() => {
+  if (effectiveLayout.value === 'side') return { flex: '1 1 0%' }
+  if (effectiveLayout.value === 'bottom') return { height: `${mainSplit.value}%` }
+  return { flex: '1 1 0%' }
+})
+
+const remotePaneStyle = computed(() => {
+  if (effectiveLayout.value === 'side') return { height: `${filesSplit.value}%` }
+  return { width: `${100 - filesSplit.value}%` }
+})
+
+const resetSplit = (kind) => {
+  if (kind === 'main') { mainSplit.value = 50; localStorage.setItem('sshMainSplit', '50') }
+  else { filesSplit.value = 50; localStorage.setItem('sshFilesSplit', '50') }
+}
+
+const startDrag = (kind, ev) => {
+  ev.preventDefault()
+  draggingSplit.value = kind
+  const onMove = (e) => {
+    const el = kind === 'main' ? workspaceEl.value : filesEl.value
+    if (!el) return
+    const rect = el.getBoundingClientRect()
+    const horizontal = (kind === 'main' && effectiveLayout.value === 'side') || (kind === 'files' && effectiveLayout.value !== 'side')
+    const raw = horizontal
+      ? ((e.clientX - rect.left) / rect.width) * 100
+      : ((e.clientY - rect.top) / rect.height) * 100
+    const clamped = Math.round(Math.max(20, Math.min(80, raw)))
+    if (kind === 'main') {
+      mainSplit.value = clamped
+      localStorage.setItem('sshMainSplit', String(clamped))
+    } else {
+      filesSplit.value = clamped
+      localStorage.setItem('sshFilesSplit', String(clamped))
+    }
+  }
+  const onUp = () => {
+    draggingSplit.value = null
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+    doFit()
+  }
+  window.addEventListener('pointermove', onMove)
+  window.addEventListener('pointerup', onUp)
+}
+
+const onLocalUpload = (file) => remotePaneRef.value?.uploadFile(file)
+const saveToLocal = (name, blob) => localPaneRef.value?.saveBlob?.(name, blob) ?? false
 
 let term = null
 let fit = null
 let ws = null
+let resizeObs = null
+let lastSize = ''
+
+const sendResize = () => {
+  if (!term || !ws || ws.readyState !== WebSocket.OPEN || !connected.value) return
+  const key = `${term.cols}x${term.rows}`
+  if (key === lastSize) return
+  lastSize = key
+  ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }))
+}
 
 const setStatus = () => emit('status', connecting.value ? 'connecting' : connected.value ? 'online' : terminalActive.value ? 'offline' : 'idle')
 watch([connecting, connected, terminalActive], setStatus)
+
+const fontSize = ref(Number(localStorage.getItem('sshFontSize')) || 13)
+const adjustFont = (delta) => {
+  fontSize.value = Math.max(10, Math.min(20, fontSize.value + delta))
+  localStorage.setItem('sshFontSize', String(fontSize.value))
+  if (term) {
+    term.options.fontSize = fontSize.value
+    doFit()
+  }
+}
 
 const initTerm = () => {
   if (term) return
   term = new Terminal({
     cursorBlink: true,
-    fontSize: 13,
+    fontSize: fontSize.value,
     fontFamily: 'Fira Code, JetBrains Mono, Menlo, Monaco, "Courier New", monospace',
     theme: { background: '#020617', foreground: '#e2e8f0', cursor: '#f8fafc', cursorAccent: '#020617', selectionBackground: 'rgba(248,250,252,0.25)' },
     allowProposedApi: true
@@ -229,7 +402,14 @@ const initTerm = () => {
   })
 }
 
-const doFit = () => { if (fit && props.active && terminalActive.value) fit.fit() }
+const doFit = () => {
+  if (fit && props.active && terminalActive.value && effectiveLayout.value !== 'files') {
+    try {
+      fit.fit()
+      sendResize()
+    } catch { /* ignore hidden container */ }
+  }
+}
 
 const connect = async () => {
   error.value = ''
@@ -259,6 +439,7 @@ const connect = async () => {
 
   connecting.value = true
   terminalActive.value = true
+  sessionId.value = ''
   await nextTick()
   initTerm()
   term.write(`\x1b[33mConnecting to ${props.host.ip}:${props.host.port}...\x1b[0m\r\n`)
@@ -273,9 +454,18 @@ const connect = async () => {
       try {
         const msg = JSON.parse(text)
         if (msg?.type === 'host_key_verify') { hostKeyPrompt.value = msg; return }
+        if (msg?.type === 'session_ready' && msg.session_id) {
+          sessionId.value = msg.session_id
+          nextTick(() => setTimeout(doFit, 60))
+          return
+        }
       } catch { /* plain terminal text */ }
     }
-    if (text.includes('*** Connected to')) { hostKeyPrompt.value = null; connected.value = true; connecting.value = false }
+    if (text.includes('*** Connected to')) {
+      hostKeyPrompt.value = null; connected.value = true; connecting.value = false
+      lastSize = ''
+      nextTick(() => doFit())
+    }
     else if (text.includes('*** Connection Failed ***')) { hostKeyPrompt.value = null; connected.value = false; connecting.value = false }
     if (ev.data instanceof Blob) {
       const r = new FileReader()
@@ -285,7 +475,7 @@ const connect = async () => {
   }
   ws.onclose = (e) => {
     term?.write(`\r\n\x1b[31m*** Connection Closed (${e.code}) ***\x1b[0m\r\n`)
-    hostKeyPrompt.value = null; connected.value = false; connecting.value = false
+    hostKeyPrompt.value = null; connected.value = false; connecting.value = false; sessionId.value = ''
   }
   ws.onerror = () => { term?.write('\r\n\x1b[31m*** WebSocket Error ***\x1b[0m\r\n'); connecting.value = false }
 }
@@ -294,8 +484,8 @@ const respondHostKey = (accept) => {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'host_key_response', accept }))
   hostKeyPrompt.value = null
 }
-const disconnect = () => { ws?.close(); connected.value = false }
-const resetToForm = () => { ws?.close(); terminalActive.value = false; connected.value = false; connecting.value = false; term?.clear() }
+const disconnect = () => { ws?.close(); connected.value = false; sessionId.value = '' }
+const resetToForm = () => { ws?.close(); terminalActive.value = false; connected.value = false; connecting.value = false; sessionId.value = ''; term?.clear() }
 const clearTerm = () => { term?.clear(); term?.focus() }
 const copyText = () => {
   if (!term) return
@@ -304,8 +494,19 @@ const copyText = () => {
 }
 
 watch(() => props.active, async (a) => { if (a) { await nextTick(); doFit(); term?.focus() } })
-onMounted(() => window.addEventListener('resize', doFit))
-onBeforeUnmount(() => { window.removeEventListener('resize', doFit); ws?.close(); term?.dispose() })
+onMounted(() => {
+  window.addEventListener('resize', doFit)
+  if (typeof ResizeObserver !== 'undefined' && termEl.value) {
+    resizeObs = new ResizeObserver(() => doFit())
+    resizeObs.observe(termEl.value)
+  }
+})
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', doFit)
+  resizeObs?.disconnect()
+  ws?.close()
+  term?.dispose()
+})
 </script>
 
 <style scoped>

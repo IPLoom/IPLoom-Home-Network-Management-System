@@ -1,0 +1,219 @@
+<template>
+  <div
+    class="flex flex-col h-full min-h-0 bg-white dark:bg-slate-800/90 relative"
+    @dragover.prevent="dragging = true"
+    @dragleave.self="dragging = false"
+    @drop.prevent="onDrop"
+  >
+    <!-- Header & Operations Toolbar -->
+    <div class="px-2.5 py-1.5 border-b border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-900/50 flex items-center justify-between gap-2 shrink-0">
+      <div class="flex items-center gap-1.5 min-w-0">
+        <span class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold uppercase tracking-wider shrink-0">
+          Local
+        </span>
+        <span class="text-xs font-mono text-slate-600 dark:text-slate-300 truncate">
+          {{ stack.length ? stack.map(d => d.name).join('/') : 'Client PC' }}
+        </span>
+      </div>
+
+      <div class="flex items-center gap-0.5 shrink-0">
+        <button v-if="fsApiSupported" type="button" @click="pickFolder" aria-label="Open local folder" v-tooltip="'Open local folder'" class="op-btn">
+          <FolderOpen class="w-3.5 h-3.5" />
+        </button>
+        <button v-if="stack.length > 1" type="button" @click="goUp" aria-label="Parent local folder" v-tooltip="'Up'" class="op-btn">
+          <CornerLeftUp class="w-3.5 h-3.5" />
+        </button>
+        <button v-if="stack.length" type="button" @click="readCurrentDir" aria-label="Refresh local folder" v-tooltip="'Refresh'" class="op-btn">
+          <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
+        </button>
+        <button type="button" @click="fileInput?.click()" aria-label="Pick files to upload" v-tooltip="'Upload files to Target'" class="op-btn">
+          <Upload class="w-3.5 h-3.5" />
+        </button>
+        <input ref="fileInput" type="file" multiple class="hidden" @change="onFilePick" />
+      </div>
+    </div>
+
+    <div v-if="error" role="alert"
+      class="px-2.5 py-1.5 bg-red-50 dark:bg-red-900/20 border-b border-red-200 dark:border-red-800/50 text-red-600 dark:text-red-400 text-[11px] flex items-center justify-between gap-2 shrink-0">
+      <span class="truncate">{{ error }}</span>
+      <button type="button" @click="error = ''" aria-label="Dismiss error" class="p-0.5"><X class="w-3 h-3" /></button>
+    </div>
+
+    <!-- Body -->
+    <div class="flex-1 overflow-y-auto min-h-0">
+      <!-- Local Folder Browser (File System Access API) -->
+      <template v-if="stack.length">
+        <div v-if="!entries.length" class="p-6 text-center text-xs text-slate-400">Empty local folder</div>
+        <table v-else class="w-full text-left border-collapse">
+          <thead class="sticky top-0 bg-white dark:bg-slate-800 border-b border-slate-100 dark:border-slate-700/70 z-10">
+            <tr class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              <th class="py-1.5 pl-2.5 pr-2">Name</th>
+              <th class="py-1.5 px-2 text-right w-16">Size</th>
+              <th class="py-1.5 pl-1 pr-2.5 text-right w-16">Send</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50 text-xs">
+            <tr v-for="e in entries" :key="e.name" class="hover-row">
+              <td class="py-1.5 pl-2.5 pr-2 min-w-0">
+                <button v-if="e.kind === 'directory'" type="button" @click="enterDir(e.handle)"
+                  class="flex items-center gap-1.5 text-left font-medium text-slate-900 dark:text-white hover:underline truncate max-w-full">
+                  <Folder class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                  <span class="truncate font-mono text-[12px]">{{ e.name }}</span>
+                </button>
+                <div v-else class="flex items-center gap-1.5 text-slate-700 dark:text-slate-300 truncate">
+                  <FileText class="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span class="truncate font-mono text-[12px]">{{ e.name }}</span>
+                </div>
+              </td>
+              <td class="py-1.5 px-2 text-right font-mono text-[11px] text-slate-500 tabular-nums whitespace-nowrap">
+                {{ e.kind === 'directory' ? '—' : formatBytes(e.size, 1) }}
+              </td>
+              <td class="py-1.5 pl-1 pr-2 text-right whitespace-nowrap">
+                <button v-if="e.kind === 'file'" type="button" @click="sendFile(e.handle)"
+                  :aria-label="`Upload ${e.name} to target`" v-tooltip="'Upload to Target'" class="op-btn">
+                  <Upload class="w-3.5 h-3.5" />
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </template>
+
+      <!-- Empty / Dropzone Fallback -->
+      <div v-else class="h-full flex flex-col items-center justify-center p-4 text-center gap-2.5">
+        <div class="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-700/60 flex items-center justify-center text-slate-500 dark:text-slate-400">
+          <HardDrive class="w-4 h-4" />
+        </div>
+        <div class="space-y-0.5">
+          <p class="text-xs font-semibold text-slate-900 dark:text-white">Local Files</p>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400 max-w-[240px]">
+            {{ fsApiSupported
+              ? 'Open a local folder to browse & sync directly, or drop files here to upload.'
+              : 'Drop files here or pick files to upload to the remote Target directory.' }}
+          </p>
+        </div>
+        <div class="flex flex-wrap items-center justify-center gap-2">
+          <button v-if="fsApiSupported" type="button" @click="pickFolder" class="btn-primary h-8 !text-xs">
+            <FolderOpen class="w-3.5 h-3.5" /> Open Local Folder
+          </button>
+          <button type="button" @click="fileInput?.click()" class="pagination-btn h-8 flex items-center gap-1.5">
+            <Upload class="w-3.5 h-3.5" /> Pick Files
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Drop Overlay -->
+    <div v-if="dragging"
+      class="absolute inset-0 z-20 bg-slate-900/10 dark:bg-white/10 backdrop-blur-[1px] border-2 border-dashed border-slate-900 dark:border-white rounded-lg flex items-center justify-center pointer-events-none">
+      <span class="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold shadow-lg">
+        Drop files to upload to Target
+      </span>
+    </div>
+  </div>
+</template>
+
+<script setup>
+import { ref } from 'vue'
+import { FolderOpen, CornerLeftUp, RefreshCw, Upload, Folder, FileText, HardDrive, X } from 'lucide-vue-next'
+import { formatBytes } from '@/utils/format'
+
+const emit = defineEmits(['upload'])
+
+const fsApiSupported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'
+const stack = ref([]) // Array of FileSystemDirectoryHandle
+const entries = ref([])
+const loading = ref(false)
+const error = ref('')
+const dragging = ref(false)
+const fileInput = ref(null)
+
+const readCurrentDir = async () => {
+  const dir = stack.value[stack.value.length - 1]
+  if (!dir) return
+  loading.value = true
+  error.value = ''
+  try {
+    const list = []
+    for await (const handle of dir.values()) {
+      let size = 0
+      if (handle.kind === 'file') {
+        try { size = (await handle.getFile()).size } catch { size = 0 }
+      }
+      list.push({ name: handle.name, kind: handle.kind, size, handle })
+    }
+    list.sort((a, b) => (a.kind !== b.kind ? (a.kind === 'directory' ? -1 : 1) : a.name.localeCompare(b.name)))
+    entries.value = list
+  } catch (e) {
+    error.value = e?.message || 'Failed to read local directory'
+  } finally {
+    loading.value = false
+  }
+}
+
+const pickFolder = async () => {
+  error.value = ''
+  try {
+    const dir = await window.showDirectoryPicker({ mode: 'readwrite' })
+    stack.value = [dir]
+    await readCurrentDir()
+  } catch (e) {
+    if (e?.name !== 'AbortError') error.value = e?.message || 'Could not open local folder'
+  }
+}
+
+const enterDir = async (handle) => {
+  stack.value = [...stack.value, handle]
+  await readCurrentDir()
+}
+
+const goUp = async () => {
+  if (stack.value.length <= 1) return
+  stack.value = stack.value.slice(0, -1)
+  await readCurrentDir()
+}
+
+const sendFile = async (handle) => {
+  try {
+    const file = await handle.getFile()
+    emit('upload', file)
+  } catch (e) {
+    error.value = e?.message || 'Failed to read file'
+  }
+}
+
+const onFilePick = (ev) => {
+  const files = Array.from(ev.target.files || [])
+  ev.target.value = ''
+  files.forEach(f => emit('upload', f))
+}
+
+const onDrop = (ev) => {
+  dragging.value = false
+  Array.from(ev.dataTransfer?.files || []).forEach(f => emit('upload', f))
+}
+
+// Save a downloaded Blob directly into the open local folder (returns true if saved)
+const saveBlob = async (filename, blob) => {
+  const dir = stack.value[stack.value.length - 1]
+  if (!dir) return false
+  try {
+    const fh = await dir.getFileHandle(filename, { create: true })
+    const writable = await fh.createWritable()
+    await writable.write(blob)
+    await writable.close()
+    await readCurrentDir()
+    return true
+  } catch {
+    return false
+  }
+}
+
+defineExpose({ saveBlob })
+</script>
+
+<style scoped>
+.op-btn {
+  @apply p-1 rounded hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-40;
+}
+</style>

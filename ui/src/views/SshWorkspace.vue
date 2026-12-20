@@ -5,16 +5,24 @@
         <h1 class="text-xl font-semibold text-slate-900 dark:text-white leading-tight">SSH</h1>
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Multi-session terminals with saved credentials and SSH keys</p>
       </div>
-      <button type="button" @click="keysOpen = true" class="btn-action !px-3 h-8 flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">
-        <KeyRound class="w-3.5 h-3.5" /> SSH Keys
-      </button>
+      <div class="flex items-center gap-1.5">
+        <button type="button" @click="hostsVisible = !hostsVisible"
+          :aria-label="hostsVisible ? 'Hide hosts panel' : 'Show hosts panel'"
+          class="btn-action !px-2.5 h-8 flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">
+          <PanelLeft class="w-3.5 h-3.5" />
+          <span class="hidden sm:inline">{{ hostsVisible ? 'Hide Hosts' : 'Show Hosts' }}</span>
+        </button>
+        <button type="button" @click="keysOpen = true" class="btn-action !px-3 h-8 flex items-center gap-1.5 text-xs font-medium text-slate-700 dark:text-slate-200">
+          <KeyRound class="w-3.5 h-3.5" /> SSH Keys
+        </button>
+      </div>
     </div>
 
     <ErrorBanner :message="loadError" @retry="loadAll" />
 
     <div class="flex-1 min-h-0 flex flex-col md:flex-row gap-3">
       <!-- Candidates Sidebar -->
-      <aside class="md:w-72 shrink-0 content-panel flex flex-col max-h-60 md:max-h-none">
+      <aside v-show="hostsVisible" class="md:w-72 shrink-0 content-panel flex flex-col max-h-60 md:max-h-none">
         <div class="p-3 border-b border-slate-200/80 dark:border-slate-700/80 space-y-2">
           <div class="relative">
             <Search class="absolute left-3 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400" />
@@ -35,8 +43,8 @@
             <p class="text-xs font-medium text-slate-600 dark:text-slate-300">No SSH hosts found</p>
             <p class="text-[11px] text-slate-400">Devices with port 22 open or saved credentials appear here.</p>
           </li>
-          <li v-for="c in filtered" :key="c.ip + ':' + c.port">
-            <button type="button" @click="openHost(c)" class="w-full text-left px-3 py-2.5 hover-row flex items-center gap-2.5">
+          <li v-for="c in filtered" :key="c.ip + ':' + c.port" class="group flex items-center hover-row">
+            <button type="button" @click="openHost(c)" class="flex-1 min-w-0 text-left px-3 py-2.5 flex items-center gap-2.5">
               <span class="h-2 w-2 rounded-full shrink-0" :class="c.status === 'online' ? 'bg-emerald-500' : 'bg-slate-400'"></span>
               <span class="min-w-0 flex-1">
                 <span class="block text-[13px] font-medium text-slate-900 dark:text-white truncate">{{ c.name }}</span>
@@ -48,6 +56,11 @@
                 class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-900 text-white dark:bg-white dark:text-slate-900 tabular-nums">
                 {{ sessionCount(c) }}
               </span>
+            </button>
+            <button v-if="c.profile" type="button" @click="forgetProfile(c.profile.id)"
+              :aria-label="`Forget saved credentials for ${c.name}`" v-tooltip="'Forget saved credentials'"
+              class="mr-2 p-1 rounded text-slate-400 hover:text-red-600 hover:bg-red-500/10 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity shrink-0">
+              <Trash2 class="w-3.5 h-3.5" />
             </button>
           </li>
         </ul>
@@ -183,7 +196,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Dialog from 'primevue/dialog'
 import Skeleton from 'primevue/skeleton'
-import { Search, Plus, X, KeyRound, Lock, Trash2, Terminal as TerminalIcon } from 'lucide-vue-next'
+import { Search, Plus, X, KeyRound, Lock, Trash2, Terminal as TerminalIcon, PanelLeft } from 'lucide-vue-next'
 import api from '@/utils/api'
 import ErrorBanner from '@/components/ErrorBanner.vue'
 import SshTerminal from '@/components/SshTerminal.vue'
@@ -201,6 +214,7 @@ const custom = reactive({ ip: '', port: 22 })
 const tabs = ref([])
 const activeId = ref(null)
 const keysOpen = ref(false)
+const hostsVisible = ref(true)
 const keyForm = reactive({ name: '', private_key: '', passphrase: '', certificate: '' })
 const keyError = ref('')
 const savingKey = ref(false)
@@ -266,6 +280,10 @@ const addKey = async () => {
 const removeKey = async (k) => {
   try { await api.delete(`/ssh/keys/${k.id}`); await loadKeys() }
   catch (e) { keyError.value = e.response?.data?.detail || 'Failed to delete key' }
+}
+const forgetProfile = async (profileId) => {
+  try { await api.delete(`/ssh/profiles/${profileId}`); await loadCandidates() }
+  catch { loadError.value = 'Failed to remove saved credentials.' }
 }
 
 onMounted(async () => {
