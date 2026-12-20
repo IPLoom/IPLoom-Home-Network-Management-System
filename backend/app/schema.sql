@@ -293,6 +293,14 @@ CREATE TABLE IF NOT EXISTS ssh_profiles (
     UNIQUE (ip, port)
 );
 
+-- ssh_snippets: user-saved quick shell commands for the SSH workspace
+CREATE TABLE IF NOT EXISTS ssh_snippets (
+    id          TEXT PRIMARY KEY,
+    name        TEXT NOT NULL,
+    command     TEXT NOT NULL,
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- Additional indexes (idx_devices_mac_unique & idx_vpn_nodes_device_id are created in migrate_db() after legacy upgrade/dedup)
 CREATE INDEX IF NOT EXISTS idx_traffic_hourly_hour ON device_traffic_hourly(hour);
 CREATE INDEX IF NOT EXISTS idx_wifi_hourly_hour ON wifi_signal_hourly(hour);

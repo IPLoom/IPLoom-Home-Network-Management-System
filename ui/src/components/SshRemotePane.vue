@@ -12,13 +12,31 @@
           Target
         </span>
 
-        <!-- Editable Path Bar or Breadcrumbs -->
-        <form v-if="editingPath" @submit.prevent="submitPath" class="flex items-center gap-1 flex-1 min-w-0">
-          <input ref="pathInput" v-model="pathDraft" type="text" aria-label="Remote path"
-            @keydown.esc="editingPath = false"
+        <!-- Editable Path Bar with Autocomplete or Breadcrumbs -->
+        <form v-if="editingPath" @submit.prevent="submitPath" class="relative flex items-center gap-1 flex-1 min-w-0">
+          <input ref="pathInput" v-model="pathDraft" type="text" aria-label="Remote path" autocomplete="off"
+            @input="onPathInput"
+            @keydown.tab.prevent="acceptPathSuggestion"
+            @keydown.down.prevent="movePathIdx(1)"
+            @keydown.up.prevent="movePathIdx(-1)"
+            @keydown.esc="closePathEdit"
             class="box-input h-6 !py-0 !px-2 !text-xs font-mono flex-1 min-w-0" />
           <button type="submit" class="btn-primary h-6 !px-2 !text-[10px]">Go</button>
-          <button type="button" @click="editingPath = false" aria-label="Cancel path edit" class="op-btn"><X class="w-3 h-3" /></button>
+          <button type="button" @click="closePathEdit" aria-label="Cancel path edit" class="op-btn"><X class="w-3 h-3" /></button>
+
+          <!-- Path Autocomplete Dropdown -->
+          <div v-if="pathSuggestions.length"
+            class="absolute left-0 right-12 top-full mt-1 z-30 max-h-48 overflow-y-auto rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl py-1 text-xs font-mono">
+            <button v-for="(s, idx) in pathSuggestions" :key="s.path" type="button"
+              @mousedown.prevent="pickSuggestion(s)"
+              class="w-full px-2.5 py-1 text-left flex items-center gap-1.5 transition-colors"
+              :class="idx === pathSugIdx
+                ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60'">
+              <Folder class="w-3 h-3 text-amber-500 shrink-0" />
+              <span class="truncate">{{ s.path }}</span>
+            </button>
+          </div>
         </form>
         <nav v-else class="flex items-center gap-0.5 text-xs font-mono text-slate-600 dark:text-slate-300 overflow-x-auto whitespace-nowrap flex-1 min-w-0" aria-label="Remote path">
           <button type="button" @click="navigate('/')" class="px-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 font-semibold">/</button>
@@ -102,7 +120,7 @@
     </div>
 
     <!-- File List -->
-    <div class="flex-1 overflow-y-auto min-h-0">
+    <div class="flex-1 overflow-y-auto min-h-0" @contextmenu.prevent="openCtx($event, null)">
       <div v-if="!sessionId" class="p-6 text-center text-xs text-slate-400">Waiting for SSH session…</div>
       <div v-else-if="loading && !entries.length" class="p-3 space-y-1.5">
         <Skeleton v-for="i in 5" :key="i" height="1.75rem" borderRadius="6px" />
@@ -128,7 +146,7 @@
           </tr>
         </thead>
         <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50 text-xs">
-          <tr v-for="e in visibleEntries" :key="e.path" class="hover-row group">
+          <tr v-for="e in visibleEntries" :key="e.path" class="hover-row group" @contextmenu.prevent.stop="openCtx($event, e)">
             <td class="py-1.5 pl-2.5 pr-2 min-w-0">
               <button v-if="e.is_dir" type="button" @click="navigate(e.path)"
                 class="flex items-center gap-1.5 text-left font-medium text-slate-900 dark:text-white hover:underline truncate max-w-full">
@@ -193,6 +211,55 @@
       </span>
     </div>
 
+    <!-- Right-Click Context Menu -->
+    <div v-if="ctx.open" v-click-outside="closeCtx"
+      :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }"
+      role="menu"
+      class="fixed z-50 w-48 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl py-1 text-xs">
+      <template v-if="ctx.entry">
+        <button v-if="ctx.entry.is_dir" type="button" role="menuitem" @click="navigate(ctx.entry.path); closeCtx()" class="ctx-item">
+          <Folder class="w-3.5 h-3.5 text-amber-500" /> <span>Open Folder</span>
+        </button>
+        <template v-else>
+          <button type="button" role="menuitem" @click="editingFile = ctx.entry; closeCtx()" class="ctx-item">
+            <FileCode class="w-3.5 h-3.5 text-slate-400" /> <span>Edit File</span>
+          </button>
+          <button type="button" role="menuitem" @click="downloadEntry(ctx.entry); closeCtx()" class="ctx-item">
+            <Download class="w-3.5 h-3.5 text-slate-400" /> <span>Download</span>
+          </button>
+        </template>
+        <button type="button" role="menuitem" @click="startPrompt('chmod', ctx.entry); closeCtx()" class="ctx-item">
+          <Shield class="w-3.5 h-3.5 text-slate-400" /> <span>Permissions (chmod)</span>
+        </button>
+        <button type="button" role="menuitem" @click="startPrompt('rename', ctx.entry); closeCtx()" class="ctx-item">
+          <Pencil class="w-3.5 h-3.5 text-slate-400" /> <span>Rename</span>
+        </button>
+        <button type="button" role="menuitem" @click="copyPath(ctx.entry.path); closeCtx()" class="ctx-item">
+          <Copy class="w-3.5 h-3.5 text-slate-400" /> <span>Copy Path</span>
+        </button>
+        <div class="my-1 border-t border-slate-100 dark:border-slate-700/70"></div>
+        <button type="button" role="menuitem" @click="pendingDelete = ctx.entry; closeCtx()"
+          class="ctx-item !text-red-600 dark:!text-red-400 hover:!bg-red-50 dark:hover:!bg-red-900/20">
+          <Trash2 class="w-3.5 h-3.5" /> <span>Delete</span>
+        </button>
+      </template>
+      <template v-else>
+        <button type="button" role="menuitem" @click="startPrompt('newfile'); closeCtx()" class="ctx-item">
+          <FilePlus class="w-3.5 h-3.5 text-slate-400" /> <span>New File</span>
+        </button>
+        <button type="button" role="menuitem" @click="startPrompt('mkdir'); closeCtx()" class="ctx-item">
+          <FolderPlus class="w-3.5 h-3.5 text-slate-400" /> <span>New Folder</span>
+        </button>
+        <button type="button" role="menuitem" @click="fileInput?.click(); closeCtx()" class="ctx-item">
+          <Upload class="w-3.5 h-3.5 text-slate-400" /> <span>Upload Files</span>
+        </button>
+        <div class="my-1 border-t border-slate-100 dark:border-slate-700/70"></div>
+        <button type="button" role="menuitem" @click="refresh(); closeCtx()" class="ctx-item">
+          <RefreshCw class="w-3.5 h-3.5 text-slate-400" /> <span>Refresh</span>
+        </button>
+      </template>
+    </div>
+
     <SshFileEditorModal
       :sessionId="sessionId"
       :file="editingFile"
@@ -246,6 +313,10 @@ const fileInput = ref(null)
 const editingPath = ref(false)
 const pathDraft = ref('')
 const pathInput = ref(null)
+const pathSuggestions = ref([])
+const pathSugIdx = ref(0)
+const dirCache = new Map()
+let pathTimer = null
 
 const promptMode = ref(null) // 'mkdir' | 'newfile' | 'rename' | 'chmod'
 const promptTarget = ref(null)
@@ -255,6 +326,18 @@ const promptInput = ref(null)
 const pendingDelete = ref(null)
 const deleting = ref(false)
 const editingFile = ref(null)
+const ctx = ref({ open: false, x: 0, y: 0, entry: null })
+
+const openCtx = (ev, entry) => {
+  if (!props.sessionId) return
+  ctx.value = {
+    open: true,
+    x: Math.min(ev.clientX, window.innerWidth - 200),
+    y: Math.min(ev.clientY, window.innerHeight - 240),
+    entry
+  }
+}
+const closeCtx = () => { ctx.value.open = false }
 
 const promptLabel = computed(() => ({
   mkdir: 'New folder:',
@@ -294,15 +377,72 @@ const breadcrumbs = computed(() => {
 })
 
 const startPathEdit = async () => {
-  pathDraft.value = cwd.value
+  pathDraft.value = cwd.value === '/' ? '/' : cwd.value + '/'
   editingPath.value = true
+  pathSuggestions.value = []
+  pathSugIdx.value = 0
   await nextTick()
-  pathInput.value?.select()
+  pathInput.value?.focus()
+  onPathInput()
+}
+
+const closePathEdit = () => {
+  editingPath.value = false
+  pathSuggestions.value = []
+}
+
+const fetchDirsFor = async (parentDir) => {
+  if (dirCache.has(parentDir)) return dirCache.get(parentDir)
+  try {
+    const res = await api.get(`/ssh/sftp/${props.sessionId}/list`, { params: { path: parentDir } })
+    const dirs = (res.data.entries || []).filter(e => e.is_dir)
+    dirCache.set(parentDir, dirs)
+    return dirs
+  } catch {
+    return []
+  }
+}
+
+const onPathInput = () => {
+  if (pathTimer) clearTimeout(pathTimer)
+  pathTimer = setTimeout(async () => {
+    const raw = pathDraft.value.trim()
+    if (!raw || !raw.startsWith('/') || !props.sessionId) {
+      pathSuggestions.value = []
+      return
+    }
+    const lastSlash = raw.lastIndexOf('/')
+    const parent = lastSlash <= 0 ? '/' : raw.slice(0, lastSlash)
+    const prefix = raw.slice(lastSlash + 1).toLowerCase()
+    const dirs = await fetchDirsFor(parent)
+    pathSuggestions.value = dirs
+      .filter(d => d.name.toLowerCase().startsWith(prefix))
+      .slice(0, 12)
+    pathSugIdx.value = 0
+  }, 150)
+}
+
+const movePathIdx = (delta) => {
+  const n = pathSuggestions.value.length
+  if (!n) return
+  pathSugIdx.value = (pathSugIdx.value + delta + n) % n
+}
+
+const acceptPathSuggestion = () => {
+  const sel = pathSuggestions.value[pathSugIdx.value]
+  if (!sel) return
+  pathDraft.value = sel.path === '/' ? '/' : sel.path + '/'
+  onPathInput()
+}
+
+const pickSuggestion = (s) => {
+  closePathEdit()
+  navigate(s.path)
 }
 
 const submitPath = () => {
   const p = pathDraft.value.trim()
-  editingPath.value = false
+  closePathEdit()
   if (p) navigate(p)
 }
 
@@ -470,5 +610,8 @@ defineExpose({ uploadFile, refresh, cwd })
 <style scoped>
 .op-btn {
   @apply p-1 rounded hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed;
+}
+.ctx-item {
+  @apply w-full px-3 py-1.5 flex items-center gap-2 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors;
 }
 </style>

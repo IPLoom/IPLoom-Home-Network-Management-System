@@ -30,6 +30,11 @@ class ProfileIn(BaseModel):
     key_id: Optional[str] = None
 
 
+class SnippetIn(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    command: str = Field(min_length=1, max_length=1024)
+
+
 def _ssh_port_from(open_ports) -> Optional[int]:
     """Return the SSH port found in a device's open_ports JSON, else None."""
     if isinstance(open_ports, str):
@@ -180,6 +185,44 @@ def delete_profile(profile_id: str):
     conn = get_connection()
     try:
         conn.execute("DELETE FROM ssh_profiles WHERE id = ?", [profile_id])
+        commit()
+    finally:
+        conn.close()
+    return {"status": "success"}
+
+
+@router.get("/snippets")
+def list_snippets():
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT id, name, command, created_at FROM ssh_snippets ORDER BY created_at DESC"
+        ).fetchall()
+        return [{"id": r[0], "name": r[1], "command": r[2], "created_at": r[3]} for r in rows]
+    finally:
+        conn.close()
+
+
+@router.post("/snippets")
+def create_snippet(body: SnippetIn):
+    sid = str(uuid.uuid4())
+    conn = get_connection()
+    try:
+        conn.execute(
+            "INSERT INTO ssh_snippets (id, name, command) VALUES (?, ?, ?)",
+            [sid, body.name.strip(), body.command.strip()],
+        )
+        commit()
+    finally:
+        conn.close()
+    return {"id": sid, "name": body.name.strip(), "command": body.command.strip()}
+
+
+@router.delete("/snippets/{snippet_id}")
+def delete_snippet(snippet_id: str):
+    conn = get_connection()
+    try:
+        conn.execute("DELETE FROM ssh_snippets WHERE id = ?", [snippet_id])
         commit()
     finally:
         conn.close()

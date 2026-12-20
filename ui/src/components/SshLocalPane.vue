@@ -40,7 +40,7 @@
     </div>
 
     <!-- Body -->
-    <div class="flex-1 overflow-y-auto min-h-0">
+    <div class="flex-1 overflow-y-auto min-h-0" @contextmenu.prevent="openCtx($event, null)">
       <!-- Local Folder Browser (File System Access API) -->
       <template v-if="stack.length">
         <div v-if="!entries.length" class="p-6 text-center text-xs text-slate-400">Empty local folder</div>
@@ -53,7 +53,7 @@
             </tr>
           </thead>
           <tbody class="divide-y divide-slate-100 dark:divide-slate-700/50 text-xs">
-            <tr v-for="e in entries" :key="e.name" class="hover-row">
+            <tr v-for="e in entries" :key="e.name" class="hover-row" @contextmenu.prevent.stop="openCtx($event, e)">
               <td class="py-1.5 pl-2.5 pr-2 min-w-0">
                 <button v-if="e.kind === 'directory'" type="button" @click="enterDir(e.handle)"
                   class="flex items-center gap-1.5 text-left font-medium text-slate-900 dark:text-white hover:underline truncate max-w-full">
@@ -103,6 +103,32 @@
       </div>
     </div>
 
+    <!-- Right-Click Context Menu -->
+    <div v-if="ctx.open" v-click-outside="closeCtx"
+      :style="{ left: ctx.x + 'px', top: ctx.y + 'px' }"
+      role="menu"
+      class="fixed z-50 w-48 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl py-1 text-xs">
+      <template v-if="ctx.entry">
+        <button v-if="ctx.entry.kind === 'directory'" type="button" role="menuitem" @click="enterDir(ctx.entry.handle); closeCtx()" class="ctx-item">
+          <Folder class="w-3.5 h-3.5 text-amber-500" /> <span>Open Folder</span>
+        </button>
+        <button v-else type="button" role="menuitem" @click="sendFile(ctx.entry.handle); closeCtx()" class="ctx-item">
+          <Upload class="w-3.5 h-3.5 text-slate-400" /> <span>Upload to Target</span>
+        </button>
+      </template>
+      <template v-else>
+        <button v-if="fsApiSupported" type="button" role="menuitem" @click="pickFolder(); closeCtx()" class="ctx-item">
+          <FolderOpen class="w-3.5 h-3.5 text-slate-400" /> <span>Open Local Folder</span>
+        </button>
+        <button type="button" role="menuitem" @click="fileInput?.click(); closeCtx()" class="ctx-item">
+          <Upload class="w-3.5 h-3.5 text-slate-400" /> <span>Pick Files to Upload</span>
+        </button>
+        <button v-if="stack.length" type="button" role="menuitem" @click="readCurrentDir(); closeCtx()" class="ctx-item">
+          <RefreshCw class="w-3.5 h-3.5 text-slate-400" /> <span>Refresh</span>
+        </button>
+      </template>
+    </div>
+
     <!-- Drop Overlay -->
     <div v-if="dragging"
       class="absolute inset-0 z-20 bg-slate-900/10 dark:bg-white/10 backdrop-blur-[1px] border-2 border-dashed border-slate-900 dark:border-white rounded-lg flex items-center justify-center pointer-events-none">
@@ -127,6 +153,17 @@ const loading = ref(false)
 const error = ref('')
 const dragging = ref(false)
 const fileInput = ref(null)
+const ctx = ref({ open: false, x: 0, y: 0, entry: null })
+
+const openCtx = (ev, entry) => {
+  ctx.value = {
+    open: true,
+    x: Math.min(ev.clientX, window.innerWidth - 200),
+    y: Math.min(ev.clientY, window.innerHeight - 160),
+    entry
+  }
+}
+const closeCtx = () => { ctx.value.open = false }
 
 const readCurrentDir = async () => {
   const dir = stack.value[stack.value.length - 1]
@@ -215,5 +252,8 @@ defineExpose({ saveBlob })
 <style scoped>
 .op-btn {
   @apply p-1 rounded hover:bg-slate-200/80 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors disabled:opacity-40;
+}
+.ctx-item {
+  @apply w-full px-3 py-1.5 flex items-center gap-2 text-left text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors;
 }
 </style>

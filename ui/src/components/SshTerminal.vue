@@ -37,18 +37,6 @@
         </div>
 
         <div class="flex items-center gap-1">
-          <button type="button" @click="adjustFont(-1)" aria-label="Decrease terminal font size" v-tooltip="'Zoom out'"
-            class="btn-action !px-1.5 !py-1 text-[10px] font-mono font-bold">A-</button>
-          <button type="button" @click="adjustFont(1)" aria-label="Increase terminal font size" v-tooltip="'Zoom in'"
-            class="btn-action !px-1.5 !py-1 text-[10px] font-mono font-bold">A+</button>
-          <button type="button" @click="copyText" aria-label="Copy screen text" v-tooltip="'Copy screen text'"
-            class="btn-action !p-1.5">
-            <component :is="copied ? Check : Copy" class="w-3.5 h-3.5" :class="{ 'text-emerald-500': copied }" />
-          </button>
-          <button type="button" @click="clearTerm" aria-label="Clear terminal" v-tooltip="'Clear terminal'"
-            class="btn-action !p-1.5">
-            <Trash2 class="w-3.5 h-3.5" />
-          </button>
           <button v-if="!connected && !connecting" type="button" @click="resetToForm" aria-label="Reconnect"
             v-tooltip="'Reconnect'" class="btn-action !p-1.5">
             <RefreshCw class="w-3.5 h-3.5" />
@@ -151,10 +139,44 @@
 
       <!-- Terminal Pane -->
       <div v-show="effectiveLayout !== 'files'"
-        class="min-w-0 min-h-0 p-3 bg-slate-950 relative"
+        class="min-w-0 min-h-0 flex flex-col bg-slate-950 relative"
         :class="effectiveLayout === 'bottom' ? 'order-3' : 'order-1'"
-        :style="terminalPaneStyle">
-        <div ref="termEl" class="h-full w-full custom-terminal"></div>
+        :style="terminalPaneStyle"
+        @contextmenu.prevent="openCtxMenu">
+        <!-- Terminal Pane Header Bar (matches Target/Local headers) -->
+        <div class="px-2.5 py-1.5 border-b border-slate-800 bg-slate-900/90 flex items-center justify-between gap-2 shrink-0">
+          <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 text-[10px] font-bold uppercase tracking-wider">
+            Terminal
+          </span>
+          <div class="flex items-center gap-0.5">
+            <button type="button" @click="adjustFont(-1)" aria-label="Decrease terminal font size" v-tooltip="'Zoom out'"
+              class="term-op-btn px-1.5 text-[10px] font-mono font-bold">A-</button>
+            <button type="button" @click="adjustFont(1)" aria-label="Increase terminal font size" v-tooltip="'Zoom in'"
+              class="term-op-btn px-1.5 text-[10px] font-mono font-bold">A+</button>
+            <button type="button" @click="copyText" aria-label="Copy screen text" v-tooltip="'Copy screen text'"
+              class="term-op-btn">
+              <component :is="copied ? Check : Copy" class="w-3.5 h-3.5" :class="{ 'text-emerald-400': copied }" />
+            </button>
+            <button type="button" @click="clearTerm" aria-label="Clear terminal" v-tooltip="'Clear terminal'"
+              class="term-op-btn">
+              <Trash2 class="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+
+        <div class="flex-1 min-h-0 p-3 relative">
+          <div ref="termEl" class="h-full w-full custom-terminal"></div>
+        </div>
+
+        <!-- Terminal Right-Click Context Menu (with Quick Commands fan-out) -->
+        <SshTerminalContextMenu
+          ref="ctxMenuRef"
+          :connected="connected"
+          @copy="copySelection"
+          @paste="pasteClipboard"
+          @clear="clearTerm"
+          @insert="insertSnippet"
+        />
 
         <!-- TOFU Host-Key Verification Overlay -->
         <div v-if="hostKeyPrompt" class="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/80 backdrop-blur-sm p-6">
@@ -242,6 +264,7 @@ import {
 import api from '@/utils/api'
 import SshRemotePane from '@/components/SshRemotePane.vue'
 import SshLocalPane from '@/components/SshLocalPane.vue'
+import SshTerminalContextMenu from '@/components/SshTerminalContextMenu.vue'
 
 const props = defineProps({
   host: { type: Object, required: true }, // { ip, port, name, profile }
@@ -487,6 +510,30 @@ const respondHostKey = (accept) => {
 const disconnect = () => { ws?.close(); connected.value = false; sessionId.value = '' }
 const resetToForm = () => { ws?.close(); terminalActive.value = false; connected.value = false; connecting.value = false; sessionId.value = ''; term?.clear() }
 const clearTerm = () => { term?.clear(); term?.focus() }
+const insertSnippet = (cmd) => {
+  if (ws && ws.readyState === WebSocket.OPEN && connected.value) {
+    ws.send(cmd)
+    term?.focus()
+  }
+}
+
+const ctxMenuRef = ref(null)
+const openCtxMenu = (ev) => ctxMenuRef.value?.show(ev, term?.getSelection() || '')
+
+const copySelection = () => {
+  const sel = term?.getSelection()
+  if (sel) navigator.clipboard?.writeText(sel)
+  term?.focus()
+}
+
+const pasteClipboard = async () => {
+  if (!ws || ws.readyState !== WebSocket.OPEN || !connected.value) return
+  try {
+    const text = await navigator.clipboard.readText()
+    if (text) ws.send(text)
+  } catch { /* clipboard permission denied */ }
+  term?.focus()
+}
 const copyText = () => {
   if (!term) return
   term.selectAll(); const t = term.getSelection(); term.clearSelection()
@@ -510,6 +557,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.term-op-btn {
+  @apply p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors;
+}
 .custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar { width: 8px; height: 8px; }
 .custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar-track { background: #020617; }
 .custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
