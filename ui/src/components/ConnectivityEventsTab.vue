@@ -614,7 +614,13 @@ const chartOptions = computed(() => ({
     forceNiceScale: true,
     labels: { style: { colors: '#94a3b8', fontSize: '9px', fontWeight: 600 } }
   },
-  grid: { borderColor: 'rgba(148, 163, 184, 0.1)', strokeDashArray: 6, padding: { left: 10, right: 10 } },
+  grid: {
+    borderColor: isDark.value ? 'rgba(148, 163, 184, 0.18)' : 'rgba(148, 163, 184, 0.35)',
+    strokeDashArray: 4,
+    xaxis: { lines: { show: true } },
+    yaxis: { lines: { show: true } },
+    padding: { left: 10, right: 10 }
+  },
   tooltip: { theme: isDark.value ? 'dark' : 'light', x: { format: 'HH:mm' } },
   dataLabels: { enabled: false },
   legend: {

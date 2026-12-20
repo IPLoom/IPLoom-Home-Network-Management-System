@@ -639,7 +639,12 @@ const trafficChartOptions = computed(() => ({
     gradient: { opacityFrom: 0.4, opacityTo: 0.05 }
   },
   dataLabels: { enabled: false },
-  grid: { borderColor: isDark.value ? 'rgba(148, 163, 184, 0.08)' : 'rgba(148, 163, 184, 0.15)', strokeDashArray: 4 },
+  grid: {
+    borderColor: isDark.value ? 'rgba(148, 163, 184, 0.18)' : 'rgba(148, 163, 184, 0.35)',
+    strokeDashArray: 4,
+    xaxis: { lines: { show: true } },
+    yaxis: { lines: { show: true } }
+  },
   tooltip: {
     theme: isDark.value ? 'dark' : 'light',
     x: { format: 'HH:mm' },

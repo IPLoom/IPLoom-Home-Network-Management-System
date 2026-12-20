@@ -515,15 +515,39 @@
 
             </div>
 
-            <!-- Loading State -->
-            <div v-else class="h-96 flex items-center justify-center">
-                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+            <!-- Loading State (Skeletons matching KPI + Chart layout) -->
+            <div v-else class="space-y-6">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div v-for="i in 4" :key="i" class="card-base space-y-3">
+                        <div class="flex items-center justify-between">
+                            <Skeleton width="2.25rem" height="2.25rem" borderRadius="8px" />
+                            <Skeleton width="4.5rem" height="1.25rem" borderRadius="6px" />
+                        </div>
+                        <Skeleton width="60%" height="2rem" borderRadius="6px" />
+                        <Skeleton width="45%" height="0.75rem" borderRadius="4px" />
+                    </div>
+                </div>
+                <div class="card-base !p-6 space-y-4">
+                    <Skeleton width="10rem" height="1.25rem" borderRadius="6px" />
+                    <Skeleton width="100%" height="320px" borderRadius="8px" />
+                </div>
             </div>
         </div>
 
         <div v-else-if="currentView === 'security'">
-            <div v-if="loading" class="h-96 flex items-center justify-center">
-                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-700 dark:border-slate-300"></div>
+            <div v-if="loading" class="space-y-4">
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div v-for="i in 4" :key="i" class="card-stat space-y-2.5">
+                        <Skeleton width="55%" height="0.85rem" borderRadius="4px" />
+                        <Skeleton width="35%" height="1.75rem" borderRadius="6px" />
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <div v-for="i in 2" :key="i" class="card-base !p-5 space-y-3">
+                        <Skeleton width="40%" height="1.1rem" borderRadius="6px" />
+                        <Skeleton width="100%" height="12rem" borderRadius="8px" />
+                    </div>
+                </div>
             </div>
             <div v-else class="space-y-4">
                 <!-- Security KPIs (Monochrome Standard) -->
@@ -815,6 +839,7 @@ import {
     CheckCircle, Unlock, Lock, Clock
 } from 'lucide-vue-next'
 import { formatBytes } from '@/utils/format'
+import Skeleton from 'primevue/skeleton'
 import DnsHealthPanel from '@/components/analytics/DnsHealthPanel.vue'
 import DnsAnomaliesPanel from '@/components/analytics/DnsAnomaliesPanel.vue'
 import DnsRootDomainsTable from '@/components/analytics/DnsRootDomainsTable.vue'
@@ -1119,8 +1144,10 @@ const commonOptions = computed(() => ({
         }
     },
     grid: {
-        borderColor: isDark.value ? 'rgba(148, 163, 184, 0.08)' : 'rgba(148, 163, 184, 0.15)',
+        borderColor: isDark.value ? 'rgba(148, 163, 184, 0.18)' : 'rgba(148, 163, 184, 0.35)',
         strokeDashArray: 4,
+        xaxis: { lines: { show: true } },
+        yaxis: { lines: { show: true } },
         padding: { top: 0, right: 0, bottom: 0, left: 10 }
     },
     colors: ['#10b981', '#3b82f6', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899'],

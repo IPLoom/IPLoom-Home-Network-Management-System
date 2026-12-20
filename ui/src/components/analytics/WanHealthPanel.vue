@@ -114,7 +114,12 @@ const chartOptions = computed(() => ({
             formatter: (v) => `${Math.round(v)}ms`,
         },
     },
-    grid: { borderColor: isDark.value ? '#1e293b' : '#f1f5f9', strokeDashArray: 3 },
+    grid: {
+        borderColor: isDark.value ? 'rgba(148, 163, 184, 0.18)' : 'rgba(148, 163, 184, 0.35)',
+        strokeDashArray: 4,
+        xaxis: { lines: { show: true } },
+        yaxis: { lines: { show: true } },
+    },
     legend: { position: 'top', horizontalAlign: 'right', fontSize: '11px', labels: { colors: isDark.value ? '#cbd5e1' : '#475569' } },
     tooltip: { theme: isDark.value ? 'dark' : 'light', x: { format: 'HH:mm' } },
 }))

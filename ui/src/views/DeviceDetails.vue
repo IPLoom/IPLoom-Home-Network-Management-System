@@ -1852,8 +1852,10 @@ const chartOptions = computed(() => ({
     tickAmount: 1
   },
   grid: {
-    borderColor: 'rgba(148, 163, 184, 0.05)',
-    strokeDashArray: 6,
+    borderColor: isDark.value ? 'rgba(148, 163, 184, 0.18)' : 'rgba(148, 163, 184, 0.35)',
+    strokeDashArray: 4,
+    xaxis: { lines: { show: true } },
+    yaxis: { lines: { show: true } },
     padding: { left: 0, right: 0 }
   },
   tooltip: {
@@ -1959,8 +1961,10 @@ const trafficChartOptions = computed(() => ({
     },
   },
   grid: {
-    borderColor: 'rgba(148, 163, 184, 0.05)',
+    borderColor: isDark.value ? 'rgba(148, 163, 184, 0.18)' : 'rgba(148, 163, 184, 0.35)',
     strokeDashArray: 4,
+    xaxis: { lines: { show: true } },
+    yaxis: { lines: { show: true } },
   },
   dataLabels: { enabled: false },
   stroke: { curve: 'smooth', width: 2 },
