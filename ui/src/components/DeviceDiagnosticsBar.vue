@@ -25,6 +25,13 @@
       <span>SNMP</span>
     </button>
 
+    <!-- Port Check & DNS Diff Button -->
+    <button type="button" @click="showToolsModal = true" :disabled="!ip"
+      class="h-8 px-2.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium inline-flex items-center gap-1.5 transition-colors disabled:opacity-50"
+      v-tooltip="'TCP Port Check & Local vs Upstream DNS Diff'">
+      <span>Ports / DNS</span>
+    </button>
+
     <span v-if="wolStatus"
       class="px-2 py-1 rounded-lg text-[11px] font-medium bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
       {{ wolStatus }}
@@ -192,6 +199,46 @@
                 <span class="text-slate-400">Port {{ mp.bridge_port }}</span>
               </div>
             </div>
+          </div>
+        </div>
+      </div>
+    </Dialog>
+    <!-- Port Check & DNS Diff Modal -->
+    <Dialog v-model:visible="showToolsModal" modal :draggable="false"
+      :style="{ width: '36rem', maxWidth: '94vw' }"
+      :header="`Diagnostics · ${ip}`">
+      <div class="space-y-5 text-xs">
+        <!-- Quick TCP Port Check -->
+        <div class="space-y-2">
+          <div class="font-semibold text-slate-900 dark:text-white">Quick TCP Port Check</div>
+          <form @submit.prevent="runPortCheck" class="flex gap-2">
+            <input v-model="portListInput" type="text" placeholder="22, 80, 443, 8123" class="box-input h-8 !text-xs font-mono flex-1" />
+            <button type="submit" :disabled="portChecking" class="btn-primary h-8 !px-3 !text-xs">
+              {{ portChecking ? 'Checking…' : 'Check' }}
+            </button>
+          </form>
+          <div v-if="portResults.length" class="flex flex-wrap gap-1.5 pt-1">
+            <span v-for="r in portResults" :key="r.port"
+              class="px-2 py-0.5 rounded font-mono text-[11px] font-semibold"
+              :class="r.open ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-400'">
+              :{{ r.port }} {{ r.open ? `OPEN (${r.latency_ms}ms)` : 'closed' }}
+            </span>
+          </div>
+        </div>
+
+        <!-- Local vs Upstream DNS Diff -->
+        <div class="space-y-2 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+          <div class="font-semibold text-slate-900 dark:text-white">DNS Lookup Diff (Local vs 1.1.1.1)</div>
+          <form @submit.prevent="runDnsDiff" class="flex gap-2">
+            <input v-model="dnsDomainInput" type="text" placeholder="example.com" class="box-input h-8 !text-xs font-mono flex-1" />
+            <button type="submit" :disabled="dnsChecking" class="btn-primary h-8 !px-3 !text-xs">
+              {{ dnsChecking ? 'Looking up…' : 'Lookup' }}
+            </button>
+          </form>
+          <div v-if="dnsResult" class="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 space-y-1 font-mono text-[11px]">
+            <div>Local ({{ dnsResult.local.server }}): <strong>{{ dnsResult.local.answers.join(', ') || dnsResult.local.error || 'NXDOMAIN/None' }}</strong></div>
+            <div>Upstream ({{ dnsResult.upstream.server }}): <strong>{{ dnsResult.upstream.answers.join(', ') || dnsResult.upstream.error || 'None' }}</strong></div>
+            <div v-if="dnsResult.blocked_locally" class="text-amber-600 dark:text-amber-400 font-sans font-semibold">Blocked or sinkholed locally</div>
           </div>
         </div>
       </div>
@@ -389,6 +436,37 @@ const runSnmp = async () => {
     snmpError.value = e.response?.data?.detail || 'SNMP probe failed'
   } finally {
     snmpLoading.value = false
+  }
+}
+
+const showToolsModal = ref(false)
+const portListInput = ref('22, 80, 443')
+const portChecking = ref(false)
+const portResults = ref([])
+const dnsDomainInput = ref('')
+const dnsChecking = ref(false)
+const dnsResult = ref(null)
+
+const runPortCheck = async () => {
+  const ports = portListInput.value.split(',').map(p => parseInt(p.trim(), 10)).filter(n => n >= 1 && n <= 65535).slice(0, 10)
+  if (!ports.length || !props.ip) return
+  portChecking.value = true
+  try {
+    const res = await api.post('/tools/port-check', { ip: props.ip, ports })
+    portResults.value = res.data?.results || []
+  } finally {
+    portChecking.value = false
+  }
+}
+
+const runDnsDiff = async () => {
+  if (!dnsDomainInput.value.trim()) return
+  dnsChecking.value = true
+  try {
+    const res = await api.post('/tools/dns-lookup', { domain: dnsDomainInput.value.trim() })
+    dnsResult.value = res.data
+  } finally {
+    dnsChecking.value = false
   }
 }
 

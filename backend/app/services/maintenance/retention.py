@@ -436,6 +436,18 @@ def _run_retention_prune_locked(on_progress=None, on_total=None) -> dict[str, in
                 conn, "DELETE FROM wifi_signal_hourly WHERE hour < ?", [hourly_cutoff]
             )
             _notify("wifi_signal_hourly", deleted["wifi_signal_hourly"])
+            try:
+                deleted["service_monitor_history"] = _delete_count(
+                    conn, "DELETE FROM service_monitor_history WHERE timestamp < ?", [hourly_cutoff]
+                )
+            except Exception:
+                pass
+            try:
+                deleted["wan_speedtests"] = _delete_count(
+                    conn, "DELETE FROM wan_speedtests WHERE timestamp < ?", [hourly_cutoff]
+                )
+            except Exception:
+                pass
 
         notif_days = cfg["retention_notifications_days"]
         if notif_days > 0:

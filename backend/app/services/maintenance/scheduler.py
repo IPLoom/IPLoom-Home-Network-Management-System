@@ -156,6 +156,31 @@ async def nightly_maintenance_loop():
             except asyncio.TimeoutError:
                 pass
             await asyncio.to_thread(run_nightly_maintenance)
+            try:
+                from app.services.maintenance.offsite_backup import run_offsite_backup
+                res = await asyncio.to_thread(run_offsite_backup, False)
+                if res.get("status") == "success":
+                    log_task_event(
+                        task_type="maintenance",
+                        event_type="offsite_backup",
+                        message=f"Nightly off-site backup uploaded ({res.get('provider')}: {res.get('filename')})",
+                        target="database",
+                        level="INFO",
+                    )
+            except Exception as ob_err:
+                logger.warning(f"Nightly off-site backup failed: {ob_err}")
+                log_task_event(
+                    task_type="maintenance",
+                    event_type="offsite_backup_failed",
+                    message=f"Nightly off-site backup failed: {ob_err}",
+                    target="database",
+                    level="WARNING",
+                )
+            try:
+                from app.services.dns_threat_feed import refresh_threat_feed
+                await asyncio.to_thread(refresh_threat_feed)
+            except Exception as tf_err:
+                logger.warning(f"Nightly DNS threat-feed refresh failed: {tf_err}")
         except asyncio.CancelledError:
             raise
         except Exception as e:

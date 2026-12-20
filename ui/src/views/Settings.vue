@@ -871,6 +871,9 @@
             </div>
           </div>
 
+          <!-- Nightly Off-Site Backup -->
+          <OffsiteBackupCard />
+
           <!-- Database Backup & Restore -->
           <div class="card-base !p-0">
             <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center gap-2.5">
@@ -1115,8 +1118,8 @@ import {
 const route = useRoute()
 const router = useRouter()
 
-const validSections = ['general', 'integrations', 'lookup', 'assets', 'storage']
-const validProviders = ['mqtt', 'openwrt', 'adguard', 'deco', 'tailscale']
+const validSections = ['general', 'integrations', 'alerts', 'lookup', 'assets', 'storage']
+const validProviders = ['mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale']
 
 const activeSection = ref(validSections.includes(route.query.tab) ? route.query.tab : 'general')
 const activeIntegration = ref(validProviders.includes(route.query.provider) ? route.query.provider : 'mqtt')
@@ -1249,6 +1252,7 @@ import { formatDate } from '@/utils/date'
 import AssetsTab from '@/components/settings/AssetsTab.vue'
 import LookupRulesTab from '@/components/settings/LookupRulesTab.vue'
 import AlertsTab from '@/components/settings/AlertsTab.vue'
+import OffsiteBackupCard from '@/components/settings/OffsiteBackupCard.vue'
 import IntegrationSetupGuide from '@/components/integrations/IntegrationSetupGuide.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 

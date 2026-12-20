@@ -793,6 +793,9 @@
               <!-- Tailscale VPN Card (when linked) -->
               <DeviceVpnCard :nodes="device.vpn_nodes" @copy="copyToClipboard" @unlink="unlinkVpnNode" />
 
+              <!-- Agentless SSH Host Telemetry Card -->
+              <HostTelemetryCard :deviceId="device.id" :initialTelemetry="device.attributes?.host_telemetry || null" />
+
               <!-- Port Lookup & SSH Services Card -->
               <div class="card-base">
                 <div class="flex items-center justify-between mb-3 relative z-10">
@@ -1171,7 +1174,8 @@
         <div class="space-y-8">
           <InternetSchedules :device="device" />
 
-          <div class="border-t border-slate-200 dark:border-slate-700/80 pt-8">
+          <div class="border-t border-slate-200 dark:border-slate-700/80 pt-8 space-y-6">
+            <DeviceGroupCard :deviceId="device.id" :groupId="device.group_id || null" @updated="gid => (device.group_id = gid)" />
             <DeviceQuotaManager :deviceId="device.id" />
           </div>
         </div>
@@ -1290,6 +1294,8 @@ import InternetSchedules from '@/components/InternetSchedules.vue'
 import DeviceQuotaManager from '@/components/DeviceQuotaManager.vue'
 import DeviceDiagnosticsBar from '@/components/DeviceDiagnosticsBar.vue'
 import DeviceVpnCard from '@/components/device/DeviceVpnCard.vue'
+import HostTelemetryCard from '@/components/device/HostTelemetryCard.vue'
+import DeviceGroupCard from '@/components/device/DeviceGroupCard.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 
 const route = useRoute()

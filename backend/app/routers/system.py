@@ -347,3 +347,29 @@ def get_constants():
         "available_icons": lucide_icons + custom_device_icons,
         "icon_metadata": ICON_METADATA
     }
+
+
+@router.get("/offsite-backup")
+def get_offsite_backup_settings():
+    from app.services.maintenance.offsite_backup import get_offsite_backup_config
+    return get_offsite_backup_config(masked=True)
+
+
+@router.put("/offsite-backup")
+def update_offsite_backup_settings(payload: dict):
+    from app.services.maintenance.offsite_backup import save_offsite_backup_config
+    try:
+        return save_offsite_backup_config(payload)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/offsite-backup/run")
+async def trigger_offsite_backup():
+    from app.services.maintenance.offsite_backup import run_offsite_backup
+    try:
+        return await asyncio.to_thread(run_offsite_backup, True)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Off-site backup failed: {e}")
