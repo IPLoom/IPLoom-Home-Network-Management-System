@@ -391,7 +391,16 @@
                     </div>
 
                     <div class="space-y-1.5">
-                      <label class="label-caps">Upstream Connection</label>
+                      <div class="flex items-center justify-between gap-2">
+                        <label class="label-caps">Upstream Connection</label>
+                        <span v-if="upstreamSourceLabel"
+                          class="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded border"
+                          :class="device.upstream_source === 'manual'
+                            ? 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border-slate-200 dark:border-slate-700'
+                            : 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20'">
+                          {{ upstreamSourceLabel }}
+                        </span>
+                      </div>
                       <div class="relative w-full group">
                         <button type="button" @click="toggleParentPopover($event)"
                           class="w-full h-9 flex items-center justify-between px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 transition-colors rounded-lg cursor-pointer">
@@ -950,6 +959,45 @@
                 </div>
               </div>
 
+
+              <!-- Roaming / Upstream History Card -->
+              <div class="card-base">
+                <div class="flex items-center justify-between mb-4">
+                  <h2 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                    <div class="w-1.5 h-6 bg-blue-500 rounded-full"></div>
+                    Roaming / Upstream History
+                  </h2>
+                  <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                    {{ upstreamHistory.length }} Transitions
+                  </span>
+                </div>
+
+                <div v-if="upstreamHistory.length > 0" class="divide-y divide-slate-100 dark:divide-slate-800">
+                  <div v-for="entry in upstreamHistory" :key="entry.id"
+                    class="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                    <div class="flex flex-wrap items-center gap-1.5 text-slate-700 dark:text-slate-200 font-semibold">
+                      <span>{{ entry.from_parent_name }}</span>
+                      <span class="text-slate-400">→</span>
+                      <span class="text-slate-900 dark:text-white">{{ entry.to_parent_name }}</span>
+                      <span v-if="entry.band" class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
+                        {{ entry.band }}
+                      </span>
+                      <span v-if="entry.rssi !== null && entry.rssi !== undefined" class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                        {{ entry.rssi }} dBm
+                      </span>
+                    </div>
+                    <div class="flex items-center gap-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 shrink-0">
+                      <span v-if="entry.source" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400">
+                        {{ formatUpstreamSource(entry.source) }}
+                      </span>
+                      <span>{{ formatRelativeTime(entry.changed_at) }}</span>
+                    </div>
+                  </div>
+                </div>
+                <div v-else class="py-8 text-center text-slate-400 italic text-xs">
+                  No upstream transitions recorded yet.
+                </div>
+              </div>
 
               <!-- DNS Insights Card -->
               <div class="card-base relative overflow-hidden">
@@ -2125,6 +2173,32 @@ const fetchDevice = async () => {
   }
 }
 
+const upstreamHistory = ref([])
+
+const formatUpstreamSource = (src) => {
+  if (src === 'deco') return 'Deco'
+  if (src === 'openwrt') return 'OpenWrt'
+  if (src === 'manual') return 'Manual'
+  return src || ''
+}
+
+const upstreamSourceLabel = computed(() => {
+  const src = device.value?.upstream_source
+  if (src === 'deco') return 'Auto (Deco)'
+  if (src === 'openwrt') return 'Auto (OpenWrt)'
+  if (src === 'manual') return 'Manual'
+  return ''
+})
+
+const fetchUpstreamHistory = async () => {
+  try {
+    const res = await api.get(`/devices/${route.params.id}/upstream-history`, { params: { limit: 50 } })
+    upstreamHistory.value = res.data?.items || []
+  } catch (e) {
+    console.error('Failed to fetch upstream history', e)
+  }
+}
+
 const saveChanges = async () => {
   if (isSaving.value) return
   isSaving.value = true
@@ -2135,6 +2209,7 @@ const saveChanges = async () => {
     notifyError(e.response?.data?.detail || 'Failed to save changes')
   } finally {
     await fetchDevice()
+    fetchUpstreamHistory()
     isSaving.value = false
   }
 }
@@ -2145,6 +2220,7 @@ onMounted(async () => {
   systemStore.fetchConstants()
   await fetchDevice()
   fetchHistory()
+  fetchUpstreamHistory()
   fetchDeviceDns()
   fetchAccessStatus()
   await fetchSignalHistory()
@@ -2166,6 +2242,7 @@ watch(() => route.params.id, async (newId, oldId) => {
   if (newId && newId !== oldId) {
     await fetchDevice()
     fetchHistory()
+    fetchUpstreamHistory()
     fetchDeviceDns()
     fetchAccessStatus()
     await fetchSignalHistory()
