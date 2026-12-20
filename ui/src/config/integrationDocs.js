@@ -67,6 +67,20 @@ export const INTEGRATION_DOCS = {
       code: 'curl -u admin:yourpassword http://192.168.1.50:3000/control/stats'
     }
   },
+  pihole: {
+    slug: 'integrations/pihole',
+    title: 'Pi-hole v6 Setup',
+    summary: 'Pull DNS query logs and blocking stats from Pi-hole v6 REST API into Deep DNS Analytics.',
+    prerequisites: [
+      'Pi-hole v6+ reachable over HTTP/HTTPS from the IPLoom host.',
+      'Pi-hole Web/App Password configured (Settings -> Web interface / API).'
+    ],
+    steps: [
+      'Enter the full Pi-hole URL (e.g. http://192.168.1.50) and App Password above.',
+      'Choose a Sync Interval (default 5 min) and toggle enabled.',
+      'Click Test to verify /api/auth + /api/stats/summary access, then Save and Sync.'
+    ]
+  },
   deco: {
     slug: 'integrations/deco',
     title: 'TP-Link Deco Mesh Setup',

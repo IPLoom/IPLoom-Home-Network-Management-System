@@ -1,0 +1,94 @@
+<template>
+    <div class="card-base !p-5 shadow-sm space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+                <h3 class="text-base font-semibold text-slate-900 dark:text-white">WAN & Gateway Health</h3>
+                <p class="text-[11px] text-slate-400">Continuous internet uplink reachability, latency, and public IPv4 monitoring</p>
+            </div>
+            <button @click="probeNow" :disabled="probing"
+                class="h-8 px-3 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors">
+                {{ probing ? 'Probing...' : 'Probe Now' }}
+            </button>
+        </div>
+
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60">
+                <div class="text-[10px] uppercase font-bold text-slate-400">WAN Status</div>
+                <div class="text-base font-bold mt-0.5"
+                    :class="status.wan?.reachable === true ? 'text-emerald-600 dark:text-emerald-400' : (status.wan?.reachable === false ? 'text-red-500' : 'text-slate-400')">
+                    {{ status.wan?.reachable === true ? 'Online' : (status.wan?.reachable === false ? 'Offline' : 'Pending') }}
+                </div>
+                <div class="text-[10px] text-slate-400 font-mono truncate">{{ status.wan?.target || '1.1.1.1' }}</div>
+            </div>
+
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60">
+                <div class="text-[10px] uppercase font-bold text-slate-400">24h Uptime</div>
+                <div class="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                    {{ status.uptime_24h_pct != null ? `${status.uptime_24h_pct}%` : '—' }}
+                </div>
+                <div class="text-[10px] text-slate-400">{{ status.samples_24h || 0 }} samples</div>
+            </div>
+
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60">
+                <div class="text-[10px] uppercase font-bold text-slate-400">WAN RTT</div>
+                <div class="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                    {{ status.wan?.latency_ms != null ? `${status.wan.latency_ms} ms` : '—' }}
+                </div>
+                <div class="text-[10px] text-slate-400">p95 {{ status.p95_latency_24h_ms ?? '—' }} ms</div>
+            </div>
+
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60">
+                <div class="text-[10px] uppercase font-bold text-slate-400">Gateway RTT</div>
+                <div class="text-base font-bold text-slate-900 dark:text-white mt-0.5">
+                    {{ status.gateway?.latency_ms != null ? `${status.gateway.latency_ms} ms` : '—' }}
+                </div>
+                <div class="text-[10px] text-slate-400 font-mono truncate">{{ status.gateway?.target || 'Auto' }}</div>
+            </div>
+
+            <div class="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60">
+                <div class="text-[10px] uppercase font-bold text-slate-400">Public IPv4</div>
+                <div class="text-sm font-bold font-mono text-slate-900 dark:text-white mt-1 truncate" :title="status.public_ip || ''">
+                    {{ status.public_ip || '—' }}
+                </div>
+                <div class="text-[10px] text-slate-400">WAN Address</div>
+            </div>
+        </div>
+    </div>
+</template>
+
+<script setup>
+import { ref, onMounted } from 'vue'
+import api from '@/utils/api'
+
+const probing = ref(false)
+const status = ref({
+    wan: null,
+    gateway: null,
+    public_ip: null,
+    uptime_24h_pct: null,
+    avg_latency_24h_ms: null,
+    p95_latency_24h_ms: null,
+    samples_24h: 0,
+})
+
+const fetchStatus = async () => {
+    try {
+        const res = await api.get('/wan/status')
+        if (res.data) status.value = res.data
+    } catch (e) {
+        console.error('Failed to fetch WAN status:', e)
+    }
+}
+
+const probeNow = async () => {
+    probing.value = true
+    try {
+        await api.post('/wan/probe')
+        await fetchStatus()
+    } finally {
+        probing.value = false
+    }
+}
+
+onMounted(fetchStatus)
+</script>

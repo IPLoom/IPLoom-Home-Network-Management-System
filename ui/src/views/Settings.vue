@@ -434,6 +434,82 @@
             </div>
           </div>
 
+          <!-- Pi-hole v6 -->
+          <div v-if="activeIntegration === 'pihole'" class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-red-500/10 rounded-lg text-red-600 dark:text-red-400">
+                  <ShieldCheck class="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Pi-hole v6</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Sync DNS queries and blocking stats into Deep DNS Analytics</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2">
+                <span v-if="settings.pihole_url" class="inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-semibold"
+                  :class="piholeStatus === 'online' ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : (piholeStatus === 'error' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-800 text-slate-500')">
+                  <span class="w-1.5 h-1.5 rounded-full" :class="piholeStatus === 'online' ? 'bg-emerald-500' : (piholeStatus === 'error' ? 'bg-red-500' : 'bg-slate-400')"></span>
+                  {{ piholeStatus === 'online' ? 'Connected' : (piholeStatus === 'error' ? 'Error' : 'Not Verified') }}
+                </span>
+                <ToggleSwitch v-model="settings.pihole_enabled" />
+                <button @click="syncPihole" :disabled="syncPiholeLoading"
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': syncPiholeLoading }" />
+                  <span>Sync</span>
+                </button>
+                <button @click="testPihole" :disabled="testPiholeLoading"
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
+                  <Loader2 v-if="testPiholeLoading" class="w-3.5 h-3.5 animate-spin" />
+                  <Zap v-else class="w-3.5 h-3.5" />
+                  <span>Test</span>
+                </button>
+                <button v-if="isDirty('pihole')" @click="discardSection('pihole')"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Discard
+                </button>
+                <button @click="savePihole"
+                  :disabled="savingSection.pihole === 'saving' || (!isDirty('pihole') && savingSection.pihole === 'idle')"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="savingSection.pihole === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="savingSection.pihole === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="savingSection.pihole === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ savingSection.pihole === 'saved' ? 'Saved' : 'Save' }}</span>
+                </button>
+              </div>
+            </div>
+            <div class="p-5 space-y-4">
+              <p v-if="validationErrors.pihole" class="text-xs text-red-500 font-medium">{{ validationErrors.pihole }}</p>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Pi-hole URL</label>
+                  <InputText v-model="settings.pihole_url" placeholder="http://192.168.1.50" class="box-input" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Sync Interval</label>
+                  <Select v-model="settings.pihole_interval" :options="openWrtIntervalOptions" optionLabel="label" optionValue="value" class="w-full text-sm"
+                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/30 dark:focus:ring-white/30' } }" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">App Password</label>
+                  <div class="relative">
+                    <InputText v-model="settings.pihole_password" :type="showSecret.pihole ? 'text' : 'password'" placeholder="••••••••" class="box-input !pr-9" />
+                    <button type="button" aria-label="Toggle Pi-hole password visibility" @click="showSecret.pihole = !showSecret.pihole"
+                      class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+                      <EyeOff v-if="showSecret.pihole" class="w-3.5 h-3.5" />
+                      <Eye v-else class="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- TP-Link Deco -->
           <div v-if="activeIntegration === 'deco'" class="card-base !p-0">
             <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
@@ -595,6 +671,9 @@
 
         <!-- ==================== ASSETS ==================== -->
         <AssetsTab v-if="activeSection === 'assets'" />
+
+        <!-- ==================== ALERTS ==================== -->
+        <AlertsTab v-if="activeSection === 'alerts'" />
 
         <!-- ==================== STORAGE & MAINTENANCE ==================== -->
         <template v-if="activeSection === 'storage'">
@@ -957,6 +1036,7 @@ watch([activeSection, activeIntegration], ([sec, prov]) => {
 const settingsSections = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'integrations', label: 'Integrations', icon: Blocks },
+  { id: 'alerts', label: 'Alert Channels', icon: Radio },
   { id: 'lookup', label: 'Port Lookup', icon: Fingerprint },
   { id: 'assets', label: 'Assets', icon: Tag },
   { id: 'storage', label: 'Storage & Data', icon: HardDrive }
@@ -966,6 +1046,7 @@ const showSecret = reactive({
   mqtt: false,
   openwrt: false,
   adguard: false,
+  pihole: false,
   deco: false,
   tailscale: false
 })
@@ -974,6 +1055,7 @@ const validationErrors = reactive({
   mqtt: '',
   openwrt: '',
   adguard: '',
+  pihole: '',
   retention: ''
 })
 
@@ -982,6 +1064,7 @@ const sectionFields = {
   mqtt: ['mqtt_broker', 'mqtt_port', 'mqtt_base_topic', 'mqtt_username', 'mqtt_password', 'mqtt_enabled'],
   openwrt: ['openwrt_url', 'openwrt_username', 'openwrt_password', 'openwrt_interval', 'openwrt_enabled', 'openwrt_is_access_point'],
   adguard: ['adguard_url', 'adguard_username', 'adguard_password', 'adguard_interval', 'adguard_enabled'],
+  pihole: ['pihole_url', 'pihole_password', 'pihole_interval', 'pihole_enabled'],
   deco: ['deco_host', 'deco_password', 'deco_interval', 'deco_enabled'],
   tailscale: ['tailscale_api_key', 'tailscale_tailnet', 'tailscale_interval', 'tailscale_enabled'],
   retention: ['retention_scans_days', 'retention_status_history_days', 'retention_history_days', 'retention_dns_days', 'retention_notifications_days']
@@ -1008,13 +1091,13 @@ const isDirty = (key) => {
 
 const sectionHasDirty = (tabId) => {
   if (tabId === 'general') return isDirty('discovery')
-  if (tabId === 'integrations') return ['mqtt', 'openwrt', 'adguard', 'deco', 'tailscale'].some(isDirty)
+  if (tabId === 'integrations') return ['mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale'].some(isDirty)
   if (tabId === 'storage') return isDirty('retention')
   return false
 }
 
 const hasAnyDirty = computed(() =>
-  ['discovery', 'mqtt', 'openwrt', 'adguard', 'deco', 'tailscale', 'retention'].some(isDirty)
+  ['discovery', 'mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale', 'retention'].some(isDirty)
 )
 
 const handleBeforeUnload = (e) => {
@@ -1057,6 +1140,7 @@ import { useNotifications } from '@/composables/useNotifications'
 import { formatDate } from '@/utils/date'
 import AssetsTab from '@/components/settings/AssetsTab.vue'
 import LookupRulesTab from '@/components/settings/LookupRulesTab.vue'
+import AlertsTab from '@/components/settings/AlertsTab.vue'
 import IntegrationSetupGuide from '@/components/integrations/IntegrationSetupGuide.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 
@@ -1119,6 +1203,10 @@ const settings = reactive({
   adguard_password: '',
   adguard_interval: 5,
   adguard_enabled: true,
+  pihole_url: '',
+  pihole_password: '',
+  pihole_interval: 5,
+  pihole_enabled: true,
   deco_host: '',
   deco_password: '',
   deco_interval: 15,
@@ -1210,6 +1298,20 @@ const fetchSettings = async () => {
       console.error("AdGuard config error", e)
     }
 
+    // Fetch Pi-hole config
+    try {
+      const phRes = await api.get('/integrations/pihole/config')
+      if (phRes.data) {
+        settings.pihole_url = phRes.data.url || ''
+        settings.pihole_password = phRes.data.password || ''
+        settings.pihole_interval = parseInt(phRes.data.interval) || 5
+        settings.pihole_enabled = phRes.data.enabled !== false
+        piholeStatus.value = phRes.data.verified ? 'online' : null
+      }
+    } catch (e) {
+      console.error("Pi-hole config error", e)
+    }
+
     // Fetch Deco config
     try {
       const decoRes = await api.get('/integrations/deco/config')
@@ -1255,6 +1357,7 @@ const savingSection = reactive({
   mqtt: 'idle',
   openwrt: 'idle',
   adguard: 'idle',
+  pihole: 'idle',
   deco: 'idle',
   tailscale: 'idle',
   retention: 'idle'
@@ -1269,6 +1372,7 @@ const integrationTabs = computed(() => [
   { id: 'mqtt', label: 'MQTT', icon: Radio, status: mqttStatus.value },
   { id: 'openwrt', label: 'OpenWRT', icon: Router, status: openWrtStatus.value },
   { id: 'adguard', label: 'AdGuard Home', icon: ShieldCheck, status: adguardStatus.value },
+  { id: 'pihole', label: 'Pi-hole v6', icon: ShieldCheck, status: piholeStatus.value },
   { id: 'deco', label: 'TP-Link Deco', icon: Wifi, status: decoStatus.value },
   { id: 'tailscale', label: 'Tailscale', icon: Cloud, status: tailscaleStatus.value }
 ])
@@ -1366,6 +1470,42 @@ const syncOpenWRT = async () => {
     notifyError("Sync Failed: " + (e.response?.data?.detail || e.message))
   } finally {
     syncOpenWrtLoading.value = false
+  }
+}
+
+// Pi-hole v6 logic
+const piholeStatus = ref(null)
+const testPiholeLoading = ref(false)
+const syncPiholeLoading = ref(false)
+
+const testPihole = async () => {
+  testPiholeLoading.value = true
+  try {
+    await api.post('/integrations/pihole/verify', {
+      url: settings.pihole_url,
+      password: settings.pihole_password,
+      interval: parseInt(settings.pihole_interval) || 5,
+      enabled: settings.pihole_enabled
+    })
+    notifySuccess('Pi-hole Connection Successful!')
+    piholeStatus.value = 'online'
+  } catch (e) {
+    notifyError('Connection Failed: ' + (e.response?.data?.detail || e.message))
+    piholeStatus.value = 'error'
+  } finally {
+    testPiholeLoading.value = false
+  }
+}
+
+const syncPihole = async () => {
+  syncPiholeLoading.value = true
+  try {
+    await api.post('/integrations/pihole/sync')
+    notifySuccess('Pi-hole sync started in background')
+  } catch (e) {
+    notifyError('Sync failed: ' + (e.response?.data?.detail || e.message))
+  } finally {
+    syncPiholeLoading.value = false
   }
 }
 
@@ -1568,6 +1708,30 @@ const saveAdguard = async () => {
   } catch (e) {
     notifyError('Failed to save AdGuard Home settings')
     savingSection.adguard = 'idle'
+  }
+}
+
+const savePihole = async () => {
+  if (settings.pihole_url && !/^https?:\/\/.+/i.test(settings.pihole_url.trim())) {
+    validationErrors.pihole = 'Pi-hole URL must start with http:// or https://'
+    return
+  }
+  validationErrors.pihole = ''
+  savingSection.pihole = 'saving'
+  try {
+    const phRes = await api.post('/integrations/pihole/config', {
+      url: settings.pihole_url,
+      password: settings.pihole_password,
+      interval: parseInt(settings.pihole_interval) || 5,
+      enabled: settings.pihole_enabled
+    })
+    piholeStatus.value = phRes.data.verified ? 'online' : null
+    snapshotSection('pihole')
+    markSaved('pihole')
+    notifySuccess('Pi-hole v6 settings saved')
+  } catch (e) {
+    notifyError('Failed to save Pi-hole v6 settings')
+    savingSection.pihole = 'idle'
   }
 }
 

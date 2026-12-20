@@ -10,58 +10,56 @@ export const useIntegrationStore = defineStore('integrations', () => {
   const tailscaleStatus = ref({ verified: false, loading: false })
 
   const fetchStatuses = async () => {
-    // MQTT Status
     mqttStatus.value.loading = true
-    try {
-      const response = await api.get('/mqtt/status')
-      mqttStatus.value = { ...response.data, loading: false }
-    } catch (error) {
-      console.error('Failed to fetch MQTT status:', error)
-      mqttStatus.value.loading = false
-      mqttStatus.value.status = 'error'
-    }
-
-    // OpenWrt Status
     openwrtStatus.value.loading = true
-    try {
-      const response = await api.get('/integrations/openwrt/config')
-      openwrtStatus.value = { verified: response.data?.verified || false, loading: false }
-    } catch (error) {
-      console.error('Failed to fetch OpenWrt status:', error)
-      openwrtStatus.value.loading = false
-      openwrtStatus.value.verified = false
-    }
-
-    // AdGuard Status
     adguardStatus.value.loading = true
-    try {
-      const response = await api.get('/integrations/adguard/config')
-      adguardStatus.value = { verified: response.data?.verified || false, loading: false }
-    } catch (error) {
-      console.error('Failed to fetch AdGuard status:', error)
-      adguardStatus.value.loading = false
-      adguardStatus.value.verified = false
-    }
-
-    // Deco Status
     decoStatus.value.loading = true
-    try {
-      const response = await api.get('/integrations/deco/config')
-      decoStatus.value = { verified: response.data?.verified || false, loading: false }
-    } catch (error) {
-      console.error('Failed to fetch Deco status:', error)
-      decoStatus.value.loading = false
-      decoStatus.value.verified = false
+    tailscaleStatus.value.loading = true
+
+    const [mqttRes, owRes, agRes, decoRes, tsRes] = await Promise.allSettled([
+      api.get('/mqtt/status'),
+      api.get('/integrations/openwrt/config'),
+      api.get('/integrations/adguard/config'),
+      api.get('/integrations/deco/config'),
+      api.get('/integrations/tailscale/config'),
+    ])
+
+    if (mqttRes.status === 'fulfilled') {
+      mqttStatus.value = { ...mqttRes.value.data, loading: false }
+    } else {
+      console.error('Failed to fetch MQTT status:', mqttRes.reason)
+      mqttStatus.value = { ...mqttStatus.value, loading: false, status: 'error' }
     }
 
-    // Tailscale Status
-    tailscaleStatus.value.loading = true
-    try {
-      const response = await api.get('/integrations/tailscale/config')
-      tailscaleStatus.value = { verified: Boolean(response.data?.verified || response.data?.configured || response.data?.tailnet), loading: false }
-    } catch (error) {
-      tailscaleStatus.value.loading = false
-      tailscaleStatus.value.verified = false
+    if (owRes.status === 'fulfilled') {
+      openwrtStatus.value = { verified: Boolean(owRes.value.data?.verified), loading: false }
+    } else {
+      console.error('Failed to fetch OpenWrt status:', owRes.reason)
+      openwrtStatus.value = { verified: false, loading: false }
+    }
+
+    if (agRes.status === 'fulfilled') {
+      adguardStatus.value = { verified: Boolean(agRes.value.data?.verified), loading: false }
+    } else {
+      console.error('Failed to fetch AdGuard status:', agRes.reason)
+      adguardStatus.value = { verified: false, loading: false }
+    }
+
+    if (decoRes.status === 'fulfilled') {
+      decoStatus.value = { verified: Boolean(decoRes.value.data?.verified), loading: false }
+    } else {
+      console.error('Failed to fetch Deco status:', decoRes.reason)
+      decoStatus.value = { verified: false, loading: false }
+    }
+
+    if (tsRes.status === 'fulfilled') {
+      const tsData = tsRes.value.data
+      tailscaleStatus.value = {
+        verified: Boolean(tsData?.verified || (tsData?.enabled && tsData?.api_key)),
+        loading: false,
+      }
+    } else {
+      tailscaleStatus.value = { verified: false, loading: false }
     }
   }
 
