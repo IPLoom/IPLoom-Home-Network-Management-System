@@ -288,6 +288,7 @@ def _estimate_expired_total(conn, cfg: dict[str, int], now) -> int:
     if cfg["retention_status_history_days"] > 0:
         cutoff = now - timedelta(days=cfg["retention_status_history_days"])
         total += _delete_count(conn, "SELECT COUNT(*) FROM device_status_history WHERE changed_at < ?", [cutoff])
+        total += _delete_count(conn, "SELECT COUNT(*) FROM device_upstream_history WHERE changed_at < ?", [cutoff])
     if cfg["retention_history_days"] > 0:
         hourly_cutoff = _sql_hour_cutoff(conn, now - timedelta(days=cfg["retention_history_days"]))
         raw_cutoff = (
@@ -335,6 +336,7 @@ def _run_retention_prune_locked(on_progress=None, on_total=None) -> dict[str, in
         "device_traffic_history": 0,
         "device_traffic_hourly": 0,
         "device_status_history": 0,
+        "device_upstream_history": 0,
         "wifi_signal_history": 0,
         "wifi_signal_hourly": 0,
         "notifications": 0,
@@ -386,6 +388,9 @@ def _run_retention_prune_locked(on_progress=None, on_total=None) -> dict[str, in
             cutoff = now - timedelta(days=status_days)
             deleted["device_status_history"] = _delete_in_day_batches(
                 conn, "device_status_history", "changed_at", cutoff, commit_fn=commit, on_progress=on_progress
+            )
+            deleted["device_upstream_history"] = _delete_in_day_batches(
+                conn, "device_upstream_history", "changed_at", cutoff, commit_fn=commit, on_progress=on_progress
             )
 
         history_days = cfg["retention_history_days"]

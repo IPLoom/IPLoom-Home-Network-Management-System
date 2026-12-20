@@ -92,6 +92,19 @@ CREATE TABLE IF NOT EXISTS device_status_history (
     changed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- device_upstream_history (transition-only roaming / upstream log)
+CREATE TABLE IF NOT EXISTS device_upstream_history (
+    id              TEXT PRIMARY KEY,
+    device_id       TEXT NOT NULL,
+    from_parent_id  TEXT,
+    to_parent_id    TEXT,
+    connection_type TEXT,
+    band            TEXT,
+    rssi            INTEGER,
+    source          TEXT,
+    changed_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 -- device_ports
 CREATE TABLE IF NOT EXISTS device_ports (
     device_id  TEXT NOT NULL,
@@ -262,3 +275,5 @@ CREATE INDEX IF NOT EXISTS idx_wifi_signal_device_id ON wifi_signal_history(devi
 CREATE INDEX IF NOT EXISTS idx_wifi_signal_timestamp ON wifi_signal_history(timestamp);
 CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications(created_at);
 CREATE INDEX IF NOT EXISTS idx_notifications_read_at ON notifications(read_at);
+CREATE INDEX IF NOT EXISTS idx_upstream_history_device_id ON device_upstream_history(device_id);
+CREATE INDEX IF NOT EXISTS idx_upstream_history_changed_at ON device_upstream_history(changed_at);

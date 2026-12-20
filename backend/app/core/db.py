@@ -173,6 +173,7 @@ def init_db() -> None:
                 DROP TABLE IF EXISTS device_block_schedules;
                 DROP TABLE IF EXISTS device_traffic_history;
                 DROP TABLE IF EXISTS device_status_history;
+                DROP TABLE IF EXISTS device_upstream_history;
                 DROP TABLE IF EXISTS device_quotas;
                 DROP TABLE IF EXISTS scan_schedules;
                 DROP TABLE IF EXISTS device_ports;

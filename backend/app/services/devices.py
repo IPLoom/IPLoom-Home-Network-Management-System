@@ -616,7 +616,7 @@ async def update_device_fields(device_id: str, fields: Dict[str, Any]) -> Option
             if not row: return None
             valid_cols = {
                 'name', 'display_name', 'device_type', 'icon', 'attributes', 
-                'ip_type', 'is_trusted', 'parent_id', 'brand', 'brand_icon', 
+                'ip_type', 'is_trusted', 'brand', 'brand_icon', 
                 'vendor', 'open_ports', 'is_manual_block', 'is_manual_unblock'
             }
             updates = []
@@ -631,9 +631,18 @@ async def update_device_fields(device_id: str, fields: Dict[str, Any]) -> Option
                         v = json.dumps(v)
                     updates.append(f"{k} = ?")
                     params.append(v)
+            parent_changed = False
+            if 'parent_id' in fields:
+                parent_changed = set_device_upstream(
+                    conn,
+                    device_id,
+                    fields['parent_id'] or None,
+                    source="manual",
+                )
             if updates:
                 params.append(device_id)
                 conn.execute(f"UPDATE devices SET {', '.join(updates)} WHERE id = ?", params)
+            if updates or parent_changed:
                 from app.core.db import commit
                 commit()
             updated = conn.execute(f"{get_base_query()} WHERE d.id = ?", [device_id]).fetchone()
@@ -663,6 +672,70 @@ async def update_device_fields(device_id: str, fields: Dict[str, Any]) -> Option
         "brand_icon": dev_info.get("brand_icon")
     })
     return dev_info
+
+
+def set_device_upstream(
+    conn,
+    device_id: str,
+    new_parent_id: Optional[str],
+    *,
+    connection_type: Optional[str] = None,
+    band: Optional[str] = None,
+    rssi: Optional[int] = None,
+    source: str = "manual",
+) -> bool:
+    """
+    Update devices.parent_id and record a transition-only row in device_upstream_history.
+    Returns True if parent_id changed (or manual pin was released), False on no-op.
+    - Blocks self-links (new_parent_id == device_id).
+    - Respects manual pins: non-manual sources will not overwrite a non-null parent_id
+      whose latest history entry has source == 'manual'.
+    """
+    normalized_parent = new_parent_id if new_parent_id else None
+    if normalized_parent == device_id:
+        return False
+
+    cur_row = conn.execute("SELECT parent_id FROM devices WHERE id = ?", [device_id]).fetchone()
+    if not cur_row:
+        return False
+    old_parent_id = cur_row[0] or None
+
+    if source != "manual" and old_parent_id is not None:
+        last_src_row = conn.execute(
+            """
+            SELECT source FROM device_upstream_history
+            WHERE device_id = ?
+            ORDER BY changed_at DESC
+            LIMIT 1
+            """,
+            [device_id],
+        ).fetchone()
+        if last_src_row and last_src_row[0] == "manual":
+            return False
+
+    if normalized_parent == old_parent_id:
+        return False
+
+    conn.execute("UPDATE devices SET parent_id = ? WHERE id = ?", [normalized_parent, device_id])
+    conn.execute(
+        """
+        INSERT INTO device_upstream_history
+            (id, device_id, from_parent_id, to_parent_id, connection_type, band, rssi, source, changed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            str(uuid4()),
+            device_id,
+            old_parent_id,
+            normalized_parent,
+            connection_type,
+            band,
+            rssi,
+            source,
+            utc_now(),
+        ],
+    )
+    return True
 
 
 def recalculate_device_status(conn, device_id: str):
@@ -762,11 +835,21 @@ def merge_devices(target_id: str, source_id: str) -> Dict[str, Any]:
             # 1. Re-point append-only history & schedule tables
             for tbl in (
                 "device_status_history",
+                "device_upstream_history",
                 "device_traffic_history",
                 "wifi_signal_history",
                 "device_block_schedules",
             ):
                 conn.execute(f"UPDATE {tbl} SET device_id = ? WHERE device_id = ?", [target_id, source_id])
+
+            conn.execute(
+                "UPDATE device_upstream_history SET from_parent_id = ? WHERE from_parent_id = ?",
+                [target_id, source_id],
+            )
+            conn.execute(
+                "UPDATE device_upstream_history SET to_parent_id = ? WHERE to_parent_id = ?",
+                [target_id, source_id],
+            )
 
             # 2. Re-point VPN nodes & child parent_id references
             conn.execute("UPDATE vpn_nodes SET device_id = ? WHERE device_id = ?", [target_id, source_id])

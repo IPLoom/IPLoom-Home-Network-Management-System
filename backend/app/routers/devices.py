@@ -270,6 +270,17 @@ async def get_device(device_id: str):
                 for vr in vpn_rows
             ]
 
+            upstream_src_row = conn.execute(
+                """
+                SELECT source FROM device_upstream_history
+                WHERE device_id = ?
+                ORDER BY changed_at DESC
+                LIMIT 1
+                """,
+                [device_id],
+            ).fetchone()
+            upstream_source = upstream_src_row[0] if upstream_src_row else None
+
             return DeviceRead(
                 id=row[0], ip=row[1], mac=row[2], name=row[3], display_name=row[4], device_type=row[5],
                 first_seen=row[6], last_seen=row[7], vendor=row[8], icon=row[9],
@@ -291,6 +302,7 @@ async def get_device(device_id: str):
                     "enabled": bool(row[25])
                 } if len(row) > 23 and row[23] is not None else None,
                 parent_id=row[26] if len(row) > 26 else None,
+                upstream_source=upstream_source,
                 traffic_history=traffic,
                 vpn_nodes=vpn_nodes
             )
@@ -386,6 +398,7 @@ async def delete_all_devices():
             for tbl in (
                 "device_ports",
                 "device_status_history",
+                "device_upstream_history",
                 "device_traffic_history",
                 "device_traffic_hourly",
                 "device_discovery_sources",
@@ -443,6 +456,7 @@ async def delete_device(device_id: str):
             if not row: raise HTTPException(status_code=404, detail="Device not found")
             conn.execute("DELETE FROM device_ports WHERE device_id = ?", [device_id])
             conn.execute("DELETE FROM device_status_history WHERE device_id = ?", [device_id])
+            conn.execute("DELETE FROM device_upstream_history WHERE device_id = ?", [device_id])
             conn.execute("DELETE FROM device_traffic_history WHERE device_id = ?", [device_id])
             conn.execute("DELETE FROM device_traffic_hourly WHERE device_id = ?", [device_id])
             conn.execute("DELETE FROM device_discovery_sources WHERE device_id = ?", [device_id])
@@ -588,6 +602,71 @@ async def lookup_device_vendor(device_id: str, save: bool = Query(False), curren
         await asyncio.to_thread(save_vendor)
 
     return {"status": "success", "vendor": vendor}
+
+
+@router.get("/{device_id}/upstream-history")
+async def get_device_upstream_history(
+    device_id: str,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
+):
+    def query():
+        conn = get_connection()
+        try:
+            exists = conn.execute("SELECT 1 FROM devices WHERE id = ?", [device_id]).fetchone()
+            if not exists:
+                raise HTTPException(status_code=404, detail="Device not found")
+
+            rows = conn.execute(
+                """
+                SELECT
+                    h.id,
+                    h.from_parent_id,
+                    COALESCE(fp.display_name, fp.name, fp.ip) AS from_parent_name,
+                    h.to_parent_id,
+                    COALESCE(tp.display_name, tp.name, tp.ip) AS to_parent_name,
+                    h.connection_type,
+                    h.band,
+                    h.rssi,
+                    h.source,
+                    h.changed_at
+                FROM device_upstream_history h
+                LEFT JOIN devices fp ON h.from_parent_id = fp.id
+                LEFT JOIN devices tp ON h.to_parent_id = tp.id
+                WHERE h.device_id = ?
+                ORDER BY h.changed_at DESC
+                LIMIT ?
+                """,
+                [device_id, limit],
+            ).fetchall()
+
+            def _resolve_name(parent_id, resolved_name):
+                if not parent_id:
+                    return "Main Gateway"
+                return resolved_name or "Deleted device"
+
+            items = [
+                {
+                    "id": r[0],
+                    "from_parent_id": r[1],
+                    "from_parent_name": _resolve_name(r[1], r[2]),
+                    "to_parent_id": r[3],
+                    "to_parent_name": _resolve_name(r[3], r[4]),
+                    "connection_type": r[5],
+                    "band": r[6],
+                    "rssi": r[7],
+                    "source": r[8],
+                    "changed_at": r[9].isoformat() if r[9] else None,
+                }
+                for r in rows
+            ]
+            return {"device_id": device_id, "items": items}
+        finally:
+            conn.close()
+
+    try:
+        return await asyncio.to_thread(query)
+    except HTTPException as e:
+        raise e
 
 
 @router.get("/{device_id}/access-status", response_model=DeviceAccessStatus)

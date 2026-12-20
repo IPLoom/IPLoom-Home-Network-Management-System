@@ -5,7 +5,8 @@ import json
 import os
 import re
 from base64 import b64encode
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 from app.core.date_utils import now as utc_now, parse_iso_utc
 from app.core.config import get_settings
 from app.core.db import get_connection
@@ -347,6 +348,38 @@ class OpenWRTClient:
                 all_macs.update(traffic_totals.keys())
                 all_macs.update(wireless_assoc.keys())
 
+                # Resolve OpenWrt router's device_id for wireless upstream auto-hubbing
+                router_device_id = None
+                router_host = (urlparse(self.base_url).hostname or "").strip()
+                if router_host:
+                    r_row = conn.execute(
+                        "SELECT id FROM devices WHERE ip = ? OR LOWER(name) = ? OR LOWER(display_name) = ? LIMIT 1",
+                        [router_host, router_host.lower(), router_host.lower()],
+                    ).fetchone()
+                    if r_row:
+                        router_device_id = r_row[0]
+                if not router_device_id:
+                    gw_row = conn.execute(
+                        "SELECT id FROM devices WHERE ip LIKE '%.1' ORDER BY ip LIMIT 1"
+                    ).fetchone()
+                    if gw_row:
+                        router_device_id = gw_row[0]
+
+                # Pre-fetch devices actively claimed by Deco (within 45-minute freshness TTL)
+                deco_cutoff = utc_now().replace(tzinfo=None) - timedelta(minutes=45)
+                fresh_deco_ids = {
+                    r[0]
+                    for r in conn.execute(
+                        """
+                        SELECT device_id FROM device_discovery_sources
+                        WHERE source = 'deco' AND status = 'online' AND last_seen >= ?
+                        """,
+                        [deco_cutoff],
+                    ).fetchall()
+                }
+
+                from app.services.devices import recalculate_device_status, set_device_upstream
+
                 for mac in all_macs:
                     mac = mac.lower()
                     lease = dhcp_map.get(mac)
@@ -354,8 +387,8 @@ class OpenWRTClient:
                     t_delta = traffic_deltas.get(mac, {"down": 0, "up": 0})
                     t_total = traffic_totals.get(mac, {"down": 0, "up": 0})
                     
-                    # Skip if no useful data (no lease and no traffic)
-                    if not lease and t_total["down"] == 0 and t_total["up"] == 0:
+                    # Skip if no useful data (no lease, no traffic, and not wirelessly associated)
+                    if not lease and t_total["down"] == 0 and t_total["up"] == 0 and mac not in wireless_assoc:
                         continue
 
                     row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE LOWER(mac) = ?", [mac]).fetchone()
@@ -476,8 +509,26 @@ class OpenWRTClient:
                                  INSERT OR REPLACE INTO device_discovery_sources (device_id, source, last_seen, status, attributes)
                                  VALUES (?, 'openwrt', ?, 'online', ?)
                              """, [target_id, utc_now(), json.dumps(attrs)])
+
+                             if wlan and router_device_id and target_id not in fresh_deco_ids:
+                                 wlan_band = wlan.get("band")
+                                 if wlan_band == "Unknown":
+                                     wlan_band = None
+                                 wlan_rssi = wlan.get("rssi")
+                                 try:
+                                     wlan_rssi = int(wlan_rssi) if wlan_rssi is not None else None
+                                 except (ValueError, TypeError):
+                                     wlan_rssi = None
+                                 set_device_upstream(
+                                     conn,
+                                     target_id,
+                                     router_device_id,
+                                     connection_type="wireless",
+                                     band=wlan_band,
+                                     rssi=wlan_rssi,
+                                     source="openwrt",
+                                 )
                              
-                             from app.services.devices import recalculate_device_status
                              recalculate_device_status(conn, target_id)
                              
                              updated_count += 1

@@ -22,6 +22,7 @@ class DeviceRead(BaseModel):
     brand: Optional[str] = None
     brand_icon: Optional[str] = None
     parent_id: Optional[str] = None
+    upstream_source: Optional[str] = None
     is_blocked: bool = False
     has_schedule: bool = False
     is_manual_block: bool = False

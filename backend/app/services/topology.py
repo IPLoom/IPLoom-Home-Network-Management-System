@@ -1,6 +1,8 @@
 import logging
 import json
+from datetime import timedelta
 from typing import Dict, Any, List
+from app.core.date_utils import now as utc_now
 from app.core.db import get_connection
 from app.core.dns_db import get_dns_connection
 
@@ -90,6 +92,36 @@ class TopologyService:
                     ports_by_device[d_id] = []
                 ports_by_device[d_id].append({"port": port, "protocol": proto, "service": svc})
 
+            # Fetch fresh wireless discovery source attributes (45-minute TTL; deco > openwrt > devices.attributes)
+            source_attrs_by_device: Dict[str, Dict[str, Any]] = {}
+            fresh_cutoff = utc_now().replace(tzinfo=None) - timedelta(minutes=45)
+            src_rows = conn.execute(
+                """
+                SELECT device_id, source, attributes
+                FROM device_discovery_sources
+                WHERE source IN ('deco', 'openwrt')
+                  AND status = 'online'
+                  AND last_seen >= ?
+                """,
+                [fresh_cutoff],
+            ).fetchall()
+            # Sort so openwrt is applied first and deco overrides it
+            priority = {"openwrt": 1, "deco": 2}
+            src_rows.sort(key=lambda r: priority.get(r[1], 0))
+            for d_id, _src, s_attrs_raw in src_rows:
+                if not s_attrs_raw:
+                    continue
+                try:
+                    s_attrs = json.loads(s_attrs_raw) if isinstance(s_attrs_raw, str) else s_attrs_raw
+                except Exception:
+                    continue
+                if not isinstance(s_attrs, dict):
+                    continue
+                merged = source_attrs_by_device.setdefault(d_id, {})
+                for key in ("connection_type", "wlan_band", "wlan_rssi", "wlan_ssid"):
+                    if s_attrs.get(key) is not None:
+                        merged[key] = s_attrs[key]
+
             # 2. Build Nodes
             for row in rows:
                 dev_id, ip, mac, name, dev_type, vendor, status, icon, parent_id, down_rate, up_rate, last_seen, attrs_str = row
@@ -104,6 +136,8 @@ class TopologyService:
                         attrs = json.loads(attrs_str)
                     except:
                         pass
+                if dev_id in source_attrs_by_device:
+                    attrs.update(source_attrs_by_device[dev_id])
 
                 # Add Node
                 nodes[dev_id] = {
@@ -131,10 +165,19 @@ class TopologyService:
                 if dev_id == gateway_id:
                     continue
                 
-                # Use explicit parent_id if it exists and exists in nodes
+                # Use explicit parent_id if valid and acyclic; otherwise fall back to gateway_id
                 parent = node.get("parent_id")
-                if parent and parent in nodes:
-                    source_id = parent
+                if parent and parent != dev_id and parent in nodes:
+                    visited = {dev_id}
+                    cur = parent
+                    has_cycle = False
+                    while cur and cur in nodes and cur != gateway_id:
+                        if cur in visited:
+                            has_cycle = True
+                            break
+                        visited.add(cur)
+                        cur = nodes[cur].get("parent_id")
+                    source_id = gateway_id if has_cycle else parent
                 else:
                     source_id = gateway_id
                 

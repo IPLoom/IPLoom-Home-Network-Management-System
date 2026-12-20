@@ -577,6 +577,10 @@ class DecoClient:
                 updated_count = 0
                 signal_records = 0
                 node_mac_to_device_id = {}
+                master_device_id = None
+                satellite_device_ids = []
+
+                from app.services.devices import recalculate_device_status, set_device_upstream
 
                 # 1. Process Deco Nodes themselves (enrich as devices)
                 for node in nodes:
@@ -606,6 +610,10 @@ class DecoClient:
 
                     device_id = row[0]
                     node_mac_to_device_id[mac] = device_id
+                    if node.get("role") == "master":
+                        master_device_id = device_id
+                    else:
+                        satellite_device_ids.append(device_id)
 
                     # Prepare attributes
                     existing_attrs = {
@@ -644,6 +652,18 @@ class DecoClient:
                             [json.dumps(db_attrs), utc_now(), device_id],
                         )
                     updated_count += 1
+
+                # Link satellite Deco nodes upstream to master Deco node
+                if master_device_id:
+                    for sat_id in satellite_device_ids:
+                        if sat_id != master_device_id:
+                            set_device_upstream(
+                                conn,
+                                sat_id,
+                                master_device_id,
+                                connection_type="wireless",
+                                source="deco",
+                            )
 
                 # 2. Process Connected Clients
                 for client in clients:
@@ -736,9 +756,14 @@ class DecoClient:
                     
                     parent_device_id = node_mac_to_device_id.get(resolved_node_mac)
                     if parent_device_id:
-                        conn.execute(
-                            "UPDATE devices SET parent_id = ? WHERE id = ?",
-                            [parent_device_id, device_id]
+                        set_device_upstream(
+                            conn,
+                            device_id,
+                            parent_device_id,
+                            connection_type=existing_attrs.get("connection_type"),
+                            band=existing_attrs.get("wlan_band"),
+                            rssi=existing_attrs.get("wlan_rssi"),
+                            source="deco",
                         )
                     
                     conn.execute(
@@ -748,7 +773,6 @@ class DecoClient:
                         """,
                         [device_id, utc_now(), json.dumps(existing_attrs)]
                     )
-                    from app.services.devices import recalculate_device_status
                     recalculate_device_status(conn, device_id)
                     updated_count += 1
 
