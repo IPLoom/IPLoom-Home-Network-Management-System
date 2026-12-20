@@ -17,19 +17,20 @@
       </div>
 
       <div class="flex items-center gap-0.5 shrink-0">
-        <button v-if="fsApiSupported" type="button" @click="pickFolder" aria-label="Open local folder" v-tooltip="'Open local folder'" class="op-btn">
+        <button type="button" @click="pickFolder" aria-label="Open local folder" v-tooltip="'Open local folder'" class="op-btn">
           <FolderOpen class="w-3.5 h-3.5" />
         </button>
         <button v-if="stack.length > 1" type="button" @click="goUp" aria-label="Parent local folder" v-tooltip="'Up'" class="op-btn">
           <CornerLeftUp class="w-3.5 h-3.5" />
         </button>
-        <button v-if="stack.length" type="button" @click="readCurrentDir" aria-label="Refresh local folder" v-tooltip="'Refresh'" class="op-btn">
+        <button v-if="stack.length && !virtualMode" type="button" @click="readCurrentDir" aria-label="Refresh local folder" v-tooltip="'Refresh'" class="op-btn">
           <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
         </button>
         <button type="button" @click="fileInput?.click()" aria-label="Pick files to upload" v-tooltip="'Upload files to Target'" class="op-btn">
           <Upload class="w-3.5 h-3.5" />
         </button>
         <input ref="fileInput" type="file" multiple class="hidden" @change="onFilePick" />
+        <input ref="folderInput" type="file" webkitdirectory directory multiple class="hidden" @change="onFolderPick" />
       </div>
     </div>
 
@@ -87,13 +88,11 @@
         <div class="space-y-0.5">
           <p class="text-xs font-semibold text-slate-900 dark:text-white">Local Files</p>
           <p class="text-[11px] text-slate-500 dark:text-slate-400 max-w-[240px]">
-            {{ fsApiSupported
-              ? 'Open a local folder to browse & sync directly, or drop files here to upload.'
-              : 'Drop files here or pick files to upload to the remote Target directory.' }}
+            Open a local folder to browse & upload files, or drop files here to send to Target.
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-center gap-2">
-          <button v-if="fsApiSupported" type="button" @click="pickFolder" class="btn-primary h-8 !text-xs">
+          <button type="button" @click="pickFolder" class="btn-primary h-8 !text-xs">
             <FolderOpen class="w-3.5 h-3.5" /> Open Local Folder
           </button>
           <button type="button" @click="fileInput?.click()" class="pagination-btn h-8 flex items-center gap-1.5">
@@ -117,13 +116,13 @@
         </button>
       </template>
       <template v-else>
-        <button v-if="fsApiSupported" type="button" role="menuitem" @click="pickFolder(); closeCtx()" class="ctx-item">
+        <button type="button" role="menuitem" @click="pickFolder(); closeCtx()" class="ctx-item">
           <FolderOpen class="w-3.5 h-3.5 text-slate-400" /> <span>Open Local Folder</span>
         </button>
         <button type="button" role="menuitem" @click="fileInput?.click(); closeCtx()" class="ctx-item">
           <Upload class="w-3.5 h-3.5 text-slate-400" /> <span>Pick Files to Upload</span>
         </button>
-        <button v-if="stack.length" type="button" role="menuitem" @click="readCurrentDir(); closeCtx()" class="ctx-item">
+        <button v-if="stack.length && !virtualMode" type="button" role="menuitem" @click="readCurrentDir(); closeCtx()" class="ctx-item">
           <RefreshCw class="w-3.5 h-3.5 text-slate-400" /> <span>Refresh</span>
         </button>
       </template>
@@ -147,12 +146,14 @@ import { formatBytes } from '@/utils/format'
 const emit = defineEmits(['upload'])
 
 const fsApiSupported = typeof window !== 'undefined' && typeof window.showDirectoryPicker === 'function'
-const stack = ref([]) // Array of FileSystemDirectoryHandle
+const stack = ref([]) // Array of FileSystemDirectoryHandle OR virtual folder nodes { name, children }
+const virtualMode = ref(false)
 const entries = ref([])
 const loading = ref(false)
 const error = ref('')
 const dragging = ref(false)
 const fileInput = ref(null)
+const folderInput = ref(null)
 const ctx = ref({ open: false, x: 0, y: 0, entry: null })
 
 const openCtx = (ev, entry) => {
@@ -165,9 +166,22 @@ const openCtx = (ev, entry) => {
 }
 const closeCtx = () => { ctx.value.open = false }
 
+const sortEntries = (list) =>
+  list.sort((a, b) => (a.kind !== b.kind ? (a.kind === 'directory' ? -1 : 1) : a.name.localeCompare(b.name)))
+
 const readCurrentDir = async () => {
   const dir = stack.value[stack.value.length - 1]
   if (!dir) return
+  if (virtualMode.value) {
+    const list = Array.from(dir.children.values()).map(node => ({
+      name: node.name,
+      kind: node.kind,
+      size: node.kind === 'file' ? node.file.size : 0,
+      handle: node
+    }))
+    entries.value = sortEntries(list)
+    return
+  }
   loading.value = true
   error.value = ''
   try {
@@ -179,8 +193,7 @@ const readCurrentDir = async () => {
       }
       list.push({ name: handle.name, kind: handle.kind, size, handle })
     }
-    list.sort((a, b) => (a.kind !== b.kind ? (a.kind === 'directory' ? -1 : 1) : a.name.localeCompare(b.name)))
-    entries.value = list
+    entries.value = sortEntries(list)
   } catch (e) {
     error.value = e?.message || 'Failed to read local directory'
   } finally {
@@ -188,10 +201,46 @@ const readCurrentDir = async () => {
   }
 }
 
+const buildVirtualTree = (files) => {
+  const firstPath = files[0]?.webkitRelativePath || ''
+  const rootName = firstPath.split('/')[0] || 'Folder'
+  const root = { name: rootName, kind: 'directory', children: new Map() }
+  for (const file of files) {
+    const parts = (file.webkitRelativePath || file.name).split('/').filter(Boolean)
+    const rel = parts[0] === rootName ? parts.slice(1) : parts
+    let cur = root
+    for (let i = 0; i < rel.length - 1; i++) {
+      const seg = rel[i]
+      if (!cur.children.has(seg)) {
+        cur.children.set(seg, { name: seg, kind: 'directory', children: new Map() })
+      }
+      cur = cur.children.get(seg)
+    }
+    const fname = rel[rel.length - 1] || file.name
+    cur.children.set(fname, { name: fname, kind: 'file', file })
+  }
+  return root
+}
+
+const onFolderPick = async (ev) => {
+  const files = Array.from(ev.target.files || [])
+  ev.target.value = ''
+  if (!files.length) return
+  error.value = ''
+  virtualMode.value = true
+  stack.value = [buildVirtualTree(files)]
+  await readCurrentDir()
+}
+
 const pickFolder = async () => {
   error.value = ''
+  if (!fsApiSupported) {
+    folderInput.value?.click()
+    return
+  }
   try {
     const dir = await window.showDirectoryPicker({ mode: 'readwrite' })
+    virtualMode.value = false
     stack.value = [dir]
     await readCurrentDir()
   } catch (e) {
@@ -212,7 +261,7 @@ const goUp = async () => {
 
 const sendFile = async (handle) => {
   try {
-    const file = await handle.getFile()
+    const file = virtualMode.value ? handle.file : await handle.getFile()
     emit('upload', file)
   } catch (e) {
     error.value = e?.message || 'Failed to read file'
@@ -232,6 +281,7 @@ const onDrop = (ev) => {
 
 // Save a downloaded Blob directly into the open local folder (returns true if saved)
 const saveBlob = async (filename, blob) => {
+  if (virtualMode.value) return false
   const dir = stack.value[stack.value.length - 1]
   if (!dir) return false
   try {
