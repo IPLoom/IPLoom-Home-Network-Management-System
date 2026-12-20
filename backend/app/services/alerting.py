@@ -1,6 +1,8 @@
-"""Outbound alerting service: Webhook, Ntfy, Discord, Telegram with per-rule cooldowns."""
+"""Outbound alerting service: Webhook (HMAC + custom headers + retry), Discord, Telegram with per-rule cooldowns."""
 
 import asyncio
+import hashlib
+import hmac
 import json
 import logging
 import threading
@@ -17,7 +19,8 @@ logger = logging.getLogger(__name__)
 
 ALERT_EVENT_TYPES = [
     {"id": "new_device", "label": "New Untrusted Device", "description": "Fired when an unknown device joins the LAN"},
-    {"id": "device_offline", "label": "Critical Device Offline", "description": "Fired when a watched device goes offline"},
+    {"id": "device_offline", "label": "Watched Device Offline", "description": "Fired when a watched device goes offline"},
+    {"id": "device_recovered", "label": "Watched Device Back Online", "description": "Fired when a watched device comes back online"},
     {"id": "port_drift", "label": "Port Drift Detected", "description": "Fired when new open ports appear on a trusted device"},
     {"id": "quota_exceeded", "label": "Data Quota Exceeded", "description": "Fired when a device hits its bandwidth limit"},
     {"id": "wan_down", "label": "WAN / Internet Outage", "description": "Fired when external internet connectivity drops"},
@@ -25,6 +28,10 @@ ALERT_EVENT_TYPES = [
     {"id": "wan_ip_changed", "label": "Public IP Changed", "description": "Fired when WAN public IPv4 address changes"},
     {"id": "dns_anomaly", "label": "DNS Anomaly Detected", "description": "Fired on high-severity DNS findings"},
     {"id": "tailscale_key_expiry", "label": "Tailscale Key Expiring", "description": "Fired when a Tailscale node key expires within 7 days"},
+    {"id": "service_down", "label": "Homelab Service Down", "description": "Fired when a monitored HTTP/TCP/TLS service fails"},
+    {"id": "service_recovered", "label": "Homelab Service Recovered", "description": "Fired when a monitored service recovers"},
+    {"id": "tls_cert_expiring", "label": "TLS Certificate Expiring", "description": "Fired when a monitored TLS cert has <14 days left"},
+    {"id": "network_digest", "label": "Network Digest Report", "description": "Scheduled daily or weekly network health summary"},
 ]
 
 _SEVERITY_COLORS = {
@@ -34,12 +41,7 @@ _SEVERITY_COLORS = {
     "INFO": 0x3B82F6,
 }
 
-_NTFY_PRIORITIES = {
-    "CRITICAL": "urgent",
-    "ERROR": "high",
-    "WARNING": "default",
-    "INFO": "low",
-}
+_BLOCKED_CUSTOM_HEADERS = {"host", "content-length", "content-type", "x-iploom-signature"}
 
 _cooldown_lock = threading.Lock()
 _last_sent: Dict[tuple, float] = {}
@@ -93,6 +95,12 @@ def _load_matching_channels(event_type: str) -> List[Dict[str, Any]]:
     return matched
 
 
+def compute_webhook_signature(secret: str, raw_body: bytes) -> str:
+    """Compute sha256=<hex> HMAC-SHA256 signature over raw webhook JSON bytes."""
+    digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return f"sha256={digest}"
+
+
 async def send_to_channel(
     channel_type: str,
     config: Dict[str, Any],
@@ -112,9 +120,6 @@ async def send_to_channel(
             if channel_type == "webhook":
                 url = (config.get("url") or "").strip()
                 validate_integration_url(url)
-                headers = {"Content-Type": "application/json"}
-                if config.get("secret"):
-                    headers["X-IPLoom-Secret"] = str(config["secret"])
                 payload = {
                     "source": "iploom",
                     "event_type": event_type,
@@ -125,27 +130,37 @@ async def send_to_channel(
                     "details": details or {},
                     "timestamp": ts_iso,
                 }
-                resp = await client.post(url, json=payload, headers=headers)
-                resp.raise_for_status()
-                return True, f"HTTP {resp.status_code}"
+                raw_body = json.dumps(payload, separators=(",", ":"), sort_keys=True, default=str).encode("utf-8")
+                headers = {"Content-Type": "application/json"}
+                custom_headers = config.get("headers")
+                if isinstance(custom_headers, dict):
+                    for hk, hv in custom_headers.items():
+                        k_clean = str(hk or "").strip()
+                        if k_clean and k_clean.lower() not in _BLOCKED_CUSTOM_HEADERS and hv is not None:
+                            headers[k_clean] = str(hv).strip()
+                if config.get("secret"):
+                    secret_str = str(config["secret"])
+                    headers["X-IPLoom-Secret"] = secret_str
+                    headers["X-IPLoom-Signature"] = compute_webhook_signature(secret_str, raw_body)
 
-            if channel_type == "ntfy":
-                base_url = (config.get("url") or "https://ntfy.sh").strip().rstrip("/")
-                topic = (config.get("topic") or "").strip().lstrip("/")
-                if not topic:
-                    return False, "ntfy topic is required"
-                full_url = f"{base_url}/{topic}"
-                validate_integration_url(full_url)
-                headers = {
-                    "Title": title[:200],
-                    "Priority": _NTFY_PRIORITIES.get(sev, "default"),
-                    "Tags": f"iploom,{event_type}",
-                }
-                if config.get("token"):
-                    headers["Authorization"] = f"Bearer {config['token']}"
-                resp = await client.post(full_url, content=message.encode("utf-8"), headers=headers)
-                resp.raise_for_status()
-                return True, f"HTTP {resp.status_code}"
+                last_err = None
+                for attempt in range(2):
+                    try:
+                        resp = await client.post(url, content=raw_body, headers=headers)
+                        if resp.status_code >= 500 and attempt == 0:
+                            last_err = f"HTTP {resp.status_code}"
+                            await asyncio.sleep(1.5)
+                            continue
+                        resp.raise_for_status()
+                        return True, f"HTTP {resp.status_code}"
+                    except (httpx.ConnectError, httpx.TimeoutException) as e:
+                        last_err = f"Unreachable: {e}"
+                        if attempt == 0:
+                            await asyncio.sleep(1.5)
+                            continue
+                        logger.warning(f"Alert channel (webhook) unreachable after retry: {e}")
+                        return False, last_err
+                return False, last_err or "Webhook delivery failed"
 
             if channel_type == "discord":
                 url = (config.get("url") or "").strip()

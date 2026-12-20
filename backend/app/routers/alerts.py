@@ -19,11 +19,18 @@ _MASK = "******"
 
 class AlertChannelCreate(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    channel_type: str = Field(pattern="^(webhook|ntfy|discord|telegram)$")
+    channel_type: str = Field(pattern="^(webhook|discord|telegram)$")
     config: Dict[str, Any]
     events: List[str] = Field(default_factory=lambda: ["new_device", "port_drift", "wan_down"])
     cooldown_seconds: int = Field(default=300, ge=0, le=86400)
     enabled: bool = True
+
+
+class DigestConfigUpdate(BaseModel):
+    enabled: bool = False
+    frequency: str = Field(default="daily", pattern="^(daily|weekly)$")
+    hour: int = Field(default=8, ge=0, le=23)
+    day_of_week: int = Field(default=0, ge=0, le=6)
 
 
 class AlertChannelUpdate(BaseModel):
@@ -51,14 +58,9 @@ def _validate_channel_config(channel_type: str, cfg: Dict[str, Any]) -> None:
             validate_integration_url(url)
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
-    elif channel_type == "ntfy":
-        url = (cfg.get("url") or "https://ntfy.sh").strip()
-        if not (cfg.get("topic") or "").strip():
-            raise HTTPException(status_code=400, detail="ntfy topic is required")
-        try:
-            validate_integration_url(url)
-        except ValueError as e:
-            raise HTTPException(status_code=400, detail=str(e))
+        if channel_type == "webhook" and cfg.get("headers") is not None:
+            if not isinstance(cfg["headers"], dict) or len(cfg["headers"]) > 10:
+                raise HTTPException(status_code=400, detail="Custom headers must be a JSON object with at most 10 entries")
     elif channel_type == "telegram":
         if not (cfg.get("bot_token") or "").strip() or not str(cfg.get("chat_id") or "").strip():
             raise HTTPException(status_code=400, detail="bot_token and chat_id are required")
@@ -196,3 +198,21 @@ async def test_channel(channel_id: str):
     if not ok:
         raise HTTPException(status_code=400, detail=f"Delivery failed: {detail}")
     return {"status": "sent", "detail": detail}
+
+
+@router.get("/digest")
+def get_digest_settings():
+    from app.services.digest import get_digest_config
+    return get_digest_config()
+
+
+@router.put("/digest")
+def update_digest_settings(body: DigestConfigUpdate):
+    from app.services.digest import save_digest_config
+    return save_digest_config(body.model_dump())
+
+
+@router.post("/digest/send")
+async def trigger_digest_send():
+    from app.services.digest import send_network_digest
+    return await send_network_digest()

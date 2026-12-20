@@ -16,6 +16,7 @@ POLL_INTERVAL_SECONDS = 5
 
 # Concurrency guard for background tasks (shared across all workers)
 active_tasks = set()
+_last_dns_anomaly_check = [0.0]
 
 
 async def scheduler_loop():
@@ -217,3 +218,93 @@ async def handle_schedules():
             finally:
                 active_tasks.discard("pihole")
         asyncio.create_task(_run_pihole())
+
+    # Periodic DNS anomaly alert check (every 15 minutes)
+    now_mono = time.monotonic()
+    if (now_mono - _last_dns_anomaly_check[0]) >= 900 and "dns_anomaly_check" not in active_tasks:
+        _last_dns_anomaly_check[0] = now_mono
+        async def _run_dns_anomaly_check():
+            active_tasks.add("dns_anomaly_check")
+            try:
+                from app.core.dns_db import is_dns_connection_open
+                if not is_dns_connection_open():
+                    return
+                from app.routers.dns_analytics import get_dns_anomalies
+                from app.services.alerting import dispatch_alert
+                res = await asyncio.to_thread(get_dns_anomalies, "1h")
+                for item in (res.get("anomalies") or []):
+                    if str(item.get("severity") or "").lower() == "high":
+                        await dispatch_alert(
+                            event_type="dns_anomaly",
+                            title=f"DNS Anomaly: {item.get('title') or item.get('type') or 'High severity'}",
+                            message=str(item.get("description") or item.get("domain") or "High-severity DNS anomaly detected."),
+                            target=str(item.get("device_id") or item.get("domain") or "dns"),
+                            severity="CRITICAL",
+                            details=item,
+                        )
+            except Exception as e:
+                logger.warning(f"DNS anomaly alert check failed: {e}")
+            finally:
+                active_tasks.discard("dns_anomaly_check")
+        asyncio.create_task(_run_dns_anomaly_check())
+
+    # Scheduled Daily / Weekly Network Digest
+    if "network_digest" not in active_tasks:
+        async def _run_digest_if_due():
+            active_tasks.add("network_digest")
+            try:
+                from app.services.digest import get_digest_config, should_send_scheduled_digest, send_network_digest
+                cfg = await asyncio.to_thread(get_digest_config)
+                if should_send_scheduled_digest(cfg):
+                    await send_network_digest()
+            except Exception as e:
+                logger.warning(f"Scheduled network digest failed: {e}")
+            finally:
+                active_tasks.discard("network_digest")
+        asyncio.create_task(_run_digest_if_due())
+
+    # Scheduled Wake-on-LAN jobs
+    if "wol_schedules" not in active_tasks:
+        async def _run_wol_schedules():
+            active_tasks.add("wol_schedules")
+            try:
+                from app.core.date_utils import get_system_now
+                from app.routers.tools import build_magic_packet, _send_udp_broadcast
+
+                def _check_due():
+                    conn = get_connection()
+                    due = []
+                    try:
+                        now_local = get_system_now(conn)
+                        cur_hhmm = now_local.strftime("%H:%M")
+                        cur_day = str(now_local.weekday())
+                        rows = conn.execute(
+                            "SELECT id, name, mac, broadcast, port, time_hhmm, days, last_run_at FROM wol_schedules WHERE enabled = TRUE"
+                        ).fetchall()
+                        for wid, name, mac, bcast, port, hhmm, days, last_run in rows:
+                            day_set = {d.strip() for d in str(days).split(",") if d.strip()}
+                            if cur_day not in day_set or hhmm != cur_hhmm:
+                                continue
+                            if last_run and (utc_now().replace(tzinfo=None) - last_run.replace(tzinfo=None)).total_seconds() < 120:
+                                continue
+                            conn.execute("UPDATE wol_schedules SET last_run_at = ? WHERE id = ?", [utc_now(), wid])
+                            due.append((wid, name, mac, bcast, int(port or 9)))
+                        if due:
+                            commit(conn)
+                        return due
+                    finally:
+                        conn.close()
+
+                due_jobs = await asyncio.to_thread(_check_due)
+                for wid, name, mac, bcast, port in due_jobs:
+                    try:
+                        pkt = build_magic_packet(mac)
+                        await asyncio.to_thread(_send_udp_broadcast, pkt, bcast, port)
+                        logger.info(f"Scheduled WoL sent to {name} ({mac})")
+                    except Exception as e:
+                        logger.warning(f"Scheduled WoL failed for {name} ({mac}): {e}")
+            except Exception as e:
+                logger.warning(f"Scheduled WoL check failed: {e}")
+            finally:
+                active_tasks.discard("wol_schedules")
+        asyncio.create_task(_run_wol_schedules())
