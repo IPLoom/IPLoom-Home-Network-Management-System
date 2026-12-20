@@ -161,7 +161,7 @@ class AdguardClient:
             new_last_sync_ts = last_sync_ts
             processed_count = 0
             
-            # Pre-fetch devices for mapping (IP, Name, Display Name)
+            # Pre-fetch devices for mapping (IP, Name, Display Name) + linked VPN node IPs
             device_map = {} # identifier -> device_id
             dev_rows = conn_main.execute("SELECT id, ip, name, display_name FROM devices").fetchall()
             for r in dev_rows:
@@ -169,6 +169,12 @@ class AdguardClient:
                 if ip: device_map[ip.lower()] = did
                 if name: device_map[name.lower()] = did
                 if display_name: device_map[display_name.lower()] = did
+            try:
+                vpn_rows = conn_main.execute("SELECT ip, device_id FROM vpn_nodes WHERE device_id IS NOT NULL AND ip IS NOT NULL").fetchall()
+                for vpn_ip, did in vpn_rows:
+                    device_map[vpn_ip.lower()] = did
+            except Exception:
+                pass
             
             # Cache for domain IDs to avoid DB hammered lookups
             domain_cache = {} 

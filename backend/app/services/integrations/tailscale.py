@@ -1,15 +1,62 @@
 import logging
 import json
 import time
+import ipaddress
 import httpx
 from datetime import datetime, timedelta
 from app.core.db import get_connection
 from app.core.date_utils import now as utc_now
 from app.core.task_logger import log_task_event
-from app.services.devices import recalculate_device_status
 import uuid
 
 logger = logging.getLogger(__name__)
+
+
+def _extract_private_ipv4s(endpoints: list) -> list[str]:
+    """Extract private LAN IPv4 addresses from Tailscale endpoint strings (e.g. '192.168.1.50:41641')."""
+    ips = []
+    for ep in endpoints or []:
+        if not isinstance(ep, str) or ep.startswith("["):
+            continue
+        host = ep.rsplit(":", 1)[0] if ":" in ep else ep
+        try:
+            addr = ipaddress.IPv4Address(host)
+            # Exclude Tailscale CGNAT (100.64.0.0/10) and loopback; keep RFC1918 LAN IPs
+            if addr.is_private and not addr.is_loopback and not (addr in ipaddress.IPv4Network("100.64.0.0/10")):
+                ips.append(str(addr))
+        except ValueError:
+            continue
+    return ips
+
+
+def _resolve_lan_device_id(conn, endpoints: list, hostname: str) -> str | None:
+    """
+    Match a Tailscale node to an existing LAN device:
+    1. Private LAN IP from Tailscale endpoints -> devices.ip
+    2. Fallback: exact case-insensitive hostname match against devices.name / display_name (only if unique)
+    """
+    for lan_ip in _extract_private_ipv4s(endpoints):
+        row = conn.execute(
+            """
+            SELECT id FROM devices
+            WHERE ip = ?
+            ORDER BY CASE WHEN status = 'online' THEN 0 ELSE 1 END, last_seen DESC NULLS LAST
+            LIMIT 1
+            """,
+            [lan_ip],
+        ).fetchone()
+        if row:
+            return row[0]
+
+    clean_host = (hostname or "").strip().lower()
+    if clean_host and clean_host not in ("localhost", "unknown"):
+        rows = conn.execute(
+            "SELECT id FROM devices WHERE LOWER(COALESCE(name, '')) = ? OR LOWER(COALESCE(display_name, '')) = ?",
+            [clean_host, clean_host],
+        ).fetchall()
+        if len(rows) == 1:
+            return rows[0][0]
+    return None
 
 class TailscaleClient:
     def __init__(self, api_key: str, tailnet: str):
@@ -30,7 +77,7 @@ class TailscaleClient:
         return True
 
     def get_devices(self) -> list:
-        resp = self.client.get(f"{self.base_url}/tailnet/{self.tailnet}/devices")
+        resp = self.client.get(f"{self.base_url}/tailnet/{self.tailnet}/devices", params={"fields": "all"})
         resp.raise_for_status()
         data = resp.json()
         return data.get("devices", [])
@@ -77,32 +124,36 @@ class TailscaleClient:
                         last_seen_dt = now_ts
                         node_status = "offline"
                         
-                    # Upsert based on node_id
-                    row = conn.execute("SELECT id FROM vpn_nodes WHERE node_id = ? AND provider = ?", [node_id, provider]).fetchone()
-                    
+                    # Upsert based on node_id; auto-link device_id only when currently NULL
+                    row = conn.execute("SELECT id, device_id FROM vpn_nodes WHERE node_id = ? AND provider = ?", [node_id, provider]).fetchone()
+                    endpoints = dev.get("endpoints") or []
+
                     if not row:
-                        device_id = str(uuid.uuid4())
+                        vpn_id = str(uuid.uuid4())
+                        linked_device_id = _resolve_lan_device_id(conn, endpoints, hostname)
                         conn.execute(
                             """
-                            INSERT INTO vpn_nodes (id, provider, node_id, ip, hostname, os, client_version, last_seen, status, is_trusted)
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE)
+                            INSERT INTO vpn_nodes (id, provider, node_id, device_id, ip, hostname, os, client_version, last_seen, status, is_trusted)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, FALSE)
                             """,
-                            [device_id, provider, node_id, ip, hostname or ts_name, os_name, client_version, last_seen_dt, node_status]
+                            [vpn_id, provider, node_id, linked_device_id, ip, hostname or ts_name, os_name, client_version, last_seen_dt, node_status]
                         )
                     else:
-                        device_id = row[0]
+                        vpn_id, existing_device_id = row[0], row[1]
+                        linked_device_id = existing_device_id or _resolve_lan_device_id(conn, endpoints, hostname)
                         conn.execute(
                             """
                             UPDATE vpn_nodes 
-                            SET ip = ?, hostname = COALESCE(NULLIF(hostname, ''), ?), os = ?, client_version = ?, last_seen = ?, status = ?
+                            SET ip = ?, hostname = COALESCE(NULLIF(hostname, ''), ?), os = ?, client_version = ?, last_seen = ?, status = ?, device_id = ?
                             WHERE id = ?
                             """,
-                            [ip, hostname or ts_name, os_name, client_version, last_seen_dt, node_status, device_id]
+                            [ip, hostname or ts_name, os_name, client_version, last_seen_dt, node_status, linked_device_id, vpn_id]
                         )
                         
                     updated_count += 1
                 
-                conn.commit()
+                from app.core.db import commit
+                commit()
                 logger.info(f"Tailscale sync complete: {updated_count} devices updated")
                 
             finally:

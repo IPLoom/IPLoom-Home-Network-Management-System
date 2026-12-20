@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Query, HTTPException, Depends
 from typing import List, Annotated, Optional, Dict, Any
 from app.core.db import get_connection
-from app.models.devices import DeviceRead, DeviceUpdate, PaginatedDevicesResponse, DeviceAccessStatus
+from app.models.devices import DeviceRead, DeviceUpdate, PaginatedDevicesResponse, DeviceAccessStatus, DeviceMergeRequest
 from app.services.devices import update_device_fields
 from app.core.auth import get_current_user
 import json, asyncio, math
@@ -246,6 +246,30 @@ async def get_device(device_id: str):
             traffic = [{"down": hr[0], "up": hr[1], "timestamp": hr[2]} for hr in h_rows]
             traffic.sort(key=lambda x: x["timestamp"])
 
+            vpn_rows = conn.execute(
+                """
+                SELECT id, provider, node_id, ip, hostname, os, client_version, last_seen, status, is_trusted
+                FROM vpn_nodes
+                WHERE device_id = ?
+                """,
+                [device_id],
+            ).fetchall()
+            vpn_nodes = [
+                {
+                    "id": vr[0],
+                    "provider": vr[1],
+                    "node_id": vr[2],
+                    "ip": vr[3],
+                    "hostname": vr[4],
+                    "os": vr[5],
+                    "client_version": vr[6],
+                    "last_seen": vr[7].isoformat() if vr[7] else None,
+                    "status": vr[8],
+                    "is_trusted": bool(vr[9]),
+                }
+                for vr in vpn_rows
+            ]
+
             return DeviceRead(
                 id=row[0], ip=row[1], mac=row[2], name=row[3], display_name=row[4], device_type=row[5],
                 first_seen=row[6], last_seen=row[7], vendor=row[8], icon=row[9],
@@ -267,7 +291,8 @@ async def get_device(device_id: str):
                     "enabled": bool(row[25])
                 } if len(row) > 23 and row[23] is not None else None,
                 parent_id=row[26] if len(row) > 26 else None,
-                traffic_history=traffic
+                traffic_history=traffic,
+                vpn_nodes=vpn_nodes
             )
         finally:
             conn.close()
@@ -313,17 +338,34 @@ async def import_devices(devices_data: List[DeviceRead]):
         conn = get_connection()
         try:
             count = 0
+            from app.services.devices import format_mac
             for d in devices_data:
                 # Store as string in DB
                 attrs_raw = json.dumps(d.attributes) if d.attributes else "{}"
+                norm_mac = format_mac(d.mac) or None if d.mac else None
                 conn.execute(
                     """
-                    INSERT OR REPLACE INTO devices 
+                    INSERT INTO devices 
                     (id, ip, mac, name, display_name, device_type, first_seen, last_seen, vendor, icon, status, ip_type, open_ports, attributes, is_trusted)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT (id) DO UPDATE SET
+                        ip = EXCLUDED.ip,
+                        mac = EXCLUDED.mac,
+                        name = EXCLUDED.name,
+                        display_name = EXCLUDED.display_name,
+                        device_type = EXCLUDED.device_type,
+                        first_seen = EXCLUDED.first_seen,
+                        last_seen = EXCLUDED.last_seen,
+                        vendor = EXCLUDED.vendor,
+                        icon = EXCLUDED.icon,
+                        status = EXCLUDED.status,
+                        ip_type = EXCLUDED.ip_type,
+                        open_ports = EXCLUDED.open_ports,
+                        attributes = EXCLUDED.attributes,
+                        is_trusted = EXCLUDED.is_trusted
                     """,
                     [
-                        d.id, d.ip, d.mac, d.name, d.display_name, d.device_type,
+                        d.id, d.ip, norm_mac, d.name, d.display_name, d.device_type,
                         d.first_seen, d.last_seen, d.vendor, d.icon, d.status, d.ip_type, json.dumps(d.open_ports), attrs_raw, d.is_trusted
                     ]
                 )
@@ -357,6 +399,10 @@ async def delete_all_devices():
                     conn.execute(f"DELETE FROM {tbl}")
                 except Exception:
                     pass
+            try:
+                conn.execute("UPDATE vpn_nodes SET device_id = NULL")
+            except Exception:
+                pass
             from app.core.db import commit
             commit()
         finally:
@@ -399,8 +445,13 @@ async def delete_device(device_id: str):
             conn.execute("DELETE FROM device_status_history WHERE device_id = ?", [device_id])
             conn.execute("DELETE FROM device_traffic_history WHERE device_id = ?", [device_id])
             conn.execute("DELETE FROM device_traffic_hourly WHERE device_id = ?", [device_id])
+            conn.execute("DELETE FROM device_discovery_sources WHERE device_id = ?", [device_id])
+            conn.execute("DELETE FROM device_quotas WHERE device_id = ?", [device_id])
+            conn.execute("DELETE FROM device_block_schedules WHERE device_id = ?", [device_id])
             conn.execute("DELETE FROM wifi_signal_history WHERE device_id = ?", [device_id])
             conn.execute("DELETE FROM wifi_signal_hourly WHERE device_id = ?", [device_id])
+            conn.execute("UPDATE vpn_nodes SET device_id = NULL WHERE device_id = ?", [device_id])
+            conn.execute("UPDATE devices SET parent_id = NULL WHERE parent_id = ?", [device_id])
             conn.execute("DELETE FROM devices WHERE id = ?", [device_id])
             from app.core.db import commit
             commit()
@@ -411,6 +462,16 @@ async def delete_device(device_id: str):
         await asyncio.to_thread(sync_delete)
         return {"status": "success", "message": f"Device {device_id} deleted"}
     except HTTPException as e: raise e
+
+@router.post("/{device_id}/merge")
+async def merge_device_endpoint(device_id: str, payload: DeviceMergeRequest):
+    from app.services.devices import merge_devices
+    try:
+        return await asyncio.to_thread(merge_devices, device_id, payload.source_id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except LookupError as e:
+        raise HTTPException(status_code=404, detail=str(e))
 
 @router.post("/onboard")
 async def onboard_discovered_device(data: Dict[str, Any], current_user: Any = Depends(get_current_user)):

@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, BackgroundTasks
 from pydantic import BaseModel
 from typing import Optional, Dict, Any
 
-from app.core.db import get_connection
+from app.core.db import get_connection, commit
 from app.services.integrations.tailscale import TailscaleClient
 import logging
 
@@ -50,7 +50,7 @@ def save_config(config: TailscaleConfig):
             "INSERT OR REPLACE INTO integrations (name, config) VALUES ('tailscale', ?)",
             [json.dumps(payload)]
         )
-        conn.commit()
+        commit()
         return {"status": "success", "message": "Tailscale config saved"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
@@ -96,13 +96,25 @@ def sync_now(background_tasks: BackgroundTasks):
 
 class VpnNodeUpdate(BaseModel):
     is_trusted: Optional[bool] = None
+    device_id: Optional[str] = None
 
 @router.get("/devices")
 def get_devices():
-    """Get all Tailscale VPN nodes."""
+    """Get all Tailscale VPN nodes along with linked LAN device info."""
     conn = get_connection()
     try:
-        rows = conn.execute("SELECT id, node_id, ip, hostname, os, client_version, last_seen, status, is_trusted FROM vpn_nodes WHERE provider = 'tailscale'").fetchall()
+        rows = conn.execute(
+            """
+            SELECT v.id, v.node_id, v.ip, v.hostname, v.os, v.client_version,
+                   v.last_seen, v.status, v.is_trusted, v.device_id,
+                   COALESCE(d.display_name, d.name, d.ip) as linked_device_name,
+                   d.ip as linked_device_ip,
+                   d.mac as linked_device_mac
+            FROM vpn_nodes v
+            LEFT JOIN devices d ON v.device_id = d.id
+            WHERE v.provider = 'tailscale'
+            """
+        ).fetchall()
         devices = []
         for r in rows:
             devices.append({
@@ -115,7 +127,11 @@ def get_devices():
                 "client_version": r[5],
                 "last_seen": r[6].isoformat() if r[6] else None,
                 "status": r[7],
-                "is_trusted": r[8]
+                "is_trusted": r[8],
+                "device_id": r[9],
+                "linked_device_name": r[10],
+                "linked_device_ip": r[11],
+                "linked_device_mac": r[12],
             })
         return devices
     except Exception as e:
@@ -123,15 +139,30 @@ def get_devices():
     finally:
         conn.close()
 
-@router.patch("/devices/{device_id}")
-def update_device(device_id: str, update: VpnNodeUpdate):
-    """Update a Tailscale VPN node (e.g., trust status)."""
+@router.patch("/devices/{vpn_node_id}")
+def update_device(vpn_node_id: str, update: VpnNodeUpdate):
+    """Update a Tailscale VPN node (trust status and/or linked LAN device_id)."""
     conn = get_connection()
     try:
-        if update.is_trusted is not None:
-            conn.execute("UPDATE vpn_nodes SET is_trusted = ? WHERE id = ?", [update.is_trusted, device_id])
-            conn.commit()
+        exists = conn.execute("SELECT id FROM vpn_nodes WHERE id = ?", [vpn_node_id]).fetchone()
+        if not exists:
+            raise HTTPException(status_code=404, detail="Tailscale node not found")
+
+        fields = update.model_fields_set
+        if "is_trusted" in fields and update.is_trusted is not None:
+            conn.execute("UPDATE vpn_nodes SET is_trusted = ? WHERE id = ?", [update.is_trusted, vpn_node_id])
+
+        if "device_id" in fields:
+            if update.device_id is not None:
+                dev = conn.execute("SELECT id FROM devices WHERE id = ?", [update.device_id]).fetchone()
+                if not dev:
+                    raise HTTPException(status_code=404, detail="Target LAN device not found")
+            conn.execute("UPDATE vpn_nodes SET device_id = ? WHERE id = ?", [update.device_id, vpn_node_id])
+
+        commit()
         return {"status": "success"}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
     finally:
@@ -143,7 +174,7 @@ def delete_device(device_id: str):
     conn = get_connection()
     try:
         conn.execute("DELETE FROM vpn_nodes WHERE id = ?", [device_id])
-        conn.commit()
+        commit()
         return {"status": "success"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

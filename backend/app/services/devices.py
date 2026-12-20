@@ -128,14 +128,18 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
                 device_id = None
                 existing_device = None
                 
-                # Optimized: Fetch all necessary fields in one go
+                # Match by canonical MAC first; only fall back to IP for MAC-less rows when a MAC is present
                 if mac:
                     existing_device = conn.execute(
-                        f"{get_base_query()} WHERE d.mac = ?", 
+                        f"{get_base_query()} WHERE LOWER(d.mac) = ?", 
                         [mac]
                     ).fetchone()
-                
-                if not existing_device:
+                    if not existing_device:
+                        existing_device = conn.execute(
+                            f"{get_base_query()} WHERE d.ip = ? AND (d.mac IS NULL OR TRIM(d.mac) = '')", 
+                            [ip]
+                        ).fetchone()
+                else:
                     existing_device = conn.execute(
                         f"{get_base_query()} WHERE d.ip = ?", 
                         [ip]
@@ -357,8 +361,8 @@ async def record_status_change(conn, device_id: str, status: str, timestamp: dat
 
 def format_mac(mac: str) -> str:
     if not mac or mac.lower() == "unknown": return ""
-    clean = "".join(c for c in mac if c.isalnum()).upper()
-    if len(clean) != 12 or not all(c in "0123456789ABCDEF" for c in clean):
+    clean = "".join(c for c in mac if c.isalnum()).lower()
+    if len(clean) != 12 or not all(c in "0123456789abcdef" for c in clean):
         return "" 
     return ":".join(clean[i:i+2] for i in range(0, 12, 2))
 
@@ -706,4 +710,217 @@ def recalculate_device_status(conn, device_id: str):
             "INSERT INTO device_status_history (id, device_id, status, changed_at) VALUES (?, ?, ?, ?)",
             [str(uuid4()), device_id, overall_status, now]
         )
+
+
+def merge_devices(target_id: str, source_id: str) -> Dict[str, Any]:
+    """
+    Merge `source_id` into `target_id`.
+    Re-points all history, ports, sources, quotas, schedules, VPN nodes, parent refs,
+    and DNS logs to `target_id`, backfills missing target metadata, then deletes `source_id`.
+    """
+    if not target_id or not source_id:
+        raise ValueError("Both target_id and source_id are required")
+    if target_id == source_id:
+        raise ValueError("Cannot merge a device into itself")
+
+    from app.core.db import get_db_lock, commit
+    with get_db_lock():
+        conn = get_connection()
+        try:
+            t_row = conn.execute(
+                "SELECT id, mac, name, display_name, vendor, brand, brand_icon, first_seen, last_seen, ip_type FROM devices WHERE id = ?",
+                [target_id],
+            ).fetchone()
+            s_row = conn.execute(
+                "SELECT id, mac, name, display_name, vendor, brand, brand_icon, first_seen, last_seen, ip_type FROM devices WHERE id = ?",
+                [source_id],
+            ).fetchone()
+            if not t_row:
+                raise LookupError("Target device not found")
+            if not s_row:
+                raise LookupError("Source device not found")
+
+            # 1. Re-point append-only history & schedule tables
+            for tbl in (
+                "device_status_history",
+                "device_traffic_history",
+                "wifi_signal_history",
+                "device_block_schedules",
+            ):
+                conn.execute(f"UPDATE {tbl} SET device_id = ? WHERE device_id = ?", [target_id, source_id])
+
+            # 2. Re-point VPN nodes & child parent_id references
+            conn.execute("UPDATE vpn_nodes SET device_id = ? WHERE device_id = ?", [target_id, source_id])
+            conn.execute("UPDATE devices SET parent_id = ? WHERE parent_id = ? AND id != ?", [target_id, source_id, target_id])
+            conn.execute("UPDATE devices SET parent_id = NULL WHERE id = ? AND parent_id = ?", [target_id, source_id])
+
+            # 3. Conflict-safe merge for UNIQUE-keyed tables
+            src_ports = conn.execute(
+                "SELECT port, protocol, service, banner, last_seen FROM device_ports WHERE device_id = ?",
+                [source_id],
+            ).fetchall()
+            for port, proto, svc, banner, last_seen in src_ports:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO device_ports (device_id, port, protocol, service, banner, last_seen)
+                    VALUES (?, ?, ?, ?, ?, ?)
+                    """,
+                    [target_id, port, proto, svc, banner, last_seen],
+                )
+            conn.execute("DELETE FROM device_ports WHERE device_id = ?", [source_id])
+
+            src_sources = conn.execute(
+                "SELECT source, last_seen, status, attributes FROM device_discovery_sources WHERE device_id = ?",
+                [source_id],
+            ).fetchall()
+            for src_name, last_seen, st, attrs in src_sources:
+                existing_src = conn.execute(
+                    "SELECT last_seen FROM device_discovery_sources WHERE device_id = ? AND source = ?",
+                    [target_id, src_name],
+                ).fetchone()
+                if not existing_src:
+                    conn.execute(
+                        """
+                        INSERT INTO device_discovery_sources (device_id, source, last_seen, status, attributes)
+                        VALUES (?, ?, ?, ?, ?)
+                        """,
+                        [target_id, src_name, last_seen, st, attrs],
+                    )
+            conn.execute("DELETE FROM device_discovery_sources WHERE device_id = ?", [source_id])
+
+            # Hourly traffic rollups
+            src_th = conn.execute(
+                "SELECT hour, rx_bytes, tx_bytes, down_rate, up_rate, samples FROM device_traffic_hourly WHERE device_id = ?",
+                [source_id],
+            ).fetchall()
+            for hour, rx, tx, dr, ur, samples in src_th:
+                ex = conn.execute(
+                    "SELECT rx_bytes, tx_bytes, down_rate, up_rate, samples FROM device_traffic_hourly WHERE device_id = ? AND hour = ?",
+                    [target_id, hour],
+                ).fetchone()
+                if ex:
+                    conn.execute(
+                        """
+                        UPDATE device_traffic_hourly
+                        SET rx_bytes = ?, tx_bytes = ?, down_rate = ?, up_rate = ?, samples = ?
+                        WHERE device_id = ? AND hour = ?
+                        """,
+                        [max(ex[0], rx), max(ex[1], tx), ex[2] + dr, ex[3] + ur, ex[4] + samples, target_id, hour],
+                    )
+                else:
+                    conn.execute(
+                        """
+                        INSERT INTO device_traffic_hourly (hour, device_id, rx_bytes, tx_bytes, down_rate, up_rate, samples)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """,
+                        [hour, target_id, rx, tx, dr, ur, samples],
+                    )
+            conn.execute("DELETE FROM device_traffic_hourly WHERE device_id = ?", [source_id])
+
+            # Hourly Wi-Fi rollups
+            src_wh = conn.execute(
+                "SELECT hour, min_rssi, avg_rssi, max_rssi, band, mesh_node, source, samples FROM wifi_signal_hourly WHERE device_id = ?",
+                [source_id],
+            ).fetchall()
+            for hour, min_r, avg_r, max_r, band, mesh_node, src_name, samples in src_wh:
+                conn.execute(
+                    """
+                    INSERT OR IGNORE INTO wifi_signal_hourly (hour, device_id, min_rssi, avg_rssi, max_rssi, band, mesh_node, source, samples)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    [hour, target_id, min_r, avg_r, max_r, band, mesh_node, src_name, samples],
+                )
+            conn.execute("DELETE FROM wifi_signal_hourly WHERE device_id = ?", [source_id])
+
+            # Quota: keep target's quota if it already has one, else transfer source's
+            has_target_quota = conn.execute("SELECT 1 FROM device_quotas WHERE device_id = ?", [target_id]).fetchone()
+            if has_target_quota:
+                conn.execute("DELETE FROM device_quotas WHERE device_id = ?", [source_id])
+            else:
+                conn.execute("UPDATE device_quotas SET device_id = ? WHERE device_id = ?", [target_id, source_id])
+
+            # 4. Backfill missing target metadata before deleting source
+            merged_mac = t_row[1] or s_row[1]
+            merged_name = t_row[2] or s_row[2]
+            merged_vendor = t_row[4] or s_row[4]
+            merged_brand = t_row[5] or s_row[5]
+            merged_brand_icon = t_row[6] or s_row[6]
+            t_first, s_first = t_row[7], s_row[7]
+            merged_first_seen = min(t_first, s_first) if (t_first and s_first) else (t_first or s_first)
+            merged_ip_type = t_row[9] or s_row[9]
+
+            # Delete source first so moving source's MAC onto a MAC-less target doesn't hit UNIQUE(mac)
+            conn.execute("DELETE FROM devices WHERE id = ?", [source_id])
+            conn.execute(
+                """
+                UPDATE devices
+                SET mac = ?, name = ?, vendor = ?, brand = ?, brand_icon = ?, first_seen = ?, ip_type = ?
+                WHERE id = ?
+                """,
+                [merged_mac, merged_name, merged_vendor, merged_brand, merged_brand_icon, merged_first_seen, merged_ip_type, target_id],
+            )
+
+            # Refresh cached open_ports JSON, has_schedule flag, and status on target
+            all_ports_rows = conn.execute(
+                "SELECT port, protocol, service FROM device_ports WHERE device_id = ? ORDER BY port",
+                [target_id],
+            ).fetchall()
+            all_ports = [{"port": r[0], "protocol": r[1], "service": r[2]} for r in all_ports_rows]
+            has_sched = conn.execute(
+                "SELECT COUNT(*) FROM device_block_schedules WHERE device_id = ? AND enabled = TRUE",
+                [target_id],
+            ).fetchone()[0] > 0
+            conn.execute(
+                "UPDATE devices SET open_ports = ?, has_schedule = ? WHERE id = ?",
+                [json.dumps(all_ports), has_sched, target_id],
+            )
+            recalculate_device_status(conn, target_id)
+
+            commit()
+        finally:
+            conn.close()
+
+    # 5. Re-point DNS logs in dns_logs.duckdb if present
+    try:
+        from pathlib import Path
+        from app.core.config import get_settings
+        from app.core.dns_db import get_dns_connection, commit_dns
+
+        dns_path = Path(get_settings().db_path).parent / "dns_logs.duckdb"
+        if dns_path.exists():
+            conn_dns = get_dns_connection()
+            try:
+                conn_dns.execute("UPDATE dns_logs SET device_id = ? WHERE device_id = ?", [target_id, source_id])
+                src_dh = conn_dns.execute(
+                    "SELECT hour, total_queries, blocked_queries, avg_response_ms FROM dns_device_hourly WHERE device_id = ?",
+                    [source_id],
+                ).fetchall()
+                for hour, tot, blk, avg_ms in src_dh:
+                    ex = conn_dns.execute(
+                        "SELECT total_queries, blocked_queries, avg_response_ms FROM dns_device_hourly WHERE device_id = ? AND hour = ?",
+                        [target_id, hour],
+                    ).fetchone()
+                    if ex:
+                        new_tot = ex[0] + tot
+                        new_blk = ex[1] + blk
+                        conn_dns.execute(
+                            "UPDATE dns_device_hourly SET total_queries = ?, blocked_queries = ? WHERE device_id = ? AND hour = ?",
+                            [new_tot, new_blk, target_id, hour],
+                        )
+                    else:
+                        conn_dns.execute(
+                            """
+                            INSERT INTO dns_device_hourly (hour, device_id, total_queries, blocked_queries, avg_response_ms)
+                            VALUES (?, ?, ?, ?, ?)
+                            """,
+                            [hour, target_id, tot, blk, avg_ms],
+                        )
+                conn_dns.execute("DELETE FROM dns_device_hourly WHERE device_id = ?", [source_id])
+                commit_dns()
+            finally:
+                conn_dns.close()
+    except Exception as e:
+        logger.warning(f"DNS merge cleanup warning ({source_id} -> {target_id}): {e}")
+
+    return {"status": "success", "target_id": target_id, "merged_source_id": source_id}
 

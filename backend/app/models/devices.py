@@ -29,6 +29,10 @@ class DeviceRead(BaseModel):
     is_quota_exceeded: bool = False
     is_manual_unblock: bool = False
     quota: Optional[dict] = None # {limit_bytes: int, current_usage: int, enabled: bool}
+    vpn_nodes: Optional[list] = []
+
+class DeviceMergeRequest(BaseModel):
+    source_id: str
 
 class DeviceUpdate(BaseModel):
     name: Optional[str] = None
