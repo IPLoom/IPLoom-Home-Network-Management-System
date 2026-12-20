@@ -510,8 +510,21 @@ const respondHostKey = (accept) => {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'host_key_response', accept }))
   hostKeyPrompt.value = null
 }
-const disconnect = () => { ws?.close(); connected.value = false; sessionId.value = '' }
-const resetToForm = () => { ws?.close(); terminalActive.value = false; connected.value = false; connecting.value = false; sessionId.value = ''; term?.clear() }
+const resetToForm = () => {
+  if (ws) {
+    ws.onclose = null
+    ws.onerror = null
+    ws.close()
+    ws = null
+  }
+  hostKeyPrompt.value = null
+  terminalActive.value = false
+  connected.value = false
+  connecting.value = false
+  sessionId.value = ''
+  term?.clear()
+}
+const disconnect = () => resetToForm()
 const clearTerm = () => { term?.clear(); term?.focus() }
 const insertSnippet = (cmd) => {
   if (ws && ws.readyState === WebSocket.OPEN && connected.value) {
