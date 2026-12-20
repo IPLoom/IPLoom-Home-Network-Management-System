@@ -17,6 +17,16 @@ MAX_ASSET_BYTES = 2 * 1024 * 1024  # 2MB
 ALLOWED_ASSET_EXTS = {'.png', '.jpg', '.jpeg', '.webp'}
 
 
+def _has_valid_image_magic(head: bytes, ext: str) -> bool:
+    if ext == '.png':
+        return head.startswith(b'\x89PNG\r\n\x1a\n')
+    if ext in ('.jpg', '.jpeg'):
+        return head.startswith(b'\xff\xd8\xff')
+    if ext == '.webp':
+        return len(head) >= 12 and head[:4] == b'RIFF' and head[8:12] == b'WEBP'
+    return False
+
+
 @router.post("/upload")
 async def upload_asset(
     name: str = Form(...),
@@ -46,6 +56,10 @@ async def upload_asset(
             raise HTTPException(status_code=413, detail="File too large. Maximum size is 2MB.")
         chunks.append(chunk)
 
+    header = b"".join(chunks)[:16]
+    if not _has_valid_image_magic(header, ext):
+        raise HTTPException(status_code=400, detail="File content does not match allowed image format.")
+
     def _persist():
         target_dir = UPLOAD_DIR / f"{type}_icons"
         target_dir.mkdir(parents=True, exist_ok=True)
@@ -66,9 +80,9 @@ async def upload_asset(
                 [file_id, name, type, asset_path]
             )
             commit()
-        except Exception as e:
+        except Exception:
             if file_path.exists(): file_path.unlink()
-            raise HTTPException(status_code=500, detail=f"Database error: {e}")
+            raise HTTPException(status_code=500, detail="Failed to save asset.")
         finally:
             conn.close()
 
@@ -108,9 +122,12 @@ def delete_asset(asset_id: str):
             raise HTTPException(status_code=404, detail="Asset not found.")
         
         asset_path = row[0]
-        # Delete from filesystem
-        relative_path = asset_path.replace("/static/", "")
-        full_path = Path(settings.assets_dir) / relative_path
+        # Delete from filesystem (guarded against path traversal)
+        relative_path = asset_path.replace("/static/", "").lstrip("/\\")
+        base_dir = Path(settings.assets_dir).resolve()
+        full_path = (base_dir / relative_path).resolve()
+        if not full_path.is_relative_to(base_dir):
+            raise HTTPException(status_code=400, detail="Invalid asset path.")
         if full_path.exists():
             full_path.unlink()
             

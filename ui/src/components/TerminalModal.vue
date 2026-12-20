@@ -106,6 +106,50 @@
         <!-- Terminal -->
         <div v-show="terminalActive" class="flex-grow bg-slate-950 p-4 overflow-hidden relative min-h-0">
             <div ref="terminalContainer" class="h-full w-full custom-terminal"></div>
+
+            <!-- Host-Key TOFU Verification Overlay -->
+            <div v-if="hostKeyPrompt"
+                class="absolute inset-0 z-20 flex items-center justify-center bg-slate-950/85 backdrop-blur-sm p-6">
+                <div class="w-full max-w-md p-6 rounded-lg border bg-slate-900 shadow-2xl space-y-4"
+                    :class="hostKeyPrompt.status === 'mismatch' ? 'border-red-500/60' : 'border-amber-500/40'">
+                    <div class="space-y-1">
+                        <h4 class="text-sm font-bold font-mono tracking-tight"
+                            :class="hostKeyPrompt.status === 'mismatch' ? 'text-red-400' : 'text-amber-400'">
+                            {{ hostKeyPrompt.status === 'mismatch' ? 'WARNING: Host Key Changed!' : 'Verify SSH Host Key' }}
+                        </h4>
+                        <p class="text-xs text-slate-300 leading-relaxed">
+                            <template v-if="hostKeyPrompt.status === 'mismatch'">
+                                The host key for <span class="font-mono text-white">{{ hostKeyPrompt.host }}</span> has changed.
+                                This could indicate a machine reinstall or a MITM attack.
+                            </template>
+                            <template v-else>
+                                First time connecting to <span class="font-mono text-white">{{ hostKeyPrompt.host }}</span>.
+                                Confirm the server fingerprint before trusting:
+                            </template>
+                        </p>
+                    </div>
+
+                    <div class="p-3 rounded bg-slate-950 border border-slate-800 space-y-1.5 font-mono text-[11px] break-all">
+                        <div class="text-slate-400">Type: <span class="text-slate-200">{{ hostKeyPrompt.key_type }}</span></div>
+                        <div class="text-slate-400">Fingerprint: <span class="text-sky-300">{{ hostKeyPrompt.fingerprint }}</span></div>
+                        <div v-if="hostKeyPrompt.expected_fingerprint" class="text-red-400">
+                            Previous: <span class="text-red-300">{{ hostKeyPrompt.expected_fingerprint }}</span>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center justify-end gap-2 pt-1">
+                        <button @click="respondHostKey(false)"
+                            class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-mono font-semibold cursor-pointer transition-colors">
+                            Reject
+                        </button>
+                        <button @click="respondHostKey(true)"
+                            class="px-3 py-2 rounded-lg text-white text-xs font-mono font-semibold cursor-pointer transition-colors"
+                            :class="hostKeyPrompt.status === 'mismatch' ? 'bg-red-600 hover:bg-red-500' : 'bg-sky-600 hover:bg-sky-500'">
+                            Trust &amp; Connect
+                        </button>
+                    </div>
+                </div>
+            </div>
         </div>
     </Dialog>
 </template>
@@ -150,6 +194,14 @@ const terminalActive = ref(false)
 const error = ref('')
 const terminalContainer = ref(null)
 const copied = ref(false)
+const hostKeyPrompt = ref(null)
+
+const respondHostKey = (accept) => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ type: 'host_key_response', accept }))
+    }
+    hostKeyPrompt.value = null
+}
 
 let term = null
 let fitAddon = null
@@ -192,10 +244,23 @@ const connect = async () => {
 
     ws.onmessage = (event) => {
         const text = typeof event.data === 'string' ? event.data : ''
+        if (text.startsWith('{')) {
+            try {
+                const msg = JSON.parse(text)
+                if (msg && msg.type === 'host_key_verify') {
+                    hostKeyPrompt.value = msg
+                    return
+                }
+            } catch {
+                // Not a control JSON message; render normally in terminal
+            }
+        }
         if (text.includes('*** Connected to')) {
+            hostKeyPrompt.value = null
             connected.value = true
             connecting.value = false
         } else if (text.includes('*** Connection Failed ***')) {
+            hostKeyPrompt.value = null
             connected.value = false
             connecting.value = false
         }
@@ -214,6 +279,7 @@ const connect = async () => {
     ws.onclose = (e) => {
         term.write(`\r\n\x1b[31m*** Connection Closed (${e.code}: ${e.reason || 'No reason'}) ***\x1b[0m\r\n`)
         console.error("WebSocket Close:", e)
+        hostKeyPrompt.value = null
         connected.value = false
         connecting.value = false
     }
@@ -221,6 +287,7 @@ const connect = async () => {
     ws.onerror = (e) => {
         term.write('\r\n\x1b[31m*** WebSocket Error ***\x1b[0m\r\n')
         console.error("WebSocket Error:", e)
+        hostKeyPrompt.value = null
         connecting.value = false
     }
 
@@ -228,7 +295,7 @@ const connect = async () => {
         term._iploomDataDisposable.dispose()
     }
     term._iploomDataDisposable = term.onData(data => {
-        if (ws && ws.readyState === WebSocket.OPEN) {
+        if (ws && ws.readyState === WebSocket.OPEN && connected.value && !hostKeyPrompt.value) {
             ws.send(data)
         }
     })

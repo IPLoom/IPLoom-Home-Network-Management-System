@@ -13,30 +13,60 @@ router = APIRouter()
 # ponytail: in-memory sliding-window login rate limiter; single-worker process only, upgrade to Redis for multi-worker
 _LOGIN_WINDOW_SECONDS = 60
 _LOGIN_MAX_ATTEMPTS = 10
+_LOGIN_IP_MAX_ATTEMPTS = 30
 _login_attempts: dict[str, list[float]] = defaultdict(list)
 
 
-def _check_login_rate_limit(key: str) -> None:
+def _prune_expired_attempts(now: float) -> None:
+    if len(_login_attempts) > 256:
+        cutoff = now - _LOGIN_WINDOW_SECONDS
+        stale = [k for k, v in _login_attempts.items() if not v or v[-1] <= cutoff]
+        for k in stale:
+            _login_attempts.pop(k, None)
+
+
+def _check_login_rate_limit(key: str, ip_key: str | None = None) -> None:
     now = time.monotonic()
     cutoff = now - _LOGIN_WINDOW_SECONDS
+    _prune_expired_attempts(now)
+
     recent = [ts for ts in _login_attempts[key] if ts > cutoff]
-    _login_attempts[key] = recent
+    if recent:
+        _login_attempts[key] = recent
+    else:
+        _login_attempts.pop(key, None)
     if len(recent) >= _LOGIN_MAX_ATTEMPTS:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Too many failed login attempts. Try again later.",
         )
 
+    if ip_key:
+        ip_recent = [ts for ts in _login_attempts[ip_key] if ts > cutoff]
+        if ip_recent:
+            _login_attempts[ip_key] = ip_recent
+        else:
+            _login_attempts.pop(ip_key, None)
+        if len(ip_recent) >= _LOGIN_IP_MAX_ATTEMPTS:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="Too many failed login attempts from this IP. Try again later.",
+            )
 
-def _record_failed_login(key: str) -> None:
-    _login_attempts[key].append(time.monotonic())
+
+def _record_failed_login(key: str, ip_key: str | None = None) -> None:
+    now = time.monotonic()
+    _login_attempts[key].append(now)
+    if ip_key:
+        _login_attempts[ip_key].append(now)
 
 
 @router.post("/login", response_model=Token)
 async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends()):
     client_ip = request.client.host if request.client else "unknown"
     rate_key = f"{client_ip}:{form_data.username}"
-    _check_login_rate_limit(rate_key)
+    ip_rate_key = f"ip:{client_ip}"
+    _check_login_rate_limit(rate_key, ip_rate_key)
 
     def query():
         conn = get_connection()
@@ -52,8 +82,9 @@ async def login(request: Request, form_data: OAuth2PasswordRequestForm = Depends
             conn.close()
             
     user = await asyncio.to_thread(query)
-    if not user or not verify_password(form_data.password, user["hashed_password"]):
-        _record_failed_login(rate_key)
+    pw_ok = await asyncio.to_thread(verify_password, form_data.password, user["hashed_password"]) if user else False
+    if not user or not pw_ok:
+        _record_failed_login(rate_key, ip_rate_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Incorrect username or password",
@@ -88,7 +119,7 @@ async def register(user_in: UserCreate):
         # For now, if users exist, registration is closed unless we add admin logic later.
         raise HTTPException(status_code=400, detail="Registration is disabled. An admin account already exists.")
 
-    hashed_pw = get_password_hash(user_in.password)
+    hashed_pw = await asyncio.to_thread(get_password_hash, user_in.password)
     user_id = str(uuid.uuid4())
     
     def create_user():

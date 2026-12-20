@@ -9,10 +9,12 @@ class DeviceQuotaBase(BaseModel):
 
 class DeviceQuotaCreate(DeviceQuotaBase):
     device_id: str
+    limit_bytes: int = Field(..., gt=0, description="Data limit in bytes")
+    period_hours: int = Field(default=24, ge=1, le=8760, description="Reset period in hours")
 
 class DeviceQuotaUpdate(BaseModel):
-    limit_bytes: Optional[int] = None
-    period_hours: Optional[int] = None
+    limit_bytes: Optional[int] = Field(None, gt=0)
+    period_hours: Optional[int] = Field(None, ge=1, le=8760)
     enabled: Optional[bool] = None
 
 class DeviceQuota(DeviceQuotaBase):

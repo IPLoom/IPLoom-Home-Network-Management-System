@@ -1,13 +1,88 @@
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect, HTTPException, Query, status
 import asyncio
+import base64
+import hashlib
+import ipaddress
 import paramiko
 import logging
 import json
+import threading
+from pathlib import Path
 from typing import Optional
 from app.core.auth import verify_ws_token
+from app.core.config import get_settings
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
+_known_hosts_lock = threading.Lock()
+
+
+def _is_valid_ip(host: str) -> bool:
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        return False
+
+
+def _known_hosts_path() -> Path:
+    path = Path(get_settings().db_path).parent / "ssh_known_hosts"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _host_key_entry(ip: str, port: int) -> str:
+    return ip if port == 22 else f"[{ip}]:{port}"
+
+
+def _key_fingerprint(key: paramiko.PKey) -> str:
+    digest = hashlib.sha256(key.asbytes()).digest()
+    return "SHA256:" + base64.b64encode(digest).decode("ascii").rstrip("=")
+
+
+class _HostKeyVerificationRequired(Exception):
+    def __init__(
+        self,
+        status_kind: str,
+        host: str,
+        key_type: str,
+        fingerprint: str,
+        expected_fingerprint: Optional[str] = None,
+    ):
+        super().__init__(f"Host key verification required ({status_kind}) for {host}")
+        self.status_kind = status_kind
+        self.host = host
+        self.key_type = key_type
+        self.fingerprint = fingerprint
+        self.expected_fingerprint = expected_fingerprint
+
+
+class _TOFUHostKeyPolicy(paramiko.MissingHostKeyPolicy):
+    """Trust-On-First-Use policy: requires explicit fingerprint approval before saving a new host key."""
+
+    def __init__(self, expected_fingerprint: Optional[str], known_hosts_file: Path):
+        self.expected_fingerprint = expected_fingerprint
+        self.known_hosts_file = known_hosts_file
+
+    def missing_host_key(self, client, hostname, key):
+        fp = _key_fingerprint(key)
+        if self.expected_fingerprint and fp == self.expected_fingerprint:
+            with _known_hosts_lock:
+                host_keys = paramiko.HostKeys()
+                if self.known_hosts_file.exists():
+                    host_keys.load(str(self.known_hosts_file))
+                host_keys.add(hostname, key.get_name(), key)
+                host_keys.save(str(self.known_hosts_file))
+            client.get_host_keys().add(hostname, key.get_name(), key)
+            logger.info(f"Trusted and saved SSH host key for {hostname} ({key.get_name()} {fp})")
+            return
+        raise _HostKeyVerificationRequired(
+            status_kind="unknown",
+            host=hostname,
+            key_type=key.get_name(),
+            fingerprint=fp,
+        )
+
 
 class SSHSession:
     def __init__(self, host: str, port: int = 22, username: str = None, password: str = None):
@@ -16,31 +91,56 @@ class SSHSession:
         self.username = username
         self.password = password
         self.client = paramiko.SSHClient()
-        self.client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
         self.shell = None
 
-    async def connect(self):
+    async def connect(self, trust_fingerprint: Optional[str] = None):
+        def _connect_and_open():
+            kh_path = _known_hosts_path()
+            host_entry = _host_key_entry(self.host, self.port)
+
+            with _known_hosts_lock:
+                self.client.get_host_keys().clear()
+                if kh_path.exists():
+                    self.client.load_host_keys(str(kh_path))
+                # If user explicitly approved a changed fingerprint, drop old entry for this host
+                # so _TOFUHostKeyPolicy validates the exact approved fingerprint before saving.
+                if trust_fingerprint and host_entry in self.client.get_host_keys():
+                    del self.client.get_host_keys()[host_entry]
+
+            self.client.set_missing_host_key_policy(_TOFUHostKeyPolicy(trust_fingerprint, kh_path))
+            try:
+                self.client.connect(
+                    hostname=self.host,
+                    port=self.port,
+                    username=self.username,
+                    password=self.password,
+                    timeout=10,
+                    allow_agent=False,
+                    look_for_keys=False,
+                )
+            except paramiko.BadHostKeyException as e:
+                raise _HostKeyVerificationRequired(
+                    status_kind="mismatch",
+                    host=host_entry,
+                    key_type=e.key.get_name(),
+                    fingerprint=_key_fingerprint(e.key),
+                    expected_fingerprint=_key_fingerprint(e.expected_key),
+                ) from e
+
+            shell = self.client.invoke_shell(term="xterm")
+            shell.setblocking(0)
+            return shell
+
         try:
-            await asyncio.to_thread(
-                self.client.connect,
-                hostname=self.host,
-                port=self.port,
-                username=self.username,
-                password=self.password,
-                timeout=10,
-                allow_agent=False,
-                look_for_keys=False
-            )
-            self.shell = self.client.invoke_shell(term='xterm')
-            self.shell.setblocking(0)
+            self.shell = await asyncio.to_thread(_connect_and_open)
             return True
+        except _HostKeyVerificationRequired:
+            raise
         except Exception as e:
             logger.error(f"SSH Connection failed: {e}")
             return False
 
     async def read(self):
-        # We don't really need to_thread for a non-blocking recv if it's already ready
-        # But we'll keep it for safety in case of OS-level blocking
         if self.shell and self.shell.recv_ready():
             try:
                 return await asyncio.to_thread(self.shell.recv, 1024)
@@ -49,6 +149,11 @@ class SSHSession:
                 raise e
         return None
 
+    def is_closed(self) -> bool:
+        if not self.shell:
+            return True
+        return bool(self.shell.closed or self.shell.exit_status_ready())
+
     async def write(self, data: str):
         if self.shell:
             await asyncio.to_thread(self.shell.send, data)
@@ -56,10 +161,11 @@ class SSHSession:
     def close(self):
         self.client.close()
 
+
 @router.websocket("/ws/{ip}")
 async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Query(None)):
     logger.info(f"SSH WebSocket connection attempt for {ip}")
-    
+
     # Verify token and active user
     user = await verify_ws_token(token)
     if not user:
@@ -67,19 +173,81 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
 
+    if not _is_valid_ip(ip):
+        logger.warning(f"SSH WebSocket connection rejected: invalid target IP '{ip}'")
+        await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+        return
+
     await websocket.accept()
     session: Optional[SSHSession] = None
-    
+
     try:
-        # 1. Wait for credentials
-        auth_data = await websocket.receive_json()
+        # 1. Wait for credentials (bounded timeout)
+        try:
+            auth_data = await asyncio.wait_for(websocket.receive_json(), timeout=30.0)
+        except asyncio.TimeoutError:
+            await websocket.send_text("\r\n*** Authentication timed out ***\r\n")
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
+        if not isinstance(auth_data, dict):
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
+
         username = auth_data.get("username")
         password = auth_data.get("password")
-        port = auth_data.get("port", 22)
+        raw_port = auth_data.get("port", 22)
+        try:
+            port = int(raw_port)
+            if not (1 <= port <= 65535):
+                raise ValueError("port out of range")
+        except (TypeError, ValueError):
+            await websocket.send_text("\r\n*** Invalid SSH port ***\r\n")
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
 
         session = SSHSession(ip, port, username, password)
         logger.info(f"Connecting to SSH {ip}:{port}...")
-        if await session.connect():
+        connected = False
+        try:
+            connected = await session.connect()
+        except _HostKeyVerificationRequired as hk:
+            await websocket.send_text(
+                json.dumps(
+                    {
+                        "type": "host_key_verify",
+                        "status": hk.status_kind,
+                        "host": hk.host,
+                        "key_type": hk.key_type,
+                        "fingerprint": hk.fingerprint,
+                        "expected_fingerprint": hk.expected_fingerprint,
+                    }
+                )
+            )
+            try:
+                reply = await asyncio.wait_for(websocket.receive_json(), timeout=60.0)
+            except asyncio.TimeoutError:
+                await websocket.send_text("\r\n*** Host key confirmation timed out ***\r\n")
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                return
+            except (ValueError, json.JSONDecodeError):
+                await websocket.send_text("\r\n*** Invalid host key response. Connection aborted. ***\r\n")
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                return
+
+            if not (isinstance(reply, dict) and reply.get("type") == "host_key_response" and reply.get("accept") is True):
+                await websocket.send_text("\r\n*** Host key rejected. Connection aborted. ***\r\n")
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                return
+
+            try:
+                connected = await session.connect(trust_fingerprint=hk.fingerprint)
+            except _HostKeyVerificationRequired:
+                await websocket.send_text("\r\n*** Host key changed during verification. Connection aborted. ***\r\n")
+                await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+                return
+
+        if connected:
             logger.info("SSH Connected Successfully")
             await websocket.send_text("\r\n*** Connected to " + ip + " ***\r\n")
         else:
@@ -89,14 +257,15 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
             return
 
         # 2. Loop for bi-directional communication
-        # We need a way to run the read loop concurrently with the receive loop
-        
         async def read_from_ssh():
             while True:
                 try:
                     data = await session.read()
                     if data:
                         await websocket.send_bytes(data)
+                    elif session.is_closed():
+                        await websocket.close()
+                        break
                     else:
                         # 0.05s = 20Hz polling. Much better for CPU.
                         await asyncio.sleep(0.05)
@@ -104,10 +273,8 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
                     logger.debug(f"SSH Read loop ended: {e}")
                     break
 
-        # Start the reader task
         reader_task = asyncio.create_task(read_from_ssh())
 
-        # Main loop: read from websocket (user input) -> write to SSH
         while True:
             data = await websocket.receive_text()
             await session.write(data)
@@ -124,4 +291,4 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
             except asyncio.CancelledError:
                 pass
         if session:
-            session.close()
+            await asyncio.to_thread(session.close)

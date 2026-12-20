@@ -1,13 +1,13 @@
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from typing import Optional
 
 class UserBase(BaseModel):
-    username: str
+    username: str = Field(..., min_length=1, max_length=128)
     full_name: Optional[str] = None
     region: Optional[str] = None
 
 class UserCreate(UserBase):
-    password: str
+    password: str = Field(..., min_length=1, max_length=256)
 
 class User(UserBase):
     model_config = ConfigDict(from_attributes=True)

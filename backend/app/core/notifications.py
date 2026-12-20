@@ -33,19 +33,17 @@ class ConnectionManager:
 
         payload = json.dumps(message)
         
-        # We track failed connections to remove them after the broadcast
+        # Snapshot connections before await so concurrent connect/disconnect cannot shift indices
+        connections = list(self.active_connections)
         failed_connections = []
         
-        # Create a list of tasks for sending to each connection
-        tasks = []
-        for connection in self.active_connections:
-            tasks.append(self._send_message(connection, payload))
+        tasks = [self._send_message(connection, payload) for connection in connections]
         
         if tasks:
             results = await asyncio.gather(*tasks, return_exceptions=True)
-            for i, result in enumerate(results):
+            for conn, result in zip(connections, results):
                 if result is False or isinstance(result, Exception):
-                    failed_connections.append(self.active_connections[i])
+                    failed_connections.append(conn)
         
         # Cleanup dead connections immediately
         for dead_conn in failed_connections:

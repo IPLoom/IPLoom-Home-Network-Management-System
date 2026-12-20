@@ -1,5 +1,6 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException, Request, status
 from app.core.db import get_connection
+from app.core.auth import verify_ws_token
 from app.models.config import ConfigItem, ConfigUpdate
 import asyncio
 import json
@@ -29,8 +30,28 @@ def _mask_if_sensitive(key: str, value: str) -> str:
 
 
 @public_router.get("/discover")
-async def discover_network():
-    """Attempt to auto-detect local network configuration and services (cached)."""
+async def discover_network(request: Request):
+    """Attempt to auto-detect local network configuration and services (cached).
+    Public only during initial onboarding (zero users); requires Bearer auth afterwards.
+    """
+    def _has_users() -> bool:
+        conn = get_connection()
+        try:
+            row = conn.execute("SELECT COUNT(*) FROM users").fetchone()
+            return bool(row and row[0] > 0)
+        finally:
+            conn.close()
+
+    if await asyncio.to_thread(_has_users):
+        auth_header = request.headers.get("authorization", "")
+        token = auth_header[7:].strip() if auth_header.lower().startswith("bearer ") else None
+        user = await verify_ws_token(token) if token else None
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required",
+                headers={"WWW-Authenticate": "Bearer"},
+            )
     return await DiscoveryService.get_cached_discovery()
 
 @router.get("/", response_model=list[ConfigItem])
