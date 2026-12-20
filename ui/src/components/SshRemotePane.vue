@@ -13,28 +13,32 @@
         </span>
 
         <!-- Editable Path Bar with Autocomplete or Breadcrumbs -->
-        <form v-if="editingPath" @submit.prevent="submitPath" class="relative flex items-center gap-1 flex-1 min-w-0">
+        <form v-if="editingPath" @submit.prevent="acceptPathSuggestion" class="relative flex items-center gap-1 flex-1 min-w-0">
           <input ref="pathInput" v-model="pathDraft" type="text" aria-label="Remote path" autocomplete="off"
             @input="onPathInput"
             @keydown.tab.prevent="acceptPathSuggestion"
+            @keydown.enter.prevent="acceptPathSuggestion"
             @keydown.down.prevent="movePathIdx(1)"
             @keydown.up.prevent="movePathIdx(-1)"
             @keydown.esc="closePathEdit"
             class="box-input h-6 !py-0 !px-2 !text-xs font-mono flex-1 min-w-0" />
-          <button type="submit" class="btn-primary h-6 !px-2 !text-[10px]">Go</button>
+          <button type="button" @click="submitPath" class="btn-primary h-6 !px-2 !text-[10px]">Go</button>
           <button type="button" @click="closePathEdit" aria-label="Cancel path edit" class="op-btn"><X class="w-3 h-3" /></button>
 
           <!-- Path Autocomplete Dropdown -->
           <div v-if="pathSuggestions.length"
-            class="absolute left-0 right-12 top-full mt-1 z-30 max-h-48 overflow-y-auto rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-xl py-1 text-xs font-mono">
+            class="absolute left-0 right-0 top-full mt-1 z-30 max-h-56 overflow-y-auto rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl py-1 text-xs font-mono">
             <button v-for="(s, idx) in pathSuggestions" :key="s.path" type="button"
               @mousedown.prevent="pickSuggestion(s)"
-              class="w-full px-2.5 py-1 text-left flex items-center gap-1.5 transition-colors"
+              class="w-full px-2.5 py-1.5 text-left flex items-center justify-between gap-2 transition-colors"
               :class="idx === pathSugIdx
                 ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
                 : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700/60'">
-              <Folder class="w-3 h-3 text-amber-500 shrink-0" />
-              <span class="truncate">{{ s.path }}</span>
+              <span class="flex items-center gap-1.5 min-w-0">
+                <Folder class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                <span class="font-semibold truncate">{{ s.name }}/</span>
+              </span>
+              <span class="text-[10px] opacity-60 truncate max-w-[45%] shrink-0" dir="rtl">{{ s.path }}</span>
             </button>
           </div>
         </form>
@@ -54,7 +58,7 @@
         </nav>
       </div>
 
-      <div class="flex items-center gap-0.5 shrink-0">
+      <div v-if="!editingPath" class="flex items-center gap-0.5 shrink-0">
         <button type="button" @click="goUp" :disabled="cwd === '/'" aria-label="Parent folder" v-tooltip="'Up'" class="op-btn">
           <CornerLeftUp class="w-3.5 h-3.5" />
         </button>
@@ -378,13 +382,22 @@ const breadcrumbs = computed(() => {
   })
 })
 
+const scrollPathInputToEnd = async () => {
+  await nextTick()
+  const el = pathInput.value
+  if (!el) return
+  el.focus()
+  const len = el.value.length
+  try { el.setSelectionRange(len, len) } catch { /* ignore */ }
+  el.scrollLeft = el.scrollWidth
+}
+
 const startPathEdit = async () => {
   pathDraft.value = cwd.value === '/' ? '/' : cwd.value + '/'
   editingPath.value = true
   pathSuggestions.value = []
   pathSugIdx.value = 0
-  await nextTick()
-  pathInput.value?.focus()
+  await scrollPathInputToEnd()
   onPathInput()
 }
 
@@ -405,23 +418,25 @@ const fetchDirsFor = async (parentDir) => {
   }
 }
 
+const loadPathSuggestions = async () => {
+  const raw = pathDraft.value.trim()
+  if (!raw || !raw.startsWith('/') || !props.sessionId) {
+    pathSuggestions.value = []
+    return
+  }
+  const lastSlash = raw.lastIndexOf('/')
+  const parent = lastSlash <= 0 ? '/' : raw.slice(0, lastSlash)
+  const prefix = raw.slice(lastSlash + 1).toLowerCase()
+  const dirs = await fetchDirsFor(parent)
+  pathSuggestions.value = dirs
+    .filter(d => d.name.toLowerCase().startsWith(prefix))
+    .slice(0, 12)
+  pathSugIdx.value = 0
+}
+
 const onPathInput = () => {
   if (pathTimer) clearTimeout(pathTimer)
-  pathTimer = setTimeout(async () => {
-    const raw = pathDraft.value.trim()
-    if (!raw || !raw.startsWith('/') || !props.sessionId) {
-      pathSuggestions.value = []
-      return
-    }
-    const lastSlash = raw.lastIndexOf('/')
-    const parent = lastSlash <= 0 ? '/' : raw.slice(0, lastSlash)
-    const prefix = raw.slice(lastSlash + 1).toLowerCase()
-    const dirs = await fetchDirsFor(parent)
-    pathSuggestions.value = dirs
-      .filter(d => d.name.toLowerCase().startsWith(prefix))
-      .slice(0, 12)
-    pathSugIdx.value = 0
-  }, 150)
+  pathTimer = setTimeout(loadPathSuggestions, 150)
 }
 
 const movePathIdx = (delta) => {
@@ -430,16 +445,21 @@ const movePathIdx = (delta) => {
   pathSugIdx.value = (pathSugIdx.value + delta + n) % n
 }
 
-const acceptPathSuggestion = () => {
-  const sel = pathSuggestions.value[pathSugIdx.value]
+const drillIntoSuggestion = async (sel) => {
   if (!sel) return
   pathDraft.value = sel.path === '/' ? '/' : sel.path + '/'
-  onPathInput()
+  await scrollPathInputToEnd()
+  await loadPathSuggestions()
 }
 
-const pickSuggestion = (s) => {
-  closePathEdit()
-  navigate(s.path)
+const acceptPathSuggestion = async () => {
+  const sel = pathSuggestions.value[pathSugIdx.value]
+  if (!sel) return
+  await drillIntoSuggestion(sel)
+}
+
+const pickSuggestion = async (s) => {
+  await drillIntoSuggestion(s)
 }
 
 const submitPath = () => {
