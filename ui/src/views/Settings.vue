@@ -140,6 +140,62 @@
             </div>
           </div>
 
+          <!-- System Timezone -->
+          <div class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-indigo-500/10 rounded-lg text-indigo-600 dark:text-indigo-400">
+                  <Globe class="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">System Timezone</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Used for access schedules and nightly maintenance (00:00 local time)</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <button v-if="isDirty('timezone')" @click="discardSection('timezone')"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
+                  Discard
+                </button>
+                <button @click="saveCoreSection('timezone', 'Timezone settings')"
+                  :disabled="savingSection.timezone === 'saving' || (!isDirty('timezone') && savingSection.timezone === 'idle')"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="savingSection.timezone === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="savingSection.timezone === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="savingSection.timezone === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ savingSection.timezone === 'saved' ? 'Saved' : 'Save' }}</span>
+                </button>
+              </div>
+            </div>
+            <div class="p-5 space-y-3">
+              <div class="flex flex-col sm:flex-row gap-2.5 items-stretch sm:items-center">
+                <Select
+                  v-model="settings.timezone"
+                  :options="timezoneOptions"
+                  optionLabel="label"
+                  optionValue="value"
+                  filter
+                  filterPlaceholder="Search timezone (e.g. Asia/Kolkata)…"
+                  placeholder="Server default (TZ env / UTC)"
+                  class="flex-1 text-sm"
+                  :pt="{
+                    root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/30 dark:focus:ring-white/30' }
+                  }"
+                />
+                <button type="button" @click="useBrowserTimezone"
+                  class="h-9 px-3 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors shrink-0">
+                  Use Browser ({{ browserTimezone }})
+                </button>
+              </div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                Current setting: <span class="font-mono text-slate-700 dark:text-slate-200">{{ settings.timezone || 'Server default (TZ env)' }}</span>. Takes effect immediately for schedules and next maintenance cycle.
+              </p>
+            </div>
+          </div>
+
           <!-- UI Appearance (Auto-saves on toggle) -->
           <div class="card-base !p-0">
             <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between">
@@ -1005,7 +1061,7 @@ import { getIcon as getIconComponent } from '@/utils/icons'
 import {
   Save, RotateCcw, Trash2, AlertTriangle, Loader2, Plus, Fingerprint, Pencil, Trash, X, Check,
   Search, ShieldCheck, Tag, Layout, ChevronDown, Download, Upload, Database, Wifi, Cloud,
-  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff
+  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff, Globe
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -1061,6 +1117,7 @@ const validationErrors = reactive({
 
 const sectionFields = {
   discovery: ['scan_subnets', 'scan_interval'],
+  timezone: ['timezone'],
   mqtt: ['mqtt_broker', 'mqtt_port', 'mqtt_base_topic', 'mqtt_username', 'mqtt_password', 'mqtt_enabled'],
   openwrt: ['openwrt_url', 'openwrt_username', 'openwrt_password', 'openwrt_interval', 'openwrt_enabled', 'openwrt_is_access_point'],
   adguard: ['adguard_url', 'adguard_username', 'adguard_password', 'adguard_interval', 'adguard_enabled'],
@@ -1090,14 +1147,14 @@ const isDirty = (key) => {
 }
 
 const sectionHasDirty = (tabId) => {
-  if (tabId === 'general') return isDirty('discovery')
+  if (tabId === 'general') return isDirty('discovery') || isDirty('timezone')
   if (tabId === 'integrations') return ['mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale'].some(isDirty)
   if (tabId === 'storage') return isDirty('retention')
   return false
 }
 
 const hasAnyDirty = computed(() =>
-  ['discovery', 'mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale', 'retention'].some(isDirty)
+  ['discovery', 'timezone', 'mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale', 'retention'].some(isDirty)
 )
 
 const handleBeforeUnload = (e) => {
@@ -1185,6 +1242,7 @@ const settings = reactive({
   scan_subnets: '[]',
   scan_interval: '300',
   last_discovery_run_at: '',
+  timezone: '',
   hide_offline: 'false',
   mqtt_broker: 'localhost',
   mqtt_port: '1883',
@@ -1243,6 +1301,7 @@ const fetchSettings = async () => {
 
       settings.scan_subnets = mapping.scan_subnets || '[]'
       settings.scan_interval = String(mapping.scan_interval || 300)
+      settings.timezone = mapping.timezone || ''
       settings.hide_offline = String(mapping.hide_offline || 'false')
       settings.mqtt_broker = mapping.mqtt_broker || ''
       settings.mqtt_port = String(mapping.mqtt_port || 1883)
@@ -1354,6 +1413,7 @@ const newSubnet = ref('')
 const gist = ref(null)
 const savingSection = reactive({
   discovery: 'idle',
+  timezone: 'idle',
   mqtt: 'idle',
   openwrt: 'idle',
   adguard: 'idle',
@@ -1362,6 +1422,29 @@ const savingSection = reactive({
   tailscale: 'idle',
   retention: 'idle'
 })
+
+const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+const timezoneOptions = computed(() => {
+  let zones = []
+  try {
+    if (typeof Intl.supportedValuesOf === 'function') {
+      zones = Intl.supportedValuesOf('timeZone')
+    }
+  } catch { }
+  if (!zones.length) {
+    zones = ['UTC', 'Asia/Kolkata', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin', 'Asia/Tokyo', 'Australia/Sydney']
+  }
+  const set = new Set(['UTC', browserTimezone, ...zones])
+  if (settings.timezone) set.add(settings.timezone)
+  return [
+    { label: 'Server Default (TZ env / UTC)', value: '' },
+    ...Array.from(set).sort().map(tz => ({ label: tz, value: tz }))
+  ]
+})
+
+const useBrowserTimezone = () => {
+  settings.timezone = browserTimezone
+}
 
 const markSaved = (key) => {
   savingSection[key] = 'saved'
