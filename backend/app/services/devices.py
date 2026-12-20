@@ -617,7 +617,7 @@ async def update_device_fields(device_id: str, fields: Dict[str, Any]) -> Option
             valid_cols = {
                 'name', 'display_name', 'device_type', 'icon', 'attributes', 
                 'ip_type', 'is_trusted', 'brand', 'brand_icon', 
-                'vendor', 'open_ports', 'is_manual_block', 'is_manual_unblock'
+                'vendor', 'open_ports', 'is_manual_block', 'is_manual_unblock', 'watch_uptime'
             }
             updates = []
             params = []

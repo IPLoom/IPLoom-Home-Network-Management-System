@@ -223,7 +223,7 @@ async def get_device(device_id: str):
                        (SELECT COUNT(*) FROM device_block_schedules s WHERE s.device_id = d.id AND s.enabled = TRUE) as schedule_count,
                        d.is_manual_block, d.is_scheduled_block, d.is_quota_exceeded, d.is_manual_unblock,
                        q.limit_bytes, q.current_usage, q.enabled as quota_enabled,
-                       d.parent_id
+                       d.parent_id, d.watch_uptime
                 FROM devices d
                 LEFT JOIN device_quotas q ON d.id = q.device_id
                 WHERE d.id = ?
@@ -302,6 +302,7 @@ async def get_device(device_id: str):
                     "enabled": bool(row[25])
                 } if len(row) > 23 and row[23] is not None else None,
                 parent_id=row[26] if len(row) > 26 else None,
+                watch_uptime=bool(row[27]) if len(row) > 27 and row[27] is not None else False,
                 upstream_source=upstream_source,
                 traffic_history=traffic,
                 vpn_nodes=vpn_nodes

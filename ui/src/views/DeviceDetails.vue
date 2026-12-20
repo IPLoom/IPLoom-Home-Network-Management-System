@@ -155,6 +155,17 @@
                       <span>{{ device.is_blocked ? 'Blocked' : 'Block' }}</span>
                     </button>
 
+                    <!-- Watch Uptime Toggle -->
+                    <button @click="updateFields({ watch_uptime: !device.watch_uptime }, device.watch_uptime ? 'Uptime watch disabled' : 'Uptime watch enabled')"
+                      class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase tracking-wider transition-all border cursor-pointer"
+                      :class="device.watch_uptime
+                        ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-500 dark:text-slate-400 hover:border-blue-500 hover:text-blue-500'"
+                      v-tooltip="'Send alert channel notification if this device goes offline'">
+                      <Activity class="w-3.5 h-3.5" />
+                      <span>{{ device.watch_uptime ? 'Watching' : 'Watch' }}</span>
+                    </button>
+
                     <!-- Block Status Badges -->
                     <template v-if="device.is_blocked">
                       <div v-if="device.is_manual_block"
