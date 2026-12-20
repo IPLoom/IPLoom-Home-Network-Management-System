@@ -77,7 +77,7 @@
                                             v-tooltip="'Cancel Scan'">
                                             <X class="w-4 h-4" />
                                         </button>
-                                        <button @click="toggleExpand(scan.id)"
+                                        <button aria-label="Toggle scan details" @click="toggleExpand(scan.id)"
                                             class="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-all"
                                             v-tooltip="expandedIds.has(scan.id) ? 'Collapse Details' : 'View Details'">
                                             <component :is="expandedIds.has(scan.id) ? ChevronUp : ChevronDown"

@@ -1,5 +1,6 @@
 <template>
   <div class="space-y-3">
+    <ErrorBanner :message="fetchError" @retry="fetchAllData" />
     <!-- Header -->
     <div class="page-header">
       <div>
@@ -41,7 +42,7 @@
       </template>
       <template v-else>
         <!-- 1. Devices & Online -->
-        <div class="card-stat min-h-[108px]">
+        <div class="card-stat min-h-[108px] cursor-pointer" role="link" tabindex="0" @click="router.push('/devices?status=online')" @keydown.enter="router.push('/devices?status=online')">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
               <div class="p-1 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
@@ -75,7 +76,7 @@
         </div>
 
         <!-- 2. Security & Ports -->
-        <div class="card-stat min-h-[108px]">
+        <div class="card-stat min-h-[108px] cursor-pointer" role="link" tabindex="0" @click="router.push('/analytics')" @keydown.enter="router.push('/analytics')">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
               <div class="p-1 rounded" :class="globalStats.untrusted > 0 ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'">
@@ -112,7 +113,7 @@
         </div>
 
         <!-- 3. 24h Throughput -->
-        <div class="card-stat min-h-[108px]">
+        <div class="card-stat min-h-[108px] cursor-pointer" role="link" tabindex="0" @click="router.push('/analytics')" @keydown.enter="router.push('/analytics')">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
               <div class="p-1 rounded bg-blue-500/10 text-blue-600 dark:text-blue-400">
@@ -148,10 +149,10 @@
         </div>
 
         <!-- 4. DNS Queries & Threats -->
-        <div class="card-stat min-h-[108px]">
+        <div class="card-stat min-h-[108px] cursor-pointer" role="link" tabindex="0" @click="router.push('/analytics')" @keydown.enter="router.push('/analytics')">
           <div class="flex items-center justify-between gap-2">
             <div class="flex items-center gap-1.5">
-              <div class="p-1 rounded bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+              <div class="p-1 rounded bg-slate-100 dark:bg-slate-700/80 text-slate-700 dark:text-slate-300">
                 <Globe class="h-3.5 w-3.5" />
               </div>
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">DNS Queries (24h)</span>
@@ -169,15 +170,15 @@
               </p>
             </div>
             <!-- Mini Area Sparkline -->
-            <svg v-if="dnsSparkPath.line" class="w-24 h-10 shrink-0 overflow-visible" viewBox="0 0 96 36" preserveAspectRatio="none" aria-hidden="true">
+            <svg v-if="dnsSparkPath.line" class="w-24 h-10 shrink-0 overflow-visible text-slate-900 dark:text-slate-100" viewBox="0 0 96 36" preserveAspectRatio="none" aria-hidden="true">
               <defs>
                 <linearGradient id="kpi-dns-grad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#6366f1" stop-opacity="0.28" />
-                  <stop offset="100%" stop-color="#6366f1" stop-opacity="0" />
+                  <stop offset="0%" stop-color="currentColor" stop-opacity="0.22" />
+                  <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
                 </linearGradient>
               </defs>
               <path :d="dnsSparkPath.area" fill="url(#kpi-dns-grad)" />
-              <path :d="dnsSparkPath.line" fill="none" stroke="#6366f1" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+              <path :d="dnsSparkPath.line" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
             <span v-else class="text-[10px] text-slate-400 italic shrink-0">No data</span>
           </div>
@@ -287,7 +288,7 @@
       <template #content>
         <div class="flex items-center justify-between mb-3">
           <div class="flex items-center gap-2.5">
-            <div class="p-1.5 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 rounded-lg">
+            <div class="p-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">
               <ShieldCheck class="w-4 h-4" />
             </div>
             <div>
@@ -475,6 +476,9 @@
 </template>
 
 <script setup>
+import ErrorBanner from '@/components/ErrorBanner.vue'
+import { useRouter } from 'vue-router'
+const router = useRouter()
 import { ref, onMounted, computed, onUnmounted, watch } from 'vue'
 import api from '@/utils/api'
 import { formatBytes } from '@/utils/format'
@@ -684,8 +688,10 @@ const dnsChartOptions = computed(() => ({
 
 const distributionSeries = computed(() => distributionData.value.types.map(t => t.value))
 
+const fetchError = ref('')
 const fetchAllData = async () => {
   loading.value = true
+  fetchError.value = ''
   try {
     const [devs, traffic, dist, events, top, dnsTr] = await Promise.all([
       api.get('/devices/'),
@@ -713,6 +719,7 @@ const fetchAllData = async () => {
     }
   } catch (e) {
     console.error('Failed to fetch dashboard data:', e)
+    fetchError.value = 'Failed to load dashboard data. Check backend connectivity.'
   } finally {
     loading.value = false
   }

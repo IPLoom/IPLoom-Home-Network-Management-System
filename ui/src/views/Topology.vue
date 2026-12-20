@@ -1,5 +1,6 @@
 <template>
     <div class="space-y-3 h-[calc(100vh-84px)] flex flex-col overflow-hidden" @click="closeDropdowns">
+        <ErrorBanner :message="loadError" @retry="fetchTopology" class="shrink-0" />
         <!-- Header -->
         <div class="page-header shrink-0 !mb-0">
             <div>
@@ -269,7 +270,7 @@
                                 <p class="text-[10px] font-mono text-slate-500 uppercase tracking-widest">{{ selectedNode.ip }}</p>
                             </div>
                         </div>
-                        <button @click="selectedNodeId = null" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
+                        <button aria-label="Close node inspector" @click="selectedNodeId = null" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 p-1">
                             <X class="w-4 h-4" />
                         </button>
                     </div>
@@ -346,6 +347,7 @@
 </template>
 
 <script setup lang="ts">
+import ErrorBanner from '@/components/ErrorBanner.vue'
 import { ref, onMounted, reactive, computed, onUnmounted, watch } from "vue"
 import * as vNG from "v-network-graph"
 import { ForceLayout } from "v-network-graph/lib/force-layout"
@@ -630,7 +632,9 @@ const eventHandlers: vNG.EventHandlers = {
     }
 }
 
+const loadError = ref('')
 const fetchTopology = async () => {
+    loadError.value = ''
     if (Object.keys(nodes.value).length === 0) {
         loading.value = true
     }
@@ -677,6 +681,7 @@ const fetchTopology = async () => {
         edges.value = newEdges
     } catch (e) {
         console.error("Failed to load topology", e)
+        loadError.value = 'Failed to load network topology.'
     } finally {
         loading.value = false
     }
@@ -724,7 +729,7 @@ const getActivityColor = (lastSeen: string | null) => {
 
 const getNodeColor = (node: any) => {
     if (node.isPort) return getPortColor(node.port, node.service)
-    if (node.type === 'Router') return '#6366f1'
+    if (node.type === 'Router') return isDark.value ? '#f8fafc' : '#0f172a'
     if (node.status === 'offline') return '#94a3b8'
     const colors: any = {
         'Mobile': '#10b981', 'Desktop': '#3b82f6', 'Server': '#8b5cf6', 'IoT': '#f59e0b', 'Entertainment': '#f43f5e'

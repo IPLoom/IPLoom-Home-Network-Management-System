@@ -17,12 +17,13 @@
                 <div class="flex-1 md:max-w-md relative group order-last md:order-none basis-full md:basis-auto"
                     v-click-outside="closeResults">
                     <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                        <SearchIcon class="h-3.5 w-3.5 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
+                        <SearchIcon class="h-3.5 w-3.5 text-slate-400 group-focus-within:text-slate-900 dark:group-focus-within:text-white transition-colors" />
                     </div>
                     <input ref="searchInputRef" v-model="searchStore.searchQuery" type="text" placeholder="Search devices or activity..."
-                        class="block w-full pl-8 pr-12 py-1.5 border border-slate-200 dark:border-slate-700/80 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-[13px] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors dark:text-slate-200"
+                        class="block w-full pl-8 pr-12 py-1.5 border border-slate-200 dark:border-slate-700/80 rounded-lg bg-slate-50 dark:bg-slate-800/60 text-[13px] placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300 transition-colors dark:text-slate-200"
                         @input="handleInput" @focus="showResults = true"
-                        @keyup.enter="goToDevices" @keyup.esc="closeSearch" />
+                        @keydown.down.prevent="moveActive(1)" @keydown.up.prevent="moveActive(-1)"
+                        @keydown.enter="submitSearch" @keyup.esc="closeSearch" />
 
                     <div class="absolute inset-y-0 right-0 pr-2 flex items-center pointer-events-none">
                         <kbd class="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 font-sans text-[10px] font-medium text-slate-400 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded">
@@ -48,9 +49,10 @@
                                 <Loader2Icon class="h-5 w-5 text-blue-500 animate-spin" />
                             </div>
                             <div v-else-if="searchStore.results.length > 0" class="py-2">
-                                <button v-for="device in searchStore.results" :key="device.id"
+                                <button v-for="(device, idx) in searchStore.results" :key="device.id"
                                     @click="goToDevice(device)"
-                                    class="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition-colors text-left group/item">
+                                    :class="idx === activeIdx ? 'bg-slate-100 dark:bg-slate-700/60' : ''"
+                                    class="w-full flex items-center gap-3 px-4 py-2.5 hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors text-left group/item">
                                     <div class="relative">
                                         <div class="p-2 bg-slate-100 dark:bg-slate-700 rounded-lg group-hover/item:bg-blue-100 dark:group-hover/item:bg-blue-900/40 transition-colors">
                                             <component :is="getIcon(device.icon || 'help-circle')" class="h-4 w-4 text-slate-600 dark:text-slate-400 group-hover/item:text-blue-600 dark:group-hover/item:text-blue-400" />
@@ -439,7 +441,7 @@ const getIntegrationStatus = (key) => {
 const getIntegrationColor = (key) => {
     if (key === 'mqtt') return 'text-emerald-500'
     if (key === 'openwrt') return 'text-blue-500'
-    if (key === 'adguard') return 'text-indigo-500'
+    if (key === 'adguard') return 'text-emerald-500'
     if (key === 'deco') return 'text-teal-500'
     if (key === 'tailscale') return 'text-sky-500'
     return 'text-slate-400'
@@ -540,6 +542,20 @@ const handleInput = (event) => {
     const val = event.target.value
     searchStore.setSearchQuery(val)
     showResults.value = true
+    activeIdx.value = -1
+}
+
+const activeIdx = ref(-1)
+const moveActive = (dir) => {
+    const n = searchStore.results.length
+    if (!n) return
+    showResults.value = true
+    activeIdx.value = (activeIdx.value + dir + n) % n
+}
+const submitSearch = () => {
+    const d = searchStore.results[activeIdx.value]
+    if (d) goToDevice(d)
+    else goToDevices()
 }
 
 const closeResults = () => {

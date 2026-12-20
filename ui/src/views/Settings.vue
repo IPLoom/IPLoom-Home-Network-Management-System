@@ -92,7 +92,7 @@
                   <div class="flex gap-2">
                     <InputText v-model="newSubnet" @keyup.enter="addSubnet" placeholder="e.g. 192.168.1.0/24"
                       class="box-input" :class="{ '!border-red-500': subnetError }" />
-                    <button @click="addSubnet"
+                    <button aria-label="Add subnet" @click="addSubnet"
                       class="px-3 bg-slate-900 dark:bg-white text-white dark:text-slate-900 rounded-lg hover:opacity-90 transition-opacity shrink-0"
                       v-tooltip="'Add Subnet'">
                       <Plus class="w-4 h-4" />
@@ -104,7 +104,7 @@
                     <div v-for="s in subnetList" :key="s"
                       class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono text-slate-700 dark:text-slate-200">
                       <span>{{ s }}</span>
-                      <button @click="removeSubnet(s)" class="text-slate-400 hover:text-red-500 transition-colors" v-tooltip="'Remove Subnet'">
+                      <button aria-label="Remove subnet" @click="removeSubnet(s)" class="text-slate-400 hover:text-red-500 transition-colors" v-tooltip="'Remove Subnet'">
                         <X class="w-3.5 h-3.5" />
                       </button>
                     </div>
@@ -124,7 +124,7 @@
                       optionValue="value"
                       class="w-full text-sm"
                       :pt="{
-                        root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' }
+                        root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/30 dark:focus:ring-white/30' }
                       }"
                     />
                   </div>
@@ -252,7 +252,7 @@
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password (Optional)</label>
                   <div class="relative">
                     <InputText v-model="settings.mqtt_password" :type="showSecret.mqtt ? 'text' : 'password'" placeholder="••••••••" autocomplete="new-password" class="box-input !pr-9" />
-                    <button type="button" @click="showSecret.mqtt = !showSecret.mqtt"
+                    <button type="button" aria-label="Toggle MQTT password visibility" @click="showSecret.mqtt = !showSecret.mqtt"
                       class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                       <EyeOff v-if="showSecret.mqtt" class="w-3.5 h-3.5" />
                       <Eye v-else class="w-3.5 h-3.5" />
@@ -331,7 +331,7 @@
                 <div>
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Sync Interval</label>
                   <Select v-model="settings.openwrt_interval" :options="openWrtIntervalOptions" optionLabel="label" optionValue="value" class="w-full text-sm"
-                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' } }" />
+                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/30 dark:focus:ring-white/30' } }" />
                 </div>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -343,7 +343,7 @@
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">RPC Password (Optional)</label>
                   <div class="relative">
                     <InputText v-model="settings.openwrt_password" :type="showSecret.openwrt ? 'text' : 'password'" placeholder="••••••••" class="box-input !pr-9" />
-                    <button type="button" @click="showSecret.openwrt = !showSecret.openwrt"
+                    <button type="button" aria-label="Toggle OpenWrt password visibility" @click="showSecret.openwrt = !showSecret.openwrt"
                       class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                       <EyeOff v-if="showSecret.openwrt" class="w-3.5 h-3.5" />
                       <Eye v-else class="w-3.5 h-3.5" />
@@ -411,7 +411,7 @@
                 <div>
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Sync Interval</label>
                   <Select v-model="settings.adguard_interval" :options="openWrtIntervalOptions" optionLabel="label" optionValue="value" class="w-full text-sm"
-                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' } }" />
+                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/30 dark:focus:ring-white/30' } }" />
                 </div>
               </div>
               <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -423,7 +423,7 @@
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password</label>
                   <div class="relative">
                     <InputText v-model="settings.adguard_password" :type="showSecret.adguard ? 'text' : 'password'" placeholder="••••••••" class="box-input !pr-9" />
-                    <button type="button" @click="showSecret.adguard = !showSecret.adguard"
+                    <button type="button" aria-label="Toggle AdGuard password visibility" @click="showSecret.adguard = !showSecret.adguard"
                       class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                       <EyeOff v-if="showSecret.adguard" class="w-3.5 h-3.5" />
                       <Eye v-else class="w-3.5 h-3.5" />
@@ -497,14 +497,14 @@
                 <div>
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Sync Interval</label>
                   <Select v-model="settings.deco_interval" :options="openWrtIntervalOptions" optionLabel="label" optionValue="value" class="w-full text-sm"
-                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' } }" />
+                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/30 dark:focus:ring-white/30' } }" />
                 </div>
               </div>
               <div>
                 <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password</label>
                 <div class="relative">
                   <InputText v-model="settings.deco_password" :type="showSecret.deco ? 'text' : 'password'" placeholder="••••••••" class="box-input !pr-9" />
-                  <button type="button" @click="showSecret.deco = !showSecret.deco"
+                  <button type="button" aria-label="Toggle Deco password visibility" @click="showSecret.deco = !showSecret.deco"
                     class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                     <EyeOff v-if="showSecret.deco" class="w-3.5 h-3.5" />
                     <Eye v-else class="w-3.5 h-3.5" />
@@ -567,7 +567,7 @@
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Tailscale API Key</label>
                   <div class="relative">
                     <InputText v-model="settings.tailscale_api_key" :type="showSecret.tailscale ? 'text' : 'password'" placeholder="tskey-api-..." class="box-input !pr-9" />
-                    <button type="button" @click="showSecret.tailscale = !showSecret.tailscale"
+                    <button type="button" aria-label="Toggle Tailscale API key visibility" @click="showSecret.tailscale = !showSecret.tailscale"
                       class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
                       <EyeOff v-if="showSecret.tailscale" class="w-3.5 h-3.5" />
                       <Eye v-else class="w-3.5 h-3.5" />
@@ -577,7 +577,7 @@
                 <div>
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Sync Interval</label>
                   <Select v-model="settings.tailscale_interval" :options="openWrtIntervalOptions" optionLabel="label" optionValue="value" class="w-full text-sm"
-                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500' } }" />
+                    :pt="{ root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/30 dark:focus:ring-white/30' } }" />
                 </div>
               </div>
               <div>
@@ -745,6 +745,16 @@
     </div>
   </div>
 
+
+  <ConfirmationModal
+    :is-open="leaveGuard.isOpen"
+    title="Unsaved Changes"
+    message="You have unsaved settings changes. Leave this page and discard them?"
+    confirm-text="Discard & Leave"
+    type="danger"
+    @close="settleLeaveGuard(false)"
+    @confirm="settleLeaveGuard(true)"
+  />
 
   <ConfirmationModal
     :is-open="confirmModal.isOpen"
@@ -1014,12 +1024,19 @@ const handleBeforeUnload = (e) => {
   }
 }
 
+const leaveGuard = reactive({ isOpen: false, resolve: null })
 onBeforeRouteLeave(() => {
-  if (hasAnyDirty.value) {
-    return window.confirm('You have unsaved settings changes. Leave this page and discard them?')
-  }
-  return true
+  if (!hasAnyDirty.value) return true
+  return new Promise((resolve) => {
+    leaveGuard.resolve = resolve
+    leaveGuard.isOpen = true
+  })
 })
+const settleLeaveGuard = (allow) => {
+  leaveGuard.isOpen = false
+  leaveGuard.resolve?.(allow)
+  leaveGuard.resolve = null
+}
 
 const discardSection = (key) => {
   for (const field of sectionFields[key]) {
@@ -1658,7 +1675,7 @@ const openConfirmation = (type) => {
     confirmModal.title = 'Restore Defaults?'
     confirmModal.message = 'This will revert all settings (scan intervals, subnets, UI preferences) to their default values. Your data will be preserved.'
     confirmModal.confirmText = 'Restore Defaults'
-    confirmModal.confirmClass = 'bg-blue-600 hover:bg-blue-700 focus:ring-blue-500'
+    confirmModal.confirmClass = 'bg-blue-600 hover:bg-blue-700 focus:ring-slate-900/30 dark:focus:ring-white/30'
   } else if (type === 'restore') {
     confirmModal.title = 'Restore Database?'
     confirmModal.message = 'This will replace your current database with the selected backup. The application will restart and current unsaved progress will be lost.'

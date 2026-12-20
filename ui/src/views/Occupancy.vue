@@ -37,7 +37,7 @@
                     />
 
                     <!-- Refresh Button -->
-                    <button @click="fetchOccupancy" :disabled="loading"
+                    <button aria-label="Refresh occupancy" @click="fetchOccupancy" :disabled="loading"
                         class="h-8 w-8 bg-slate-50 dark:bg-slate-900/60 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-lg border border-slate-200 dark:border-slate-700 transition-colors flex items-center justify-center disabled:opacity-50"
                         v-tooltip="'Refresh Occupancy Data'">
                         <component :is="refreshIcon" class="w-3.5 h-3.5"
@@ -47,28 +47,47 @@
             </div>
         </div>
 
+        <!-- Error State -->
+        <ErrorBanner :message="fetchError" @retry="fetchOccupancy" />
+
         <!-- Summary Stats -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div v-for="stat in summaryStats" :key="stat.label" class="card-stat group">
-                <div class="relative z-10 flex items-center justify-between w-full">
-                    <div :class="[stat.bgClass, 'p-1.5 rounded-lg']">
-                        <component :is="stat.icon" class="h-4 w-4" />
+            <template v-if="loading && devices.length === 0">
+                <div v-for="i in 4" :key="'occ-skel-' + i" class="card-stat">
+                    <Skeleton width="1.75rem" height="1.75rem" borderRadius="8px" />
+                    <div class="mt-2 space-y-1.5">
+                        <Skeleton width="3rem" height="1.5rem" />
+                        <Skeleton width="4.5rem" height="0.65rem" />
                     </div>
                 </div>
-                <div class="relative z-10 mt-2">
-                    <p class="heading-xl">
-                        {{ stat.value }}
-                    </p>
-                    <p class="subtext-caps">
-                        {{ stat.label }}
-                    </p>
+            </template>
+            <template v-else>
+                <div v-for="stat in summaryStats" :key="stat.label" class="card-stat group">
+                    <div class="relative z-10 flex items-center justify-between w-full">
+                        <div :class="[stat.bgClass, 'p-1.5 rounded-lg']">
+                            <component :is="stat.icon" class="h-4 w-4" />
+                        </div>
+                    </div>
+                    <div class="relative z-10 mt-2">
+                        <p class="heading-xl">
+                            {{ stat.value }}
+                        </p>
+                        <p class="subtext-caps">
+                            {{ stat.label }}
+                        </p>
+                    </div>
                 </div>
-            </div>
+            </template>
         </div>
 
         <!-- IP Grid -->
-        <div class="card-base !p-6 !rounded-lg !overflow-visible">
-            <div class="space-y-6">
+        <div class="card-base !p-4 sm:!p-6 !rounded-lg !overflow-visible">
+            <div v-if="loading && devices.length === 0" class="space-y-4">
+                <div v-for="r in 4" :key="'grid-skel-' + r" class="grid grid-cols-8 md:grid-cols-16 gap-2">
+                    <Skeleton v-for="c in 16" :key="c" height="2.5rem" borderRadius="8px" />
+                </div>
+            </div>
+            <div v-else class="space-y-6">
                 <div v-for="rowIndex in 8" :key="rowIndex">
                     <div class="flex items-center gap-3 mb-3">
                         <span class="text-xs font-medium text-slate-500 dark:text-slate-400">.{{ (rowIndex - 1) * 32 + 1
@@ -77,18 +96,26 @@
                     </div>
                     <div class="grid grid-cols-4 min-[480px]:grid-cols-5 sm:grid-cols-8 md:grid-cols-16 gap-1 sm:gap-2">
                         <template v-for="i in 32" :key="i">
-                            <div v-if="((rowIndex - 1) * 32 + i) <= 254" class="relative group min-w-0 hover:z-30">
-                                <div :class="['h-10 flex flex-col items-center justify-center text-[10px] font-mono leading-none rounded-lg transition-all gap-0.5 px-0.5', getDevice((rowIndex - 1) * 32 + i) ? 'cursor-pointer' : 'cursor-default', getStatusClass((rowIndex - 1) * 32 + i)]"
+                            <div v-if="((rowIndex - 1) * 32 + i) <= 254" class="relative group min-w-0 hover:z-30 focus-within:z-30">
+                                <button v-if="getDevice((rowIndex - 1) * 32 + i)"
+                                    type="button"
+                                    :aria-label="`${selectedSubnet}.${(rowIndex - 1) * 32 + i} — ${getDevice((rowIndex - 1) * 32 + i).display_name || getDevice((rowIndex - 1) * 32 + i).hostname || 'Active'}`"
+                                    :class="['w-full h-10 flex flex-col items-center justify-center text-[10px] font-mono leading-none rounded-lg transition-all gap-0.5 px-0.5 cursor-pointer', getStatusClass((rowIndex - 1) * 32 + i)]"
                                     @click="goToDevice((rowIndex - 1) * 32 + i)">
                                     <span class="opacity-40 text-[10px] font-bold">{{ (rowIndex - 1) * 32 + i }}</span>
-                                    <span v-if="getDevice((rowIndex - 1) * 32 + i)"
-                                        class="truncate w-full text-center font-bold px-0.5">
+                                    <span class="truncate w-full text-center font-bold px-0.5">
                                         {{ getDevice((rowIndex - 1) * 32 + i).display_name || getDevice((rowIndex - 1) *
                                             32 + i).hostname || 'Active' }}
                                     </span>
+                                </button>
+                                <div v-else :class="['h-10 flex flex-col items-center justify-center text-[10px] font-mono leading-none rounded-lg transition-all gap-0.5 px-0.5 cursor-default', getStatusClass((rowIndex - 1) * 32 + i)]">
+                                    <span class="opacity-40 text-[10px] font-bold">{{ (rowIndex - 1) * 32 + i }}</span>
                                 </div>
                                 <div v-if="getDevice((rowIndex - 1) * 32 + i)"
-                                    class="hover-popover bottom-full mb-2 left-1/2 -translate-x-1/2 w-52 !pointer-events-none">
+                                    :class="[
+                                        'hover-popover group-focus-within:opacity-100 bottom-full mb-2 w-52 !pointer-events-none',
+                                        ((i - 1) % 16) <= 1 ? 'left-0' : ((i - 1) % 16) >= 14 ? 'right-0' : 'left-1/2 -translate-x-1/2'
+                                    ]">
                                     <div class="font-bold truncate text-xs">{{ getDevice((rowIndex - 1) * 32 +
                                         i).display_name || getDevice((rowIndex - 1) * 32 + i).ip }}</div>
                                     <div class="text-[10px] font-mono opacity-60 truncate mt-0.5">{{ getDevice((rowIndex -
@@ -130,6 +157,8 @@ import api from '@/utils/api'
 import { useRouter } from 'vue-router'
 import { Network, ChevronDown, Database, Wifi, ZapOff, CheckCircle, RefreshCw, Check } from 'lucide-vue-next'
 import Select from 'primevue/select'
+import Skeleton from 'primevue/skeleton'
+import ErrorBanner from '@/components/ErrorBanner.vue'
 import Sparkline from '@/components/Sparkline.vue'
 import { formatRelativeTime } from '@/utils/date'
 
@@ -251,11 +280,13 @@ const parsePortsCount = (ports) => {
 }
 
 const loading = ref(false)
+const fetchError = ref('')
 const showSuccess = ref(false)
 const refreshIcon = computed(() => showSuccess.value ? CheckCircle : RefreshCw)
 
 const fetchOccupancy = async () => {
     loading.value = true
+    fetchError.value = ''
     try {
         const res = await api.get('/devices/export/json')
         devices.value = res.data.items || res.data
@@ -267,6 +298,7 @@ const fetchOccupancy = async () => {
         }, 2000)
     } catch (e) {
         console.error("Failed to fetch devices:", e)
+        fetchError.value = 'Failed to load IP occupancy data. Please check backend connectivity.'
     } finally {
         loading.value = false
     }

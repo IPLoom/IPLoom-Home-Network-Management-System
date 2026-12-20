@@ -48,11 +48,11 @@
                         <component :is="scanTabRef?.isScanning ? RefreshCw : Radar" class="w-3.5 h-3.5" :class="{ 'animate-spin': scanTabRef?.isScanning }" />
                         Run Discovery
                     </button>
-                    <button @click="scanTabRef?.clearQueue()" class="btn-action hover:!text-red-500 dark:hover:!text-red-400"
+                    <button aria-label="Clear scan queue" @click="scanTabRef?.clearQueue()" class="btn-action hover:!text-red-500 dark:hover:!text-red-400"
                         v-tooltip="'Clear Scan Queue'">
                         <Trash2 class="w-4 h-4" />
                     </button>
-                    <button @click="scanTabRef?.fetchScans()" class="btn-action" v-tooltip="'Refresh Scan History'">
+                    <button aria-label="Refresh scans" @click="scanTabRef?.fetchScans()" class="btn-action" v-tooltip="'Refresh Scan History'">
                         <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': scanTabRef?.isRefreshing }" />
                     </button>
                 </div>
@@ -69,7 +69,7 @@
                                 <Search class="h-4 w-4" />
                             </InputIcon>
                             <InputText v-model="search" @input="debounceSearch" type="text" :placeholder="currentTab === 'dns' ? 'Search domains...' : 'Search logs...'"
-                                class="w-full !pl-10 h-10 border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-800 rounded-lg text-sm focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none" />
+                                class="w-full !pl-10 h-10 border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-800 rounded-lg text-sm focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300 outline-none" />
                         </IconField>
                     </div>
                     <div class="flex flex-col sm:flex-row items-center gap-2 w-full md:w-auto">
@@ -83,7 +83,7 @@
                             placeholder="All Types"
                             class="w-full md:w-56"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
                             }"
                         />
 
@@ -97,7 +97,7 @@
                             placeholder="All Queries"
                             class="w-full md:w-44"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
                             }"
                         />
 
@@ -111,7 +111,7 @@
                             placeholder="All Levels"
                             class="w-full md:w-44"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
                             }"
                         />
 
@@ -123,13 +123,13 @@
                             placeholder="Limit"
                             class="w-full md:w-28"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
                             }"
                         />
 
                         <!-- Toolbar Actions -->
                         <div class="flex items-center gap-2 ml-1">
-                            <button @click="fetchLogs" class="btn-action h-10" v-tooltip="'Refresh Logs'">
+                            <button aria-label="Refresh logs" @click="fetchLogs" class="btn-action h-10" v-tooltip="'Refresh Logs'">
                                 <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />
                             </button>
                             <button v-if="currentTab !== 'dns'" @click.stop="promptClearLogs"

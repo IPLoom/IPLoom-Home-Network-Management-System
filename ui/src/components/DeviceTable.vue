@@ -5,6 +5,12 @@
         <tr class="border-b border-slate-100 dark:border-slate-800/70">
           <!-- Expand Column for Mobile -->
           <th class="md:hidden px-4 py-3 w-8"></th>
+
+          <th v-if="selectable" class="table-header-cell !px-3 w-8" @click.stop>
+            <input type="checkbox" aria-label="Select all devices on page" class="accent-slate-900 dark:accent-white cursor-pointer"
+              :checked="devices.length > 0 && devices.every(d => selectedIds.includes(d.id))"
+              @change="toggleAll($event.target.checked)" />
+          </th>
           
           <th v-if="columns.includes('device')" 
               @click="toggleSort('display_name')"
@@ -70,9 +76,14 @@
               tabindex="0"
               class="hover-row group cursor-pointer focus-visible:outline-none focus-visible:bg-slate-100 dark:focus-visible:bg-slate-700/70">
             
+            <td v-if="selectable" class="table-data-cell !px-3" @click.stop>
+              <input type="checkbox" :aria-label="`Select ${device.display_name || device.ip}`" class="accent-slate-900 dark:accent-white cursor-pointer"
+                :checked="selectedIds.includes(device.id)" @change="toggleOne(device.id, $event.target.checked)" />
+            </td>
+
             <!-- Mobile Toggle -->
             <td class="md:hidden table-data-cell" @click.stop>
-              <button @click="toggleRow(device.id)" class="p-1 -ml-1 text-slate-400 hover:text-blue-500">
+              <button aria-label="Toggle device details" @click="toggleRow(device.id)" class="p-1 -ml-1 text-slate-400 hover:text-blue-500">
                 <component :is="expandedRows.has(device.id) ? ChevronDown : ChevronRight" class="h-4 w-4" />
               </button>
             </td>
@@ -104,7 +115,7 @@
                     <span class="text-xs text-slate-500 font-mono tabular-nums">{{ device.ip }}</span>
 
                     <span v-if="device.ip_type === 'static'"
-                          class="text-[10px] font-medium text-indigo-600 dark:text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded">
+                          class="text-[10px] font-medium text-slate-700 dark:text-slate-300 bg-slate-100 dark:bg-slate-700/80 px-1.5 py-0.5 rounded">
                       Static
                     </span>
 
@@ -120,35 +131,15 @@
                       <component :is="Network" class="h-3 w-3 text-emerald-500" /> LAN
                     </span>
 
-                    <span v-if="!device.is_trusted"
-                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 inline-flex items-center gap-1">
-                      <component :is="ShieldAlert" class="h-3 w-3" /> Untrusted
-                    </span>
-
-                    <span v-if="device.is_blocked"
-                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 inline-flex items-center gap-1"
-                          v-tooltip="'Internet Access Blocked'">
-                      <component :is="Ban" class="h-3 w-3" /> Blocked
-                    </span>
-
-                    <span v-if="device.is_manual_unblock && (device.is_scheduled_block || device.is_quota_exceeded)"
-                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 inline-flex items-center gap-1"
-                          v-tooltip="'Access manually restored by administrator override'">
-                      <component :is="ShieldCheck" class="h-3 w-3" /> Override
-                    </span>
-
-                    <span v-if="device.has_schedule"
-                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 inline-flex items-center gap-1"
-                          v-tooltip="device.is_scheduled_block ? (device.is_manual_unblock ? 'Scheduled block is bypassed by manual override' : 'Currently blocked by schedule') : 'Has recurring schedules defined'">
-                      <component :is="Clock" class="h-3 w-3" />
-                      {{ device.is_scheduled_block ? (device.is_manual_unblock ? 'Bypassed' : 'Scheduled') : 'Schedule' }}
-                    </span>
-
-                    <span v-if="device.is_quota_exceeded"
-                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold text-amber-600 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 inline-flex items-center gap-1"
-                          v-tooltip="device.is_manual_unblock ? 'Quota block is bypassed by manual override' : 'Internet Data Quota Exceeded'">
-                      <component :is="Zap" class="h-3 w-3" />
-                      {{ device.is_manual_unblock ? 'Quota Bypass' : 'Quota' }}
+                    <template v-for="b in statusBadges(device).slice(0, 2)" :key="b.key">
+                      <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border inline-flex items-center gap-1" :class="b.cls" v-tooltip="b.tip">
+                        <component :is="b.icon" class="h-3 w-3" /> {{ b.label }}
+                      </span>
+                    </template>
+                    <span v-if="statusBadges(device).length > 2"
+                          class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300"
+                          v-tooltip="statusBadges(device).slice(2).map(b => b.label).join(', ')">
+                      +{{ statusBadges(device).length - 2 }}
                     </span>
                   </div>
 
@@ -353,6 +344,8 @@ import Button from 'primevue/button'
 import Menu from 'primevue/menu'
 
 const props = defineProps({
+  selectable: { type: Boolean, default: false },
+  selectedIds: { type: Array, default: () => [] },
   devices: {
     type: Array,
     required: true
@@ -383,7 +376,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['approve', 'block-toggle', 'edit', 'delete', 'sort', 'row-click'])
+const emit = defineEmits(['approve', 'block-toggle', 'edit', 'delete', 'sort', 'row-click', 'update:selectedIds'])
 
 const router = useRouter()
 const expandedRows = ref(new Set())
@@ -497,4 +490,22 @@ const menuItems = computed(() => {
   
   return items
 })
+
+// Priority-ordered status badges (row shows top 2, rest in +N tooltip)
+const statusBadges = (d) => {
+  const out = []
+  if (d.is_blocked) out.push({ key: 'blocked', label: 'Blocked', icon: Ban, cls: 'text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/20', tip: 'Internet Access Blocked' })
+  if (!d.is_trusted) out.push({ key: 'untrusted', label: 'Untrusted', icon: ShieldAlert, cls: 'text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/20', tip: 'Untrusted device' })
+  if (d.is_quota_exceeded) out.push({ key: 'quota', label: d.is_manual_unblock ? 'Quota Bypass' : 'Quota', icon: Zap, cls: 'text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20', tip: d.is_manual_unblock ? 'Quota block is bypassed by manual override' : 'Internet Data Quota Exceeded' })
+  if (d.has_schedule) out.push({ key: 'schedule', label: d.is_scheduled_block ? (d.is_manual_unblock ? 'Bypassed' : 'Scheduled') : 'Schedule', icon: Clock, cls: 'text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/20', tip: d.is_scheduled_block ? (d.is_manual_unblock ? 'Scheduled block is bypassed by manual override' : 'Currently blocked by schedule') : 'Has recurring schedules defined' })
+  if (d.is_manual_unblock && (d.is_scheduled_block || d.is_quota_exceeded)) out.push({ key: 'override', label: 'Override', icon: ShieldCheck, cls: 'text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 border-emerald-500/20', tip: 'Access manually restored by administrator override' })
+  return out
+}
+
+const emitSelect = (ids) => emit('update:selectedIds', ids)
+const toggleOne = (id, on) => emitSelect(on ? [...props.selectedIds, id] : props.selectedIds.filter(x => x !== id))
+const toggleAll = (on) => {
+  const pageIds = props.devices.map(d => d.id)
+  emitSelect(on ? [...new Set([...props.selectedIds, ...pageIds])] : props.selectedIds.filter(x => !pageIds.includes(x)))
+}
 </script>

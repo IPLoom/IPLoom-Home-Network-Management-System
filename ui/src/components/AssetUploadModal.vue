@@ -16,7 +16,7 @@
         </h3>
         <p class="text-xs text-slate-500 mt-0.5">Add custom SVG or PNG icons to your library</p>
       </div>
-      <button @click="close" class="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border-none bg-transparent cursor-pointer">
+      <button aria-label="Close modal" @click="close" class="p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-white rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors border-none bg-transparent cursor-pointer">
         <X class="w-4 h-4" />
       </button>
     </div>

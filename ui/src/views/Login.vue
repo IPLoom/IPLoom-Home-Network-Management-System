@@ -55,16 +55,17 @@
             </div>
 
             <div class="space-y-1">
-              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Username</label>
+              <label for="login-username" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Username</label>
               <div class="relative group/input">
-                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 group-focus-within/input:text-blue-600 transition-colors">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 group-focus-within/input:text-slate-900 dark:group-focus-within/input:text-white transition-colors">
                   <UserIcon class="h-3.5 w-3.5" />
                 </div>
                 <input
+                  id="login-username"
                   v-model="form.username"
                   type="text"
                   required
-                  class="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-3 py-2 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-colors text-[13px]"
+                  class="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-3 py-2 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300 transition-colors text-[13px]"
                   placeholder="admin"
                 />
               </div>
@@ -76,7 +77,7 @@
                 <input
                   v-model="form.full_name"
                   type="text"
-                  class="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-colors text-[13px]"
+                  class="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-2 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300 transition-colors text-[13px]"
                   placeholder="John Doe"
                 />
               </div>
@@ -97,20 +98,22 @@
             </div>
 
             <div class="space-y-1">
-              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Password</label>
+              <label for="login-password" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Password</label>
               <div class="relative group/input">
-                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 group-focus-within/input:text-blue-600 transition-colors">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 group-focus-within/input:text-slate-900 dark:group-focus-within/input:text-white transition-colors">
                   <LockIcon class="h-3.5 w-3.5" />
                 </div>
                 <input
+                  id="login-password"
                   v-model="form.password"
                   :type="showPassword ? 'text' : 'password'"
                   required
-                  class="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-10 py-2 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-colors text-[13px]"
+                  class="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-10 py-2 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300 transition-colors text-[13px]"
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
+                  :aria-label="showPassword ? 'Hide password' : 'Show password'"
                   @click="showPassword = !showPassword"
                   class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
                 >
@@ -122,20 +125,22 @@
 
             <!-- Confirm Password for Registration -->
             <div v-if="isFirstRun" class="space-y-1">
-              <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Confirm Password</label>
+              <label for="login-confirm-password" class="block text-xs font-medium text-slate-600 dark:text-slate-400">Confirm Password</label>
               <div class="relative group/input">
-                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 group-focus-within/input:text-blue-600 transition-colors">
+                <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400 group-focus-within/input:text-slate-900 dark:group-focus-within/input:text-white transition-colors">
                   <LockIcon class="h-3.5 w-3.5" />
                 </div>
                 <input
+                  id="login-confirm-password"
                   v-model="form.confirm_password"
                   :type="showConfirmPassword ? 'text' : 'password'"
                   required
-                  class="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-10 py-2 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-colors text-[13px]"
+                  class="w-full bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg pl-9 pr-10 py-2 text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300 transition-colors text-[13px]"
                   placeholder="••••••••"
                 />
                 <button
                   type="button"
+                  :aria-label="showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'"
                   @click="showConfirmPassword = !showConfirmPassword"
                   class="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition-colors"
                 >

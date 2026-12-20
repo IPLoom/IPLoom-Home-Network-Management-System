@@ -46,7 +46,7 @@
 
         <!-- Scan Network -->
         <button
-          @click="triggerScan"
+          aria-label="Scan network" @click="triggerScan"
           :disabled="isScanning"
           class="h-7 w-7 flex items-center justify-center rounded hover:bg-slate-100 dark:hover:bg-slate-700 hover:text-slate-900 dark:hover:text-white transition-colors text-slate-600 dark:text-slate-400 cursor-pointer border-none bg-transparent"
           v-tooltip="isScanning ? 'Scanning Network...' : 'Scan Network'"
@@ -129,7 +129,7 @@
             placeholder="All Statuses"
             class="w-full sm:w-40 text-xs"
             :pt="{
-              root: { class: 'h-[34px] px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+              root: { class: 'h-[34px] px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
             }"
           />
 
@@ -143,7 +143,7 @@
             placeholder="All Types"
             class="w-full sm:w-40 text-xs"
             :pt="{
-              root: { class: 'h-[34px] px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+              root: { class: 'h-[34px] px-3 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg flex items-center justify-between text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
             }"
           />
         </div>
@@ -160,8 +160,23 @@
         </div>
       </div>
 
+      <!-- Bulk Action Bar -->
+      <div v-if="selectedIds.length" class="px-4 py-2 border-b border-slate-200/80 dark:border-slate-700/80 bg-slate-100 dark:bg-slate-800 flex flex-wrap items-center gap-2 text-xs" role="region" aria-label="Bulk actions">
+        <span class="font-semibold text-slate-900 dark:text-white">{{ selectedIds.length }} selected</span>
+        <button type="button" @click="bulkTrust" :disabled="bulkBusy" class="btn-primary !py-1">
+          <ShieldCheck class="w-3.5 h-3.5" /> Trust
+        </button>
+        <button type="button" @click="bulkDeleteOpen = true" :disabled="bulkBusy"
+          class="px-3 py-1 rounded-lg font-semibold text-red-600 dark:text-red-400 bg-red-500/10 hover:bg-red-500/20 transition-colors flex items-center gap-1.5">
+          <Ban class="w-3.5 h-3.5" /> Delete
+        </button>
+        <button type="button" @click="selectedIds = []" class="ml-auto text-slate-500 hover:text-slate-900 dark:hover:text-white underline">Clear</button>
+      </div>
+
       <!-- Devices Table -->
       <DeviceTable
+        selectable
+        v-model:selectedIds="selectedIds"
         :devices="devices"
         :columns="['device', 'network', 'activity', 'ports', 'type', 'last_seen', 'actions']"
         :approvingId="approvingId"
@@ -206,6 +221,17 @@
       @confirm="deleteDevice"
     />
 
+    <ConfirmationModal
+      :isOpen="bulkDeleteOpen"
+      :title="`Delete ${selectedIds.length} devices?`"
+      message="Selected devices and their history will be permanently removed. This action cannot be undone."
+      confirmText="Delete"
+      type="danger"
+      :loading="bulkBusy"
+      @close="bulkDeleteOpen = false"
+      @confirm="bulkDelete"
+    />
+
     <!-- Approve Confirmation Modal -->
     <ConfirmationModal
       :isOpen="!!deviceToApprove"
@@ -224,6 +250,7 @@
 
 <script setup>
 import { ref, onMounted, onUnmounted, reactive, computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import api from '@/utils/api'
 import { formatBytes } from '@/utils/format'
 import EditDeviceModal from '@/components/EditDeviceModal.vue'
@@ -277,12 +304,25 @@ const toggleRow = (id) => {
   }
 }
 
-const search = ref('')
-const statusFilter = ref('')
-const typeFilter = ref('')
+const route = useRoute()
+const router = useRouter()
+const q = route.query
+const search = ref(q.q || '')
+const statusFilter = ref(q.status || '')
+const typeFilter = ref(q.type || '')
 
 const sortBy = ref('ip')
 const sortOrder = ref('asc')
+
+// Persist filters in the URL so Back from Device Details restores the view
+watch([search, statusFilter, typeFilter, currentPage], () => {
+  const query = {}
+  if (search.value) query.q = search.value
+  if (statusFilter.value) query.status = statusFilter.value
+  if (typeFilter.value) query.type = typeFilter.value
+  if (currentPage.value > 1) query.page = String(currentPage.value)
+  router.replace({ query })
+})
 
 const isScanning = ref(false)
 const isDiscoveryOpen = ref(false)
@@ -479,6 +519,25 @@ const confirmApprove = async () => {
   }
 }
 
+const selectedIds = ref([])
+const bulkDeleteOpen = ref(false)
+const bulkBusy = ref(false)
+
+const runBulk = async (label, fn) => {
+  bulkBusy.value = true
+  const ids = [...selectedIds.value]
+  const results = await Promise.allSettled(ids.map(fn))
+  const failed = results.filter(r => r.status === 'rejected').length
+  bulkBusy.value = false
+  selectedIds.value = []
+  bulkDeleteOpen.value = false
+  await fetchDevices()
+  if (failed) notifyError(`${label}: ${failed} of ${ids.length} failed`)
+  else notifySuccess(`${label}: ${ids.length} device(s)`)
+}
+const bulkTrust = () => runBulk('Trusted', id => api.patch(`/devices/${id}`, { is_trusted: true }))
+const bulkDelete = () => runBulk('Deleted', id => api.delete(`/devices/${id}`))
+
 const deviceToDelete = ref(null)
 const deletingDevice = ref(false)
 const confirmDelete = (device) => { deviceToDelete.value = device }
@@ -542,6 +601,7 @@ const handleImport = async (event) => {
 let pollInterval = null
 
 onMounted(() => {
+  if (q.page) currentPage.value = Math.max(1, parseInt(q.page) || 1)
   fetchDevices()
   pollInterval = setInterval(fetchDevices, 30000) // Increase interval for paginated view
 })

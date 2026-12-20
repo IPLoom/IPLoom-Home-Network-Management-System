@@ -91,8 +91,8 @@
                     <div class="card-stat">
                         <div class="flex items-center justify-between">
                             <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Avg Response</span>
-                            <div class="p-1.5 bg-indigo-500/10 rounded-lg">
-                                <Clock class="h-3.5 w-3.5 text-indigo-500" />
+                            <div class="p-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
+                                <Clock class="h-3.5 w-3.5 text-slate-700 dark:text-slate-300" />
                             </div>
                         </div>
                         <div class="heading-xl mt-2">{{ dnsStats.avg_response_time }} ms</div>
@@ -119,12 +119,12 @@
                             class="p-6 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
                             <h3 class="text-base font-semibold text-slate-900 dark:text-white">Top Blocked Domains</h3>
                             <div class="flex items-center gap-2">
-                                <button @click="changeDnsPage('blocked', -1)" :disabled="dnsPage.blocked === 1"
+                                <button aria-label="Next page" @click="changeDnsPage('blocked', -1)" :disabled="dnsPage.blocked === 1"
                                     class="pagination-btn !p-1.5">
                                     <ChevronLeft class="w-4 h-4" />
                                 </button>
                                 <span class="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">Page {{ dnsPage.blocked }}</span>
-                                <button @click="changeDnsPage('blocked', 1)"
+                                <button aria-label="Next page" @click="changeDnsPage('blocked', 1)"
                                     :disabled="topBlockedDomains.length < dnsLimit"
                                     class="pagination-btn !p-1.5">
                                     <ChevronRight class="w-4 h-4" />
@@ -165,12 +165,12 @@
                             class="p-6 border-b border-slate-100 dark:border-slate-700 flex justify-between items-center">
                             <h3 class="text-base font-semibold text-slate-900 dark:text-white">Top Queried Domains</h3>
                             <div class="flex items-center gap-2">
-                                <button @click="changeDnsPage('allowed', -1)" :disabled="dnsPage.allowed === 1"
+                                <button aria-label="Next page" @click="changeDnsPage('allowed', -1)" :disabled="dnsPage.allowed === 1"
                                     class="pagination-btn !p-1.5">
                                     <ChevronLeft class="w-4 h-4" />
                                 </button>
                                 <span class="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">Page {{ dnsPage.allowed }}</span>
-                                <button @click="changeDnsPage('allowed', 1)"
+                                <button aria-label="Next page" @click="changeDnsPage('allowed', 1)"
                                     :disabled="topAllowedDomains.length < dnsLimit"
                                     class="pagination-btn !p-1.5">
                                     <ChevronRight class="w-4 h-4" />
@@ -374,10 +374,10 @@
                     <!-- Active Devices -->
                     <div class="card-base group">
                         <div class="flex items-start justify-between mb-4">
-                            <div class="p-2.5 bg-indigo-500/10 rounded-lg">
-                                <Users class="h-4 w-4 text-indigo-500" />
+                            <div class="p-2.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
+                                <Users class="h-4 w-4 text-slate-700 dark:text-slate-300" />
                             </div>
-                            <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-indigo-500/80 bg-indigo-500/10 px-2 py-1 rounded-lg">Active</span>
+                            <span class="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-600 dark:text-emerald-400 bg-emerald-500/10 px-2 py-1 rounded-lg">Active</span>
                         </div>
                         <div class="text-3xl font-bold text-slate-900 dark:text-white tabular-nums">{{ trafficTotals.active_devices }}</div>
                         <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400 mt-1">Active Devices</div>
@@ -527,12 +527,12 @@
                                 Untrusted Devices
                             </h3>
                             <div class="flex items-center gap-2">
-                                <button @click="changeSecPage('untrusted', -1)" :disabled="secPage.untrusted === 1"
+                                <button aria-label="Next page" @click="changeSecPage('untrusted', -1)" :disabled="secPage.untrusted === 1"
                                     class="pagination-btn !p-1.5">
                                     <ChevronLeft class="w-4 h-4" />
                                 </button>
                                 <span class="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">Page {{ secPage.untrusted }} / {{ secTotal.untrusted }}</span>
-                                <button @click="changeSecPage('untrusted', 1)" :disabled="secPage.untrusted >= secTotal.untrusted"
+                                <button aria-label="Next page" @click="changeSecPage('untrusted', 1)" :disabled="secPage.untrusted >= secTotal.untrusted"
                                     class="pagination-btn !p-1.5">
                                     <ChevronRight class="w-4 h-4" />
                                 </button>
@@ -567,12 +567,12 @@
                                 Risky Open Ports
                             </h3>
                             <div class="flex items-center gap-2">
-                                <button @click="changeSecPage('riskyPorts', -1)" :disabled="secPage.riskyPorts === 1"
+                                <button aria-label="Next page" @click="changeSecPage('riskyPorts', -1)" :disabled="secPage.riskyPorts === 1"
                                     class="pagination-btn !p-1.5">
                                     <ChevronLeft class="w-4 h-4" />
                                 </button>
                                 <span class="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">Page {{ secPage.riskyPorts }} / {{ secTotal.riskyPorts }}</span>
-                                <button @click="changeSecPage('riskyPorts', 1)" :disabled="secPage.riskyPorts >= secTotal.riskyPorts"
+                                <button aria-label="Next page" @click="changeSecPage('riskyPorts', 1)" :disabled="secPage.riskyPorts >= secTotal.riskyPorts"
                                     class="pagination-btn !p-1.5">
                                     <ChevronRight class="w-4 h-4" />
                                 </button>
@@ -610,12 +610,12 @@
                                 Blocked Devices
                             </h3>
                             <div class="flex items-center gap-2">
-                                <button @click="changeSecPage('blocked', -1)" :disabled="secPage.blocked === 1"
+                                <button aria-label="Next page" @click="changeSecPage('blocked', -1)" :disabled="secPage.blocked === 1"
                                     class="pagination-btn !p-1.5">
                                     <ChevronLeft class="w-4 h-4" />
                                 </button>
                                 <span class="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">Page {{ secPage.blocked }} / {{ secTotal.blocked }}</span>
-                                <button @click="changeSecPage('blocked', 1)" :disabled="secPage.blocked >= secTotal.blocked"
+                                <button aria-label="Next page" @click="changeSecPage('blocked', 1)" :disabled="secPage.blocked >= secTotal.blocked"
                                     class="pagination-btn !p-1.5">
                                     <ChevronRight class="w-4 h-4" />
                                 </button>
@@ -655,12 +655,12 @@
                                 New Devices (Last 7 Days)
                             </h3>
                             <div class="flex items-center gap-2">
-                                <button @click="changeSecPage('newDevices', -1)" :disabled="secPage.newDevices === 1"
+                                <button aria-label="Next page" @click="changeSecPage('newDevices', -1)" :disabled="secPage.newDevices === 1"
                                     class="pagination-btn !p-1.5">
                                     <ChevronLeft class="w-4 h-4" />
                                 </button>
                                 <span class="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">Page {{ secPage.newDevices }} / {{ secTotal.newDevices }}</span>
-                                <button @click="changeSecPage('newDevices', 1)" :disabled="secPage.newDevices >= secTotal.newDevices"
+                                <button aria-label="Next page" @click="changeSecPage('newDevices', 1)" :disabled="secPage.newDevices >= secTotal.newDevices"
                                     class="pagination-btn !p-1.5">
                                     <ChevronRight class="w-4 h-4" />
                                 </button>
