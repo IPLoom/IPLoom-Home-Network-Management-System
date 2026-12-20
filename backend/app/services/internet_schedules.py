@@ -143,69 +143,92 @@ def is_schedule_active(start: str, end: str, days: str, now: datetime) -> bool:
         prev_day in active_days and c < e
     )
 
+def _get_schedule_now(conn) -> datetime:
+    """Resolve current local time for schedule evaluation using configured timezone if available."""
+    import os
+    from datetime import timezone as _tz
+    try:
+        from zoneinfo import ZoneInfo
+    except ImportError:
+        ZoneInfo = None
+
+    tz_name = None
+    if ZoneInfo is not None:
+        try:
+            row = conn.execute("SELECT value FROM config WHERE key = 'timezone'").fetchone()
+            if row and row[0] and str(row[0]).strip():
+                tz_name = str(row[0]).strip()
+        except Exception:
+            pass
+        if not tz_name:
+            tz_name = (os.environ.get("TZ") or "").strip() or None
+        if tz_name:
+            try:
+                return datetime.now(_tz.utc).astimezone(ZoneInfo(tz_name))
+            except Exception:
+                logger.warning(f"[Scheduler] Invalid timezone '{tz_name}'; falling back to system local time")
+    return datetime.now()
+
+
 async def check_and_apply_schedules():
     from app.core.db import get_connection
-    now = datetime.now()
 
-    conn = get_connection()
-    try:
-        # 0. Fetch OpenWRT configuration
-        ow_row = conn.execute("SELECT config FROM integrations WHERE name = 'openwrt'").fetchone()
-        if not ow_row:
-            return
-        
+    def _collect_window_states():
+        conn = get_connection()
         try:
-            ow_config = json.loads(ow_row[0])
-        except Exception:
+            ow_row = conn.execute("SELECT config FROM integrations WHERE name = 'openwrt'").fetchone()
+            if not ow_row:
+                return None
+
+            try:
+                ow_config = json.loads(ow_row[0])
+            except Exception:
+                return None
+
+            if not ow_config.get("enabled", True) or not ow_config.get("url") or not ow_config.get("username"):
+                return None
+
+            now = _get_schedule_now(conn)
+
+            devices_to_check = conn.execute("""
+                SELECT DISTINCT d.id, d.is_scheduled_block, d.display_name, d.mac
+                FROM devices d
+                LEFT JOIN device_block_schedules s ON d.id = s.device_id AND s.enabled = TRUE
+                WHERE d.is_scheduled_block = TRUE OR s.id IS NOT NULL
+            """).fetchall()
+
+            devices_in_window = {}
+            for device_id, db_is_scheduled, name, mac in devices_to_check:
+                schedules = conn.execute("""
+                    SELECT start_time, end_time, days 
+                    FROM device_block_schedules 
+                    WHERE device_id = ? AND enabled = TRUE
+                """, [device_id]).fetchall()
+
+                in_window = any(is_schedule_active(start, end, days, now) for start, end, days in schedules)
+                devices_in_window[device_id] = (in_window, db_is_scheduled, name, mac)
+            return devices_in_window
+        finally:
+            conn.close()
+
+    try:
+        devices_in_window = await asyncio.to_thread(_collect_window_states)
+        if not devices_in_window:
             return
-            
-        if not ow_config.get("enabled", True) or not ow_config.get("url") or not ow_config.get("username"):
-            return
 
-        # 1. Fetch all devices that have schedules or are currently marked as scheduled_blocked
-        devices_to_check = conn.execute("""
-            SELECT DISTINCT d.id, d.is_scheduled_block, d.display_name, d.mac
-            FROM devices d
-            LEFT JOIN device_block_schedules s ON d.id = s.device_id AND s.enabled = TRUE
-            WHERE d.is_scheduled_block = TRUE OR s.id IS NOT NULL
-        """).fetchall()
-
-        # 2. Determine desired window state for each device
-        devices_in_window = {} # {device_id: (in_window, db_is_scheduled, name, mac)}
-        for device_id, db_is_scheduled, name, mac in devices_to_check:
-            # Fetch active schedules for this device
-            schedules = conn.execute("""
-                SELECT start_time, end_time, days 
-                FROM device_block_schedules 
-                WHERE device_id = ? AND enabled = TRUE
-            """, [device_id]).fetchall()
-            
-            in_window = False
-            for start, end, days in schedules:
-                if is_schedule_active(start, end, days, now):
-                    in_window = True
-                    break
-            devices_in_window[device_id] = (in_window, db_is_scheduled, name, mac)
-
-        # 3. Process transitions
         from app.services.policy import update_policy_flags
         for device_id, (in_window, db_is_scheduled, name, mac) in devices_in_window.items():
             prev_in_window = _last_window_state.get(device_id)
-            
-            # If first run for this device, use DB state as baseline
+
             if prev_in_window is None:
                 prev_in_window = bool(db_is_scheduled)
                 _last_window_state[device_id] = prev_in_window
-            
-            # Only act on transition (desired state vs baseline/previous state)
+
             if in_window != prev_in_window:
                 action = "entering" if in_window else "leaving"
                 logger.info(f"[Scheduler] Device {name or mac} is {action} a scheduled block window")
-                
+
                 try:
-                    # Centralized policy engine handles the actual blocking/unblocking
-                    # ensuring manual overrides and quotas are respected.
-                    # We clear the manual unblock override whenever a schedule window transitions
                     applied = await update_policy_flags(device_id, {
                         "is_scheduled_block": in_window,
                         "is_manual_unblock": False
@@ -221,7 +244,7 @@ async def check_and_apply_schedules():
                         _last_window_state[device_id] = in_window
                     else:
                         logger.warning(f"[Scheduler] Policy apply deferred for {name or mac}; will retry next tick")
-                    
+
                 except Exception as e:
                     logger.error(f"[Scheduler] Failed to apply schedule policy for {device_id}: {e}")
                     log_task_event(
@@ -231,8 +254,6 @@ async def check_and_apply_schedules():
                         level="ERROR",
                         target=device_id
                     )
-        
+
     except Exception as e:
         logger.error(f"Error in check_and_apply_schedules: {e}")
-    finally:
-        conn.close()

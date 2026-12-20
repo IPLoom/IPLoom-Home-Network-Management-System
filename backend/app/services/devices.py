@@ -128,7 +128,7 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
                 device_id = None
                 existing_device = None
                 
-                # Match by canonical MAC first; only fall back to IP for MAC-less rows when a MAC is present
+                # Match by canonical MAC first; only fall back to MAC-less rows by IP (ADR-010)
                 if mac:
                     existing_device = conn.execute(
                         f"{get_base_query()} WHERE LOWER(d.mac) = ?", 
@@ -156,8 +156,8 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
                 guessed_brand_icon = classification.get("brand_icon")
 
                 if existing_device:
-                    # Map the row using our standard helper
-                    dev = row_to_dict(existing_device, conn)
+                    # Map the row without N+1 discovery_sources lookup
+                    dev = row_to_dict(existing_device, None)
                     device_id = dev["id"]
                     is_trusted = dev["is_trusted"]
                     old_status = dev["status"]

@@ -207,6 +207,16 @@ async def scan_device(device_id: str, ip: str) -> List[Dict[str, Any]]:
                     if _re.match(r"^\d+\.\d+\.\d+\.\d+$", current_name[0]):
                         conn.execute("UPDATE devices SET display_name = ? WHERE id = ?", [fingerprint["name"], device_id])
             
+            # Snapshot existing ports to detect port drift
+            prev_rows = conn.execute(
+                "SELECT port, protocol FROM device_ports WHERE device_id = ?",
+                [device_id],
+            ).fetchall()
+            prev_ports = {(int(r[0]), (r[1] or "tcp").lower()) for r in prev_rows}
+            new_ports = {(int(p["port"]), (p.get("protocol") or "tcp").lower()) for p in found}
+            opened_ports = sorted([p for p, _ in (new_ports - prev_ports)])
+            closed_ports = sorted([p for p, _ in (prev_ports - new_ports)])
+
             # Update port history
             conn.execute("DELETE FROM device_ports WHERE device_id = ?", [device_id])
             for p in found:
@@ -215,10 +225,36 @@ async def scan_device(device_id: str, ip: str) -> List[Dict[str, Any]]:
                     [device_id, p["port"], p["protocol"], p["service"], utc_now(), p.get("version", "")]
                 )
             conn.commit()
+            return is_trusted, opened_ports, closed_ports
         finally:
             conn.close()
     
-    await asyncio.to_thread(update_db)
+    is_trusted, opened_ports, closed_ports = await asyncio.to_thread(update_db)
+
+    if prev_drift := (opened_ports or closed_ports):
+        drift_parts = []
+        if opened_ports:
+            drift_parts.append(f"opened: {', '.join(map(str, opened_ports))}")
+        if closed_ports:
+            drift_parts.append(f"closed: {', '.join(map(str, closed_ports))}")
+        log_task_event(
+            task_type="port_drift",
+            event_type="completed",
+            message=f"Port drift detected on {ip} ({'; '.join(drift_parts)})",
+            level="WARNING" if (is_trusted and opened_ports) else "INFO",
+            target=device_id,
+            details={"ip": ip, "opened_ports": opened_ports, "closed_ports": closed_ports, "is_trusted": is_trusted},
+        )
+        if is_trusted and opened_ports:
+            from app.services.alerting import dispatch_alert_fire_and_forget
+            dispatch_alert_fire_and_forget(
+                event_type="port_drift",
+                title=f"New open port(s) on {ip}",
+                message=f"Trusted device {ip} opened port(s): {', '.join(map(str, opened_ports))}",
+                target=device_id,
+                severity="WARNING",
+                details={"ip": ip, "opened_ports": opened_ports, "closed_ports": closed_ports},
+            )
     
     log_task_event(
         task_type="audit", 

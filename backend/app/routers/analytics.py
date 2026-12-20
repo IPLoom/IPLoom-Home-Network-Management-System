@@ -518,33 +518,43 @@ def get_dns_top_clients(range: str = "24h", limit: int = Query(10, ge=1, le=200)
     start_time, end_time, _, _ = get_date_range(range)
     
     try:
-        # Get stats
+        # Union hourly rollups + recent raw logs so ranges > retention_dns_days remain accurate
         rows = conn_dns.execute("""
-            SELECT device_id, client_ip, COUNT(*) as count
-            FROM dns_logs
-            WHERE timestamp >= ? AND timestamp <= ?
-            GROUP BY device_id, client_ip
+            WITH dns_all AS (
+                SELECT NULLIF(device_id, '') AS device_id, NULL AS client_ip, total_queries AS cnt
+                FROM dns_device_hourly
+                WHERE hour >= ? AND hour <= ?
+                UNION ALL
+                SELECT device_id, client_ip, 1 AS cnt
+                FROM dns_logs
+                WHERE timestamp >= ? AND timestamp <= ?
+            )
+            SELECT device_id, MAX(client_ip) AS client_ip, SUM(cnt) AS count
+            FROM dns_all
+            GROUP BY COALESCE(device_id, client_ip), device_id
             ORDER BY count DESC
             LIMIT ? OFFSET ?
-        """, [start_time, end_time, limit, offset]).fetchall()
+        """, [start_time, end_time, start_time, end_time, limit, offset]).fetchall()
         
-        # Batch-resolve device names (avoid N+1 queries)
+        # Batch-resolve device names and IPs (avoid N+1 queries)
         dev_ids = list({r[0] for r in rows if r[0]})
         device_cache = {}
         if dev_ids:
             placeholders = ",".join(["?"] * len(dev_ids))
             d_rows = conn_main.execute(
-                f"SELECT id, name, display_name FROM devices WHERE id IN ({placeholders})",
+                f"SELECT id, name, display_name, ip FROM devices WHERE id IN ({placeholders})",
                 dev_ids,
             ).fetchall()
             for dr in d_rows:
-                device_cache[dr[0]] = dr[2] or dr[1]
+                device_cache[dr[0]] = {"name": dr[2] or dr[1], "ip": dr[3]}
 
         results = []
         for r in rows:
             dev_id, ip, count = r[0], r[1], r[2]
-            name = device_cache.get(dev_id) or ip
-            results.append({"name": name, "count": count, "device_id": dev_id})
+            info = device_cache.get(dev_id) or {}
+            resolved_ip = info.get("ip") or ip
+            name = info.get("name") or resolved_ip
+            results.append({"name": name, "ip": resolved_ip, "count": count, "device_id": dev_id})
             
         return results
     except Exception as e:
@@ -636,15 +646,31 @@ def get_device_dns_stats(device_id: str, range: str = "24h"):
     where_clause += ")"
 
     try:
-        # 1. Total & Blocked
+        # 1. Total & Blocked (union hourly rollups + recent raw logs)
         res = conn.execute(f"""
+            WITH dns_all AS (
+                SELECT
+                    total_queries,
+                    blocked_queries,
+                    CASE WHEN avg_response_ms IS NOT NULL THEN avg_response_ms * total_queries ELSE 0 END AS ms_sum,
+                    CASE WHEN avg_response_ms IS NOT NULL THEN total_queries ELSE 0 END AS ms_count
+                FROM dns_device_hourly
+                WHERE device_id = ? AND hour >= ? AND hour <= ?
+                UNION ALL
+                SELECT
+                    1 AS total_queries,
+                    CASE WHEN is_blocked = TRUE THEN 1 ELSE 0 END AS blocked_queries,
+                    COALESCE(response_time, 0) AS ms_sum,
+                    CASE WHEN response_time IS NOT NULL THEN 1 ELSE 0 END AS ms_count
+                FROM dns_logs
+                WHERE {where_clause} AND timestamp >= ? AND timestamp <= ?
+            )
             SELECT 
-                COUNT(*) as total,
-                COUNT(CASE WHEN is_blocked = TRUE THEN 1 END) as blocked,
-                AVG(response_time) as avg_latency
-            FROM dns_logs
-            WHERE {where_clause} AND timestamp >= ? AND timestamp <= ?
-        """, params + [start_time, end_time]).fetchone()
+                COALESCE(SUM(total_queries), 0) as total,
+                COALESCE(SUM(blocked_queries), 0) as blocked,
+                COALESCE(SUM(ms_sum) / NULLIF(SUM(ms_count), 0), 0) as avg_latency
+            FROM dns_all
+        """, [device_id, start_time, end_time] + params + [start_time, end_time]).fetchone()
         
         total = res[0] or 0
         blocked = res[1] or 0

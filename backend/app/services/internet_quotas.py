@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from datetime import datetime, timedelta
 from app.core.db import get_connection, commit
@@ -13,74 +14,92 @@ async def check_and_apply_quotas():
     1. Reset quotas that have expired.
     2. Check if remaining active quotas are exceeded.
     """
-    conn = get_connection()
+    def _evaluate_quotas():
+        conn = get_connection()
+        actions = []  # list of (action_type, q_id, dev_id)
+        try:
+            now = utc_now()
+            rows = conn.execute("""
+                SELECT id, device_id, last_reset_at, period_hours, is_exceeded, current_usage, limit_bytes
+                FROM device_quotas
+                WHERE enabled = TRUE
+            """).fetchall()
+
+            for q_id, dev_id, last_reset, period, exceeded, usage, limit in rows:
+                try:
+                    period = period if (period is not None and period > 0) else 24
+                    if last_reset is None:
+                        last_reset = now
+                    elif isinstance(last_reset, str):
+                        last_reset = datetime.fromisoformat(last_reset.replace('Z', '+00:00'))
+
+                    if last_reset.tzinfo is None:
+                        from datetime import timezone
+                        last_reset = last_reset.replace(tzinfo=timezone.utc)
+
+                    reset_time = last_reset + timedelta(hours=period)
+                    if now >= reset_time:
+                        logger.info(f"[Quota] Resetting quota for device {dev_id}")
+                        conn.execute("""
+                            UPDATE device_quotas
+                            SET current_usage = 0, last_reset_at = ?, is_exceeded = FALSE
+                            WHERE id = ?
+                        """, [now, q_id])
+                        commit(conn)
+                        actions.append(("reset", q_id, dev_id))
+                        continue
+
+                    cur_usage = usage or 0
+                    lim = limit or 0
+                    if not exceeded and lim > 0 and cur_usage >= lim:
+                        logger.info(f"[Quota] Quota EXCEEDED for device {dev_id} ({cur_usage} >= {lim})")
+                        actions.append(("exceed", q_id, dev_id))
+                    elif exceeded and (lim <= 0 or cur_usage < lim):
+                        logger.info(f"[Quota] Quota no longer exceeded for device {dev_id} ({cur_usage} < {lim}); unblocking")
+                        actions.append(("unexceed", q_id, dev_id))
+                except Exception as row_err:
+                    logger.error(f"[Quota] Error processing quota {q_id} for device {dev_id}: {row_err}")
+            return actions
+        finally:
+            conn.close()
+
+    def _set_exceeded(q_id: str, value: bool):
+        conn = get_connection()
+        try:
+            conn.execute("UPDATE device_quotas SET is_exceeded = ? WHERE id = ?", [value, q_id])
+            commit(conn)
+        finally:
+            conn.close()
+
     try:
-        now = utc_now()
-        
-        # 1. Reset expired quotas
-        # Using epoch comparison or standard timestamp math
-        expired_quotas = conn.execute("""
-            SELECT id, device_id, last_reset_at, period_hours, is_exceeded, current_usage
-            FROM device_quotas
-            WHERE enabled = TRUE
-        """).fetchall()
-        
-        for q_id, dev_id, last_reset, period, exceeded, usage in expired_quotas:
+        actions = await asyncio.to_thread(_evaluate_quotas)
+        for action_type, q_id, dev_id in actions:
             try:
-                period = period if (period is not None and period > 0) else 24
-                if last_reset is None:
-                    last_reset = now
-                elif isinstance(last_reset, str):
-                    last_reset = datetime.fromisoformat(last_reset.replace('Z', '+00:00'))
-
-                if last_reset.tzinfo is None:
-                    from datetime import timezone
-                    last_reset = last_reset.replace(tzinfo=timezone.utc)
-
-                reset_time = last_reset + timedelta(hours=period)
-
-                if now >= reset_time:
-                    logger.info(f"[Quota] Resetting quota for device {dev_id}")
-                    conn.execute("""
-                        UPDATE device_quotas 
-                        SET current_usage = 0, last_reset_at = ?, is_exceeded = FALSE 
-                        WHERE id = ?
-                    """, [now, q_id])
-                    commit(conn)
-
-                    # Re-evaluate policy and clear any manual override
+                if action_type == "reset":
                     await update_policy_flags(dev_id, {
                         "is_quota_exceeded": False,
-                        "is_manual_unblock": False
+                        "is_manual_unblock": False,
                     })
-                    continue
-
-                # Refresh data in case OpenWrt sync just updated usage or user updated limit
-                row = conn.execute("SELECT current_usage, limit_bytes FROM device_quotas WHERE id = ?", [q_id]).fetchone()
-                if not row:
-                    continue
-                cur_usage = row[0] or 0
-                limit = row[1] or 0
-
-                if not exceeded and limit > 0 and cur_usage >= limit:
-                    logger.info(f"[Quota] Quota EXCEEDED for device {dev_id} ({cur_usage} >= {limit})")
+                elif action_type == "exceed":
                     applied = await update_policy_flag(dev_id, "is_quota_exceeded", True)
                     if applied:
-                        conn.execute("UPDATE device_quotas SET is_exceeded = TRUE WHERE id = ?", [q_id])
-                        commit(conn)
-                elif exceeded and (limit <= 0 or cur_usage < limit):
-                    logger.info(f"[Quota] Quota no longer exceeded for device {dev_id} ({cur_usage} < {limit}); unblocking")
+                        await asyncio.to_thread(_set_exceeded, q_id, True)
+                        from app.services.alerting import dispatch_alert_fire_and_forget
+                        dispatch_alert_fire_and_forget(
+                            event_type="quota_exceeded",
+                            title="Device Data Quota Exceeded",
+                            message=f"Device {dev_id} reached its data quota and was blocked.",
+                            target=dev_id,
+                            severity="WARNING",
+                        )
+                elif action_type == "unexceed":
                     applied = await update_policy_flag(dev_id, "is_quota_exceeded", False)
                     if applied:
-                        conn.execute("UPDATE device_quotas SET is_exceeded = FALSE WHERE id = ?", [q_id])
-                        commit(conn)
-            except Exception as row_err:
-                logger.error(f"[Quota] Error processing quota {q_id} for device {dev_id}: {row_err}")
-                        
+                        await asyncio.to_thread(_set_exceeded, q_id, False)
+            except Exception as act_err:
+                logger.error(f"[Quota] Error applying quota action {action_type} for {dev_id}: {act_err}")
     except Exception as e:
         logger.error(f"[Quota] Error in check_and_apply_quotas: {e}", exc_info=True)
-    finally:
-        conn.close()
 
 def get_quota_status(device_id: str):
     """Returns detailed quota status for a device."""

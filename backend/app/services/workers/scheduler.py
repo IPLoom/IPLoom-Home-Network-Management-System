@@ -37,25 +37,38 @@ async def scheduler_loop():
             await check_and_apply_quotas()
             
             # 4. Periodically ensure policy convergence (every 60s)
-            # This retries any failed router calls from transient errors
+            # Only fetch devices whose effective blocked flag drifted from policy flags
             if time.time() - last_convergence > 60:
                 last_convergence = time.time()
                 try:
-                    def _fetch_device_ids():
+                    def _fetch_drifted_device_ids():
                         c = get_connection()
                         try:
-                            return [r[0] for r in c.execute("SELECT id FROM devices").fetchall()]
+                            rows = c.execute(
+                                """
+                                SELECT id FROM devices
+                                WHERE COALESCE(is_blocked, FALSE) != (
+                                    (
+                                        COALESCE(is_manual_block, FALSE)
+                                        OR COALESCE(is_scheduled_block, FALSE)
+                                        OR COALESCE(is_quota_exceeded, FALSE)
+                                    )
+                                    AND NOT COALESCE(is_manual_unblock, FALSE)
+                                )
+                                """
+                            ).fetchall()
+                            return [r[0] for r in rows]
                         finally:
                             c.close()
 
-                    dev_ids = await asyncio.to_thread(_fetch_device_ids)
+                    dev_ids = await asyncio.to_thread(_fetch_drifted_device_ids)
                     for dev_id in dev_ids:
                         await apply_device_policy(dev_id)
                 except Exception as e:
                     logger.error(f"Error in policy convergence task: {e}")
 
-            # 5. Check MQTT Health
-            MQTTManager.get_instance().check_health()
+            # 5. Check MQTT Health (offload sync check from event loop)
+            await asyncio.to_thread(MQTTManager.get_instance().check_health)
             
         except Exception as e:
             logger.error(f"Error in scheduler_loop: {e}")
@@ -126,13 +139,31 @@ async def handle_schedules():
             do_deco, deco_conf = check_deco_schedule(conn, now, active_tasks)
             do_tailscale, tailscale_conf = check_tailscale_schedule(conn, now, active_tasks)
 
-            return trigger_global, target_for_global, rows, now, do_openwrt, openwrt_conf, do_adguard, adguard_conf, do_deco, deco_conf, do_tailscale, tailscale_conf
+            do_pihole, pihole_conf = False, {}
+            try:
+                ph_row = conn.execute("SELECT config FROM integrations WHERE name = 'pihole'").fetchone()
+                if ph_row and ph_row[0]:
+                    ph_cfg = json.loads(ph_row[0])
+                    if ph_cfg.get("enabled", True) and ph_cfg.get("verified") and ph_cfg.get("url") and "pihole" not in active_tasks:
+                        interval_mins = max(1, int(ph_cfg.get("interval", 5)))
+                        last_str = ph_cfg.get("last_run") or ph_cfg.get("last_sync")
+                        if not last_str:
+                            do_pihole, pihole_conf = True, ph_cfg
+                        else:
+                            from app.core.date_utils import parse_iso_utc
+                            if (now - parse_iso_utc(last_str)).total_seconds() >= interval_mins * 60:
+                                do_pihole, pihole_conf = True, ph_cfg
+            except Exception as e:
+                logger.error(f"Error checking Pi-hole schedule: {e}")
+
+            return trigger_global, target_for_global, rows, now, do_openwrt, openwrt_conf, do_adguard, adguard_conf, do_deco, deco_conf, do_tailscale, tailscale_conf, do_pihole, pihole_conf
         finally:
             conn.close()
 
     (trigger_global, target_for_global, schedule_rows, now,
      do_openwrt, openwrt_conf, do_adguard, adguard_conf,
-     do_deco, deco_conf, do_tailscale, tailscale_conf) = await asyncio.to_thread(sync_check)
+     do_deco, deco_conf, do_tailscale, tailscale_conf,
+     do_pihole, pihole_conf) = await asyncio.to_thread(sync_check)
 
     if trigger_global and target_for_global:
         # Update the timestamp regardless of enqueue success to prevent retry loop.
@@ -173,3 +204,16 @@ async def handle_schedules():
 
     if do_tailscale:
         await trigger_tailscale(tailscale_conf, active_tasks)
+
+    if do_pihole and "pihole" not in active_tasks:
+        async def _run_pihole():
+            active_tasks.add("pihole")
+            try:
+                from app.services.integrations.pihole import PiHoleClient
+                client = PiHoleClient(pihole_conf["url"], pihole_conf.get("password") or "")
+                await asyncio.to_thread(client.sync)
+            except Exception as e:
+                logger.error(f"Pi-hole scheduled sync failed: {e}")
+            finally:
+                active_tasks.discard("pihole")
+        asyncio.create_task(_run_pihole())
