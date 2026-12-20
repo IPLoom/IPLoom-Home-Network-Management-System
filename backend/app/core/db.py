@@ -258,6 +258,25 @@ def migrate_db(conn: duckdb.DuckDBPyConnection) -> None:
         print("Migration: Adding 'is_manual_block' column to 'devices'")
         conn.execute("ALTER TABLE devices ADD COLUMN is_manual_block BOOLEAN DEFAULT FALSE")
 
+    if 'watch_uptime' not in col_names:
+        conn.execute("ALTER TABLE devices ADD COLUMN watch_uptime BOOLEAN DEFAULT FALSE")
+
+    # Tailscale / VPN extended metadata columns on vpn_nodes
+    try:
+        vpn_cols = {c[1] for c in conn.execute("PRAGMA table_info('vpn_nodes')").fetchall()}
+        for col_name, col_def in [
+            ("key_expiry", "TIMESTAMP"),
+            ("key_expiry_disabled", "BOOLEAN DEFAULT FALSE"),
+            ("advertised_routes", "TEXT"),
+            ("enabled_routes", "TEXT"),
+            ("is_exit_node", "BOOLEAN DEFAULT FALSE"),
+            ("update_available", "BOOLEAN DEFAULT FALSE"),
+        ]:
+            if col_name not in vpn_cols:
+                conn.execute(f"ALTER TABLE vpn_nodes ADD COLUMN {col_name} {col_def}")
+    except Exception:
+        pass
+
     if 'is_scheduled_block' not in col_names:
         print("Migration: Adding 'is_scheduled_block' column to 'devices'")
         conn.execute("ALTER TABLE devices ADD COLUMN is_scheduled_block BOOLEAN DEFAULT FALSE")

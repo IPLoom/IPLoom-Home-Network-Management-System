@@ -301,6 +301,29 @@ CREATE TABLE IF NOT EXISTS ssh_snippets (
     created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
+-- alert_channels: outbound notification channels (webhook, ntfy, discord, telegram)
+CREATE TABLE IF NOT EXISTS alert_channels (
+    id               TEXT PRIMARY KEY,
+    name             TEXT NOT NULL,
+    channel_type     TEXT NOT NULL, -- 'webhook', 'ntfy', 'discord', 'telegram'
+    config           TEXT NOT NULL, -- JSON (url, token, chat_id, topic, secret, etc.)
+    events           TEXT NOT NULL, -- JSON list of subscribed event types
+    cooldown_seconds INTEGER NOT NULL DEFAULT 300,
+    enabled          BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+-- wan_health_history: gateway & external WAN latency / reachability / public IP samples
+CREATE TABLE IF NOT EXISTS wan_health_history (
+    timestamp       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    target          TEXT NOT NULL,
+    target_type     TEXT NOT NULL, -- 'gateway' or 'wan'
+    reachable       BOOLEAN NOT NULL DEFAULT FALSE,
+    latency_ms      DOUBLE,
+    packet_loss_pct DOUBLE DEFAULT 0,
+    public_ip       TEXT
+);
+
 -- Additional indexes (idx_devices_mac_unique & idx_vpn_nodes_device_id are created in migrate_db() after legacy upgrade/dedup)
 CREATE INDEX IF NOT EXISTS idx_traffic_hourly_hour ON device_traffic_hourly(hour);
 CREATE INDEX IF NOT EXISTS idx_wifi_hourly_hour ON wifi_signal_hourly(hour);
@@ -310,3 +333,5 @@ CREATE INDEX IF NOT EXISTS idx_notifications_created_at ON notifications(created
 CREATE INDEX IF NOT EXISTS idx_notifications_read_at ON notifications(read_at);
 CREATE INDEX IF NOT EXISTS idx_upstream_history_device_id ON device_upstream_history(device_id);
 CREATE INDEX IF NOT EXISTS idx_upstream_history_changed_at ON device_upstream_history(changed_at);
+CREATE INDEX IF NOT EXISTS idx_wan_health_timestamp ON wan_health_history(timestamp);
+CREATE INDEX IF NOT EXISTS idx_wan_health_target_type ON wan_health_history(target_type);

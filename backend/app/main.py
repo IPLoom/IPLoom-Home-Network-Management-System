@@ -19,6 +19,9 @@ from app.routers.mqtt import router as mqtt_router
 from app.routers.classification import router as classification_router
 from app.routers.integrations import router as integrations_router
 from app.routers.analytics import router as analytics_router
+from app.routers.dns_analytics import router as dns_analytics_router
+from app.routers.alerts import router as alerts_router
+from app.routers.wan import router as wan_router
 from app.routers.system import router as system_router
 from app.routers.assets import router as assets_router
 
@@ -44,11 +47,13 @@ async def lifespan(_app: FastAPI):
     # OUI downloader was permanently removed due to high CPU usage on Raspberry Pi.
     # Vendor identification now relies on hardcoded COMMON_OUIS and on-demand API enrichment.
 
+    from app.services.workers.wan_monitor import wan_monitor_loop
     _background_tasks.extend([
         asyncio.create_task(scheduler_loop()),
         asyncio.create_task(scan_runner_loop()),
         asyncio.create_task(periodic_checkpoint(interval_seconds=600)),
         asyncio.create_task(nightly_maintenance_loop()),
+        asyncio.create_task(wan_monitor_loop()),
     ])
 
     # Run network discovery and cache results for onboarding ONLY if not configured
@@ -201,6 +206,9 @@ app.include_router(classification_router, prefix="/api/v1/classification", tags=
 app.include_router(integrations_router, prefix="/api/v1/integrations", dependencies=[Depends(get_current_user)])
 
 app.include_router(analytics_router, prefix="/api/v1/analytics", tags=["analytics"], dependencies=[Depends(get_current_user)])
+app.include_router(dns_analytics_router, prefix="/api/v1/analytics/dns", tags=["dns-analytics"], dependencies=[Depends(get_current_user)])
+app.include_router(alerts_router, prefix="/api/v1/alerts", tags=["alerts"], dependencies=[Depends(get_current_user)])
+app.include_router(wan_router, prefix="/api/v1/wan", tags=["wan"], dependencies=[Depends(get_current_user)])
 
 from app.routers.logs import router as logs_router
 app.include_router(logs_router, prefix="/api/v1/logs", tags=["logs"], dependencies=[Depends(get_current_user)])
