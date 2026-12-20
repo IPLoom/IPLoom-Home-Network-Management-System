@@ -83,7 +83,17 @@ def list_candidates(
                 "status": r[4], "icon": r[5], "port": port,
                 "profile": profile,
             })
-        out.sort(key=lambda d: (d["status"] != "online", d["name"].lower()))
+        out.sort(key=lambda d: (d["status"] != "online", d["profile"] is None, d["name"].lower()))
+        # Deduplicate by (ip, port) so stale/duplicate device rows never appear twice in SSH list
+        deduped = []
+        seen_keys = set()
+        for item in out:
+            key = (item["ip"], item["port"])
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+            deduped.append(item)
+        out = deduped
         if page is not None or limit is not None:
             eff_page = page or 1
             eff_limit = limit or 20
