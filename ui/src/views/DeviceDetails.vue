@@ -790,6 +790,14 @@
                 </div>
               </div>
 
+              <!-- Notes & Tags Card -->
+              <DeviceNotesTagsCard
+                :deviceId="device.id"
+                :notes="device.notes || ''"
+                :tags="device.tags || []"
+                @updated="({ notes, tags }) => { device.notes = notes; device.tags = tags }"
+              />
+
               <!-- Tailscale VPN Card (when linked) -->
               <DeviceVpnCard :nodes="device.vpn_nodes" @copy="copyToClipboard" @unlink="unlinkVpnNode" />
 
@@ -1296,6 +1304,7 @@ import DeviceDiagnosticsBar from '@/components/DeviceDiagnosticsBar.vue'
 import DeviceVpnCard from '@/components/device/DeviceVpnCard.vue'
 import HostTelemetryCard from '@/components/device/HostTelemetryCard.vue'
 import DeviceGroupCard from '@/components/device/DeviceGroupCard.vue'
+import DeviceNotesTagsCard from '@/components/device/DeviceNotesTagsCard.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 
 const route = useRoute()
