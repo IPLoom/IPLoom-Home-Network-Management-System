@@ -1,9 +1,9 @@
 <template>
-  <div class="flex flex-col h-screen w-full bg-slate-50 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 overflow-hidden">
+  <div class="flex flex-col h-screen max-h-screen w-full bg-slate-50 dark:bg-slate-900/95 text-slate-800 dark:text-slate-100 overflow-hidden">
     <!-- Full Width Top Bar -->
     <TopBar @toggle-mobile-menu="mobileMenuOpen = !mobileMenuOpen" />
 
-    <div class="flex flex-1 overflow-hidden">
+    <div class="flex flex-1 min-h-0 min-w-0 overflow-hidden">
       <!-- Desktop Sidebar -->
       <aside :class="[
         'hidden md:flex flex-col bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 transition-all duration-200 z-20',
@@ -81,8 +81,8 @@
       </Drawer>
 
       <!-- Main Content Area -->
-      <main class="flex-1 overflow-y-auto bg-slate-50 dark:bg-slate-950/60">
-        <div class="max-w-full mx-auto px-4 sm:px-6 py-4">
+      <main class="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden bg-slate-50 dark:bg-slate-950/60">
+        <div class="max-w-full min-w-0 mx-auto px-4 sm:px-6 py-4">
           <Breadcrumbs />
           <router-view />
         </div>

@@ -159,25 +159,25 @@
             <!-- Logs Table -->
             <div class="content-panel">
                 <div class="overflow-x-auto">
-                    <table class="min-w-full divide-y divide-slate-100 dark:divide-slate-800/70">
+                    <table class="w-full table-fixed divide-y divide-slate-100 dark:divide-slate-800/70">
                         <thead class="bg-transparent">
                             <tr class="border-b border-slate-100 dark:border-slate-800/70">
-                                <th scope="col" class="table-header-cell w-48 text-left px-6 py-4">Timestamp</th>
+                                <th scope="col" class="table-header-cell w-40 text-left px-4 py-3.5">Timestamp</th>
                                 <template v-if="currentTab === 'dns'">
-                                    <th scope="col" class="table-header-cell w-24 text-left px-6 py-4">Status</th>
-                                    <th scope="col" class="table-header-cell w-48 text-left px-6 py-4">Domain</th>
-                                    <th scope="col" class="table-header-cell w-48 text-left px-6 py-4">Client</th>
-                                    <th scope="col" class="table-header-cell w-24 text-left px-6 py-4">Latency</th>
-                                    <th scope="col" class="table-header-cell text-right px-6 py-4">Actions</th>
+                                    <th scope="col" class="table-header-cell w-24 text-left px-4 py-3.5">Status</th>
+                                    <th scope="col" class="table-header-cell text-left px-4 py-3.5">Domain</th>
+                                    <th scope="col" class="table-header-cell w-44 text-left px-4 py-3.5">Client</th>
+                                    <th scope="col" class="table-header-cell w-24 text-left px-4 py-3.5">Latency</th>
+                                    <th scope="col" class="table-header-cell w-28 text-right px-4 py-3.5">Actions</th>
                                 </template>
                                 <template v-else>
-                                    <th scope="col" class="table-header-cell w-24 text-left px-6 py-4">
+                                    <th scope="col" class="table-header-cell w-36 text-left px-4 py-3.5">
                                         {{ currentTab === 'tasks' ? 'Type' : 'Level' }}
                                     </th>
-                                    <th scope="col" class="table-header-cell w-48 text-left px-6 py-4">
+                                    <th scope="col" class="table-header-cell w-44 text-left px-4 py-3.5">
                                         {{ currentTab === 'tasks' ? 'Target' : 'Module' }}
                                     </th>
-                                    <th scope="col" class="table-header-cell text-left px-6 py-4">Message</th>
+                                    <th scope="col" class="table-header-cell text-left px-4 py-3.5">Message</th>
                                 </template>
                             </tr>
                         </thead>
@@ -235,19 +235,21 @@
                                 </tr>
                             </template>
                             <template v-else>
-                                <tr v-for="(log, idx) in displayedLogs" :key="idx" class="hover-row">
-                                    <td class="table-data-cell font-mono text-xs opacity-70">
+                                <tr v-for="(log, idx) in displayedLogs" :key="idx"
+                                    @click="openLogModal(log)"
+                                    class="hover-row cursor-pointer">
+                                    <td class="table-data-cell !px-4 font-mono text-xs opacity-70 !whitespace-normal break-words">
                                         {{ formatTime(log.timestamp) }}
                                     </td>
 
                                     <!-- Task Type or Level -->
-                                    <td class="table-data-cell">
+                                    <td class="table-data-cell !px-4 !whitespace-normal">
                                         <span v-if="currentTab === 'tasks'" :class="[
                                             'inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
                                             getTaskColor(log.task_type)
                                         ]">
-                                            <component :is="getTaskIcon(log.task_type)" class="w-3 h-3" />
-                                            {{ getTaskLabel(log.task_type) }}
+                                            <component :is="getTaskIcon(log.task_type)" class="w-3 h-3 shrink-0" />
+                                            <span class="truncate">{{ getTaskLabel(log.task_type) }}</span>
                                         </span>
                                         <span v-else :class="[
                                             'inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider',
@@ -258,40 +260,37 @@
                                     </td>
 
                                     <!-- Target or Module -->
-                                    <td class="table-data-cell font-mono text-xs opacity-70">
-                                        <div v-if="currentTab === 'tasks'" class="flex flex-col">
-                                            <span class="font-bold text-slate-700 dark:text-slate-300">{{ log.target || '-'
-                                            }}</span>
+                                    <td class="table-data-cell !px-4 font-mono text-xs opacity-80 !whitespace-normal break-all">
+                                        <div v-if="currentTab === 'tasks'" class="flex flex-col min-w-0">
+                                            <span class="font-bold text-slate-700 dark:text-slate-300 truncate" :title="log.target || '-'">{{ log.target || '-' }}</span>
                                             <span v-if="log.event_type" class="text-[10px] uppercase tracking-wide"
                                                 :class="{ 'text-emerald-600': log.event_type === 'completed', 'text-blue-600': log.event_type === 'started', 'text-red-600': log.event_type === 'failed' }">
                                                 {{ log.event_type }}
                                             </span>
                                         </div>
-                                        <span v-else :title="log.path">{{ log.module }}:{{ log.line }}</span>
+                                        <span v-else class="block truncate" :title="log.path">{{ log.module }}:{{ log.line }}</span>
                                     </td>
 
-                                    <!-- Message and Details -->
-                                    <td class="table-data-cell font-mono text-sm break-all">
-                                        {{ log.message }}
-
-                                        <!-- Task Duration Badge -->
-                                        <span v-if="log.duration_ms"
-                                            class="ml-2 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                                            <Clock class="w-3 h-3" />
-                                            <span>{{ log.duration_ms }}ms</span>
-                                        </span>
-
-                                        <!-- Task Details JSON -->
-                                        <div v-if="log.details" class="mt-2 text-xs text-slate-500 font-mono">
-                                            <span v-for="(val, key) in log.details" :key="key" class="mr-3 inline-block">
-                                                <span class="opacity-70">{{ key }}:</span> <span class="font-medium">{{ val
-                                                }}</span>
+                                    <!-- Message and Details (wrapped by default; click row for full modal) -->
+                                    <td class="table-data-cell !px-4 font-mono text-xs !whitespace-normal break-words">
+                                        <div class="flex items-start justify-between gap-2">
+                                            <div class="min-w-0 flex-1">
+                                                <div class="line-clamp-2 text-slate-800 dark:text-slate-200">{{ log.message }}</div>
+                                                <div v-if="log.details" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5">
+                                                    <span v-for="(val, key) in log.details" :key="key" class="break-all">
+                                                        <span class="opacity-70">{{ key }}:</span> <span class="font-medium">{{ val }}</span>
+                                                    </span>
+                                                </div>
+                                                <div v-if="log.exception"
+                                                    class="mt-1.5 px-2 py-1 bg-red-50/70 dark:bg-red-950/20 rounded border border-red-100 dark:border-red-900/30 text-[11px] text-red-600 dark:text-red-400 line-clamp-2 break-words">
+                                                    {{ log.exception }}
+                                                </div>
+                                            </div>
+                                            <span v-if="log.duration_ms"
+                                                class="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
+                                                <Clock class="w-3 h-3" />
+                                                <span>{{ log.duration_ms }}ms</span>
                                             </span>
-                                        </div>
-
-                                        <div v-if="log.exception"
-                                            class="mt-2 p-3 bg-red-50/50 dark:bg-red-950/10 rounded-lg border border-red-100 dark:border-red-900/30 text-xs text-red-600 dark:text-red-400 whitespace-pre-wrap font-mono overflow-x-auto">
-                                            {{ log.exception }}
                                         </div>
                                     </td>
                                 </tr>
@@ -322,6 +321,81 @@
         message="Are you sure you want to delete all system logs? This action cannot be undone and you will lose all historical event data."
         confirmText="Yes, Clear Logs" type="danger" :loading="isClearing" @close="showClearConfirm = false"
         @confirm="confirmClearLogs" />
+
+    <!-- Log Detail Modal (wrapped by default) -->
+    <Dialog v-model:visible="showLogModal" modal :draggable="false"
+        :style="{ width: '46rem', maxWidth: '94vw' }"
+        :header="selectedLog?.task_type ? `${getTaskLabel(selectedLog.task_type)} Event` : 'Log Entry Details'">
+        <div v-if="selectedLog" class="space-y-4 text-xs">
+            <!-- Metadata Grid -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5 p-3 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700/60">
+                <div>
+                    <div class="text-[10px] uppercase text-slate-400 font-semibold">Timestamp</div>
+                    <div class="font-mono text-slate-800 dark:text-slate-100 mt-0.5">{{ formatTime(selectedLog.timestamp) }}</div>
+                </div>
+                <div v-if="selectedLog.task_type">
+                    <div class="text-[10px] uppercase text-slate-400 font-semibold">Type / Status</div>
+                    <div class="mt-0.5 flex items-center gap-1.5">
+                        <span :class="['inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase', getTaskColor(selectedLog.task_type)]">
+                            {{ getTaskLabel(selectedLog.task_type) }}
+                        </span>
+                        <span v-if="selectedLog.event_type" class="uppercase text-[10px] font-semibold text-slate-500">{{ selectedLog.event_type }}</span>
+                    </div>
+                </div>
+                <div v-else>
+                    <div class="text-[10px] uppercase text-slate-400 font-semibold">Level</div>
+                    <div class="mt-0.5">
+                        <span :class="['inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold uppercase', levelColors[selectedLog.level] || 'bg-slate-100 text-slate-800']">
+                            {{ selectedLog.level }}
+                        </span>
+                    </div>
+                </div>
+                <div v-if="selectedLog.target || selectedLog.module">
+                    <div class="text-[10px] uppercase text-slate-400 font-semibold">{{ selectedLog.task_type ? 'Target' : 'Module' }}</div>
+                    <div class="font-mono text-slate-800 dark:text-slate-100 mt-0.5 break-all">
+                        {{ selectedLog.task_type ? (selectedLog.target || '-') : `${selectedLog.module}:${selectedLog.line}` }}
+                    </div>
+                </div>
+                <div v-if="selectedLog.duration_ms">
+                    <div class="text-[10px] uppercase text-slate-400 font-semibold">Duration</div>
+                    <div class="font-mono text-slate-800 dark:text-slate-100 mt-0.5">{{ selectedLog.duration_ms }} ms</div>
+                </div>
+            </div>
+
+            <!-- Controls -->
+            <div class="flex items-center justify-between">
+                <label class="inline-flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 cursor-pointer select-none">
+                    <input type="checkbox" v-model="modalWrapLines" class="rounded border-slate-300 dark:border-slate-600" />
+                    Wrap lines
+                </label>
+                <button @click="copySelectedLog"
+                    class="px-2.5 py-1 rounded-md text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                    Copy JSON
+                </button>
+            </div>
+
+            <!-- Message -->
+            <div>
+                <div class="text-[10px] uppercase text-slate-400 font-semibold mb-1">Message</div>
+                <pre class="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 font-mono text-xs text-slate-800 dark:text-slate-100 max-h-60 overflow-y-auto"
+                    :class="modalWrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre overflow-x-auto'">{{ selectedLog.message }}</pre>
+            </div>
+
+            <!-- Details JSON -->
+            <div v-if="selectedLog.details">
+                <div class="text-[10px] uppercase text-slate-400 font-semibold mb-1">Details</div>
+                <pre class="p-3 rounded-lg bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-700/80 font-mono text-xs text-slate-700 dark:text-slate-200 max-h-60 overflow-y-auto"
+                    :class="modalWrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre overflow-x-auto'">{{ JSON.stringify(selectedLog.details, null, 2) }}</pre>
+            </div>
+
+            <!-- Exception -->
+            <div v-if="selectedLog.exception">
+                <div class="text-[10px] uppercase text-red-500 font-semibold mb-1">Exception / Traceback</div>
+                <pre class="p-3 rounded-lg bg-red-50/70 dark:bg-red-950/20 border border-red-200 dark:border-red-900/40 font-mono text-xs text-red-700 dark:text-red-300 max-h-72 overflow-y-auto"
+                    :class="modalWrapLines ? 'whitespace-pre-wrap break-words' : 'whitespace-pre overflow-x-auto'">{{ selectedLog.exception }}</pre>
+            </div>
+        </div>
+    </Dialog>
 </template>
 
 <script setup lang="ts">
@@ -342,6 +416,7 @@ import InputText from 'primevue/inputtext'
 import IconField from 'primevue/iconfield'
 import InputIcon from 'primevue/inputicon'
 import ToggleSwitch from 'primevue/toggleswitch'
+import Dialog from 'primevue/dialog'
 
 const { notifySuccess, notifyError } = useNotifications()
 const { lastNotification } = useWebSockets()
@@ -448,6 +523,26 @@ let autoRefreshInterval: any = null
 // Confirmation Modal State
 const showClearConfirm = ref(false)
 const isClearing = ref(false)
+
+// Log Detail Modal State
+const showLogModal = ref(false)
+const selectedLog = ref<LogRecord | null>(null)
+const modalWrapLines = ref(true)
+
+const openLogModal = (log: LogRecord) => {
+    selectedLog.value = log
+    showLogModal.value = true
+}
+
+const copySelectedLog = async () => {
+    if (!selectedLog.value) return
+    try {
+        await navigator.clipboard.writeText(JSON.stringify(selectedLog.value, null, 2))
+        notifySuccess('Log copied to clipboard')
+    } catch {
+        notifyError('Failed to copy log')
+    }
+}
 
 const levelColors: Record<string, string> = {
     'INFO': 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',

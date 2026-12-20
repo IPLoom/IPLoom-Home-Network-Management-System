@@ -1,5 +1,5 @@
 <template>
-    <div class="space-y-4">
+    <div class="space-y-4 min-w-0 overflow-x-clip">
         <!-- Header -->
         <div class="page-header flex-col lg:flex-row lg:items-center">
             <div>
@@ -276,6 +276,11 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Deep DNS Insights -->
+                <DnsHealthPanel :time-range="timeRange" />
+                <DnsAnomaliesPanel :time-range="timeRange" />
+                <DnsRootDomainsTable :time-range="timeRange" />
             </div>
             <div v-else
                 class="premium-card !p-8 !rounded-lg text-center max-w-2xl mx-auto mt-12">
@@ -301,7 +306,10 @@
             </div>
         </div>
 
-        <div v-else-if="currentView === 'traffic'">
+        <div v-else-if="currentView === 'traffic'" class="space-y-4">
+            <!-- WAN & Gateway Health (always available, independent of OpenWrt) -->
+            <WanHealthPanel />
+
             <!-- Existing Traffic Dashboard Content (Wrapper) -->
 
             <!-- Not Configured State -->
@@ -515,174 +523,264 @@
 
         <div v-else-if="currentView === 'security'">
             <div v-if="loading" class="h-96 flex items-center justify-center">
-                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600"></div>
+                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-slate-700 dark:border-slate-300"></div>
             </div>
-            <div v-else class="space-y-6">
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                    <!-- Untrusted Devices -->
-                    <div class="card-base shadow-sm flex flex-col">
-                        <div class="flex justify-between items-center mb-4">
-                            <h3 class="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                                <ShieldAlert class="w-5 h-5 text-amber-500" />
-                                Untrusted Devices
-                            </h3>
-                            <div class="flex items-center gap-2">
-                                <button aria-label="Next page" @click="changeSecPage('untrusted', -1)" :disabled="secPage.untrusted === 1"
-                                    class="pagination-btn !p-1.5">
-                                    <ChevronLeft class="w-4 h-4" />
-                                </button>
-                                <span class="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">Page {{ secPage.untrusted }} / {{ secTotal.untrusted }}</span>
-                                <button aria-label="Next page" @click="changeSecPage('untrusted', 1)" :disabled="secPage.untrusted >= secTotal.untrusted"
-                                    class="pagination-btn !p-1.5">
-                                    <ChevronRight class="w-4 h-4" />
-                                </button>
+            <div v-else class="space-y-4">
+                <!-- Security KPIs (Monochrome Standard) -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                    <div class="card-stat">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Untrusted Online</span>
+                            <div class="p-1.5 bg-amber-500/10 rounded-lg">
+                                <ShieldAlert class="h-3.5 w-3.5 text-amber-500" />
                             </div>
                         </div>
-                        <div class="space-y-3 flex-1">
-                            <div v-for="dev in securityData.untrusted_devices" :key="dev.id" class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/30 rounded-lg border border-slate-100 dark:border-slate-700">
-                                <div class="flex items-center gap-3">
-                                    <div class="p-2 bg-white dark:bg-slate-800 rounded-lg shadow-sm">
-                                        <component :is="getIcon(dev.icon || dev.device_type)" class="w-5 h-5 text-slate-500" />
+                        <div class="heading-xl mt-2" :class="secCount.untrusted > 0 ? '!text-amber-600 dark:!text-amber-400' : ''">
+                            {{ secCount.untrusted }}
+                        </div>
+                    </div>
+
+                    <div class="card-stat">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Risky Open Ports</span>
+                            <div class="p-1.5 bg-red-500/10 rounded-lg">
+                                <Unlock class="h-3.5 w-3.5 text-red-500" />
+                            </div>
+                        </div>
+                        <div class="heading-xl mt-2" :class="secCount.riskyPorts > 0 ? '!text-red-600 dark:!text-red-400' : ''">
+                            {{ secCount.riskyPorts }}
+                        </div>
+                    </div>
+
+                    <div class="card-stat">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Blocked Devices</span>
+                            <div class="p-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg">
+                                <Lock class="h-3.5 w-3.5 text-slate-600 dark:text-slate-300" />
+                            </div>
+                        </div>
+                        <div class="heading-xl mt-2">{{ secCount.blocked }}</div>
+                    </div>
+
+                    <div class="card-stat">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-medium text-slate-500 dark:text-slate-400">New Devices (7d)</span>
+                            <div class="p-1.5 bg-blue-500/10 rounded-lg">
+                                <Clock class="h-3.5 w-3.5 text-blue-500" />
+                            </div>
+                        </div>
+                        <div class="heading-xl mt-2">{{ secCount.newDevices }}</div>
+                    </div>
+                </div>
+
+                <!-- 2x2 Security Panels -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <!-- Untrusted Devices -->
+                    <div class="card-base !p-0 shadow-sm flex flex-col">
+                        <div class="px-5 py-3.5 border-b border-slate-100 dark:border-slate-700/80 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <ShieldAlert class="w-4 h-4 text-amber-500" />
+                                    Untrusted Devices
+                                </h3>
+                                <p class="text-[11px] text-slate-400 mt-0.5">Online devices not yet approved</p>
+                            </div>
+                            <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                {{ secCount.untrusted }}
+                            </span>
+                        </div>
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800 flex-1">
+                            <div v-for="dev in securityData.untrusted_devices" :key="dev.id"
+                                class="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                                <router-link :to="`/devices/${dev.id}`" class="flex items-center gap-3 min-w-0 flex-1 group">
+                                    <div class="icon-box-sm shrink-0">
+                                        <component :is="getIcon(dev.icon || dev.device_type)" class="w-4 h-4" />
                                     </div>
-                                    <div>
-                                        <div class="text-sm font-semibold text-slate-900 dark:text-white">{{ dev.display_name || dev.name }}</div>
-                                        <div class="text-xs text-slate-500 dark:text-slate-400 font-mono">{{ dev.ip }} • {{ dev.mac }}</div>
+                                    <div class="min-w-0">
+                                        <div class="text-xs font-semibold text-slate-900 dark:text-white truncate group-hover:underline">
+                                            {{ dev.display_name || dev.name }}
+                                        </div>
+                                        <div class="text-[11px] text-slate-400 font-mono truncate">
+                                            {{ dev.ip }}<span v-if="dev.mac"> · {{ dev.mac }}</span>
+                                        </div>
                                     </div>
-                                </div>
-                                <button @click="triggerApprove(dev.id)" class="px-3 py-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-lg transition-colors shadow-sm flex items-center gap-1.5">
+                                </router-link>
+                                <button @click="triggerApprove(dev.id)"
+                                    class="shrink-0 px-2.5 py-1 rounded-md text-xs font-medium border border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10 transition-colors flex items-center gap-1">
                                     <CheckCircle class="w-3.5 h-3.5" /> Approve
                                 </button>
                             </div>
-                            <div v-if="securityData.untrusted_devices.length === 0" class="text-center py-8 text-slate-500 text-sm italic">
-                                No untrusted devices found.
+                            <div v-if="securityData.untrusted_devices.length === 0" class="py-10 text-center text-xs text-slate-400">
+                                <ShieldCheck class="w-6 h-6 mx-auto mb-1.5 text-emerald-500/60" />
+                                All online devices are trusted
+                            </div>
+                        </div>
+                        <div v-if="secTotal.untrusted > 1" class="px-5 py-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+                            <span>Page {{ secPage.untrusted }} of {{ secTotal.untrusted }}</span>
+                            <div class="flex items-center gap-1.5">
+                                <button aria-label="Previous page" @click="changeSecPage('untrusted', -1)" :disabled="secPage.untrusted === 1" class="pagination-btn !p-1">
+                                    <ChevronLeft class="w-3.5 h-3.5" />
+                                </button>
+                                <button aria-label="Next page" @click="changeSecPage('untrusted', 1)" :disabled="secPage.untrusted >= secTotal.untrusted" class="pagination-btn !p-1">
+                                    <ChevronRight class="w-3.5 h-3.5" />
+                                </button>
                             </div>
                         </div>
                     </div>
 
                     <!-- Risky Open Ports -->
-                    <div class="card-base shadow-sm flex flex-col">
-                        <div class="flex justify-between items-center mb-4">
-                            <h3 class="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                                <Unlock class="w-5 h-5 text-red-500" />
-                                Risky Open Ports
-                            </h3>
-                            <div class="flex items-center gap-2">
-                                <button aria-label="Next page" @click="changeSecPage('riskyPorts', -1)" :disabled="secPage.riskyPorts === 1"
-                                    class="pagination-btn !p-1.5">
-                                    <ChevronLeft class="w-4 h-4" />
-                                </button>
-                                <span class="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">Page {{ secPage.riskyPorts }} / {{ secTotal.riskyPorts }}</span>
-                                <button aria-label="Next page" @click="changeSecPage('riskyPorts', 1)" :disabled="secPage.riskyPorts >= secTotal.riskyPorts"
-                                    class="pagination-btn !p-1.5">
-                                    <ChevronRight class="w-4 h-4" />
-                                </button>
+                    <div class="card-base !p-0 shadow-sm flex flex-col">
+                        <div class="px-5 py-3.5 border-b border-slate-100 dark:border-slate-700/80 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <Unlock class="w-4 h-4 text-red-500" />
+                                    Risky Open Ports
+                                </h3>
+                                <p class="text-[11px] text-slate-400 mt-0.5">FTP, SSH, Telnet, SMB, and RDP exposures</p>
+                            </div>
+                            <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                {{ secCount.riskyPorts }}
+                            </span>
+                        </div>
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800 flex-1">
+                            <router-link v-for="(port, idx) in securityData.risky_ports" :key="idx" :to="`/devices/${port.id}`"
+                                class="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group">
+                                <div class="flex items-center gap-3 min-w-0 flex-1">
+                                    <div class="icon-box-sm shrink-0">
+                                        <component :is="getIcon(port.icon)" class="w-4 h-4" />
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="text-xs font-semibold text-slate-900 dark:text-white truncate group-hover:underline">
+                                            {{ port.display_name || port.name }}
+                                        </div>
+                                        <div class="text-[11px] text-slate-400 font-mono truncate">{{ port.ip }}</div>
+                                    </div>
+                                </div>
+                                <div class="flex items-center gap-2 shrink-0">
+                                    <span class="text-[10px] uppercase text-slate-400 font-medium">{{ port.service || 'unknown' }}</span>
+                                    <span class="text-xs font-mono font-semibold text-red-600 dark:text-red-400 bg-red-500/10 border border-red-500/20 px-2 py-0.5 rounded-md">
+                                        :{{ port.port }}
+                                    </span>
+                                </div>
+                            </router-link>
+                            <div v-if="securityData.risky_ports.length === 0" class="py-10 text-center text-xs text-slate-400">
+                                <ShieldCheck class="w-6 h-6 mx-auto mb-1.5 text-emerald-500/60" />
+                                No risky open ports detected
                             </div>
                         </div>
-                        <div class="space-y-3 flex-1">
-                            <div v-for="(port, idx) in securityData.risky_ports" :key="idx" class="flex items-center justify-between p-3 !bg-red-500/[0.04] dark:!bg-red-500/[0.08] rounded-lg border border-red-500/10 dark:border-red-500/20 hover:border-red-500/30 transition-all">
-                                <div class="flex items-center gap-3">
-                                    <div class="p-2 bg-white dark:bg-slate-800 rounded-lg shadow-sm">
-                                        <component :is="getIcon(port.icon)" class="w-5 h-5 text-slate-500" />
-                                    </div>
-                                    <div>
-                                        <div class="text-sm font-semibold text-slate-900 dark:text-white">{{ port.display_name || port.name }}</div>
-                                        <div class="text-xs text-slate-500 dark:text-slate-400 font-mono">{{ port.ip }}</div>
-                                    </div>
-                                </div>
-                                <div class="text-right">
-                                    <div class="text-xs font-bold text-red-600 dark:text-red-400 border border-red-500/20 dark:border-red-500/30 bg-red-500/10 dark:bg-red-500/20 px-2 py-0.5 rounded-lg">
-                                        Port {{ port.port }}
-                                    </div>
-                                    <div class="text-[10px] text-slate-500 mt-0.5 uppercase">{{ port.service || 'unknown' }}</div>
-                                </div>
-                            </div>
-                            <div v-if="securityData.risky_ports.length === 0" class="text-center py-8 text-slate-500 text-sm italic">
-                                No risky ports detected.
+                        <div v-if="secTotal.riskyPorts > 1" class="px-5 py-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+                            <span>Page {{ secPage.riskyPorts }} of {{ secTotal.riskyPorts }}</span>
+                            <div class="flex items-center gap-1.5">
+                                <button aria-label="Previous page" @click="changeSecPage('riskyPorts', -1)" :disabled="secPage.riskyPorts === 1" class="pagination-btn !p-1">
+                                    <ChevronLeft class="w-3.5 h-3.5" />
+                                </button>
+                                <button aria-label="Next page" @click="changeSecPage('riskyPorts', 1)" :disabled="secPage.riskyPorts >= secTotal.riskyPorts" class="pagination-btn !p-1">
+                                    <ChevronRight class="w-3.5 h-3.5" />
+                                </button>
                             </div>
                         </div>
                     </div>
 
                     <!-- Blocked Devices -->
-                    <div class="card-base shadow-sm flex flex-col">
-                        <div class="flex justify-between items-center mb-4">
-                            <h3 class="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                                <Lock class="w-5 h-5 text-slate-700 dark:text-slate-300" />
-                                Blocked Devices
-                            </h3>
-                            <div class="flex items-center gap-2">
-                                <button aria-label="Next page" @click="changeSecPage('blocked', -1)" :disabled="secPage.blocked === 1"
-                                    class="pagination-btn !p-1.5">
-                                    <ChevronLeft class="w-4 h-4" />
-                                </button>
-                                <span class="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">Page {{ secPage.blocked }} / {{ secTotal.blocked }}</span>
-                                <button aria-label="Next page" @click="changeSecPage('blocked', 1)" :disabled="secPage.blocked >= secTotal.blocked"
-                                    class="pagination-btn !p-1.5">
-                                    <ChevronRight class="w-4 h-4" />
-                                </button>
+                    <div class="card-base !p-0 shadow-sm flex flex-col">
+                        <div class="px-5 py-3.5 border-b border-slate-100 dark:border-slate-700/80 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <Lock class="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                                    Blocked Devices
+                                </h3>
+                                <p class="text-[11px] text-slate-400 mt-0.5">Active manual, quota, or scheduled restrictions</p>
                             </div>
+                            <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                {{ secCount.blocked }}
+                            </span>
                         </div>
-                        <div class="space-y-3 flex-1">
-                            <div v-for="dev in securityData.blocked_devices" :key="dev.id" class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/30 rounded-lg border border-slate-100 dark:border-slate-700">
-                                <div class="flex items-center gap-3">
-                                    <div class="p-2 bg-white dark:bg-slate-800 rounded-lg shadow-sm">
-                                        <component :is="getIcon(dev.icon || dev.device_type)" class="w-5 h-5 text-slate-500" />
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800 flex-1">
+                            <router-link v-for="dev in securityData.blocked_devices" :key="dev.id" :to="`/devices/${dev.id}`"
+                                class="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group">
+                                <div class="flex items-center gap-3 min-w-0 flex-1">
+                                    <div class="icon-box-sm shrink-0">
+                                        <component :is="getIcon(dev.icon || dev.device_type)" class="w-4 h-4" />
                                     </div>
-                                    <div>
-                                        <div class="text-sm font-semibold text-slate-900 dark:text-white">{{ dev.display_name || dev.name }}</div>
-                                        <div class="text-[10px] flex gap-1 mt-1">
-                                            <span v-if="dev.is_manual_block" class="px-1.5 py-0.5 rounded bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400">Manual</span>
-                                            <span v-if="dev.is_quota_exceeded" class="px-1.5 py-0.5 rounded bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-400">Quota</span>
-                                            <span v-if="dev.is_scheduled_block" class="px-1.5 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400">Schedule</span>
-                                            <span v-if="dev.is_blocked && !dev.is_manual_block && !dev.is_quota_exceeded && !dev.is_scheduled_block" class="px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 dark:bg-slate-600 dark:text-slate-300">System</span>
+                                    <div class="min-w-0">
+                                        <div class="text-xs font-semibold text-slate-900 dark:text-white truncate group-hover:underline">
+                                            {{ dev.display_name || dev.name }}
                                         </div>
+                                        <div class="text-[11px] text-slate-400 font-mono truncate">{{ dev.ip }}</div>
                                     </div>
                                 </div>
-                                <router-link :to="`/devices/${dev.id}`" class="p-1.5 text-slate-400 hover:text-blue-500 transition-colors">
-                                    <ChevronRight class="w-4 h-4" />
-                                </router-link>
+                                <div class="flex items-center gap-1.5 shrink-0">
+                                    <span v-if="dev.is_manual_block" class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-red-500/10 text-red-600 dark:text-red-400">Manual</span>
+                                    <span v-if="dev.is_quota_exceeded" class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-purple-500/10 text-purple-600 dark:text-purple-400">Quota</span>
+                                    <span v-if="dev.is_scheduled_block" class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">Schedule</span>
+                                    <span v-if="dev.is_blocked && !dev.is_manual_block && !dev.is_quota_exceeded && !dev.is_scheduled_block" class="px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">System</span>
+                                    <ChevronRight class="w-3.5 h-3.5 text-slate-400" />
+                                </div>
+                            </router-link>
+                            <div v-if="securityData.blocked_devices.length === 0" class="py-10 text-center text-xs text-slate-400">
+                                No devices are currently blocked
                             </div>
-                            <div v-if="securityData.blocked_devices.length === 0" class="text-center py-8 text-slate-500 text-sm italic">
-                                No devices are currently blocked.
+                        </div>
+                        <div v-if="secTotal.blocked > 1" class="px-5 py-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+                            <span>Page {{ secPage.blocked }} of {{ secTotal.blocked }}</span>
+                            <div class="flex items-center gap-1.5">
+                                <button aria-label="Previous page" @click="changeSecPage('blocked', -1)" :disabled="secPage.blocked === 1" class="pagination-btn !p-1">
+                                    <ChevronLeft class="w-3.5 h-3.5" />
+                                </button>
+                                <button aria-label="Next page" @click="changeSecPage('blocked', 1)" :disabled="secPage.blocked >= secTotal.blocked" class="pagination-btn !p-1">
+                                    <ChevronRight class="w-3.5 h-3.5" />
+                                </button>
                             </div>
                         </div>
                     </div>
 
                     <!-- New Devices (7 Days) -->
-                    <div class="card-base shadow-sm flex flex-col">
-                        <div class="flex justify-between items-center mb-4">
-                            <h3 class="text-base font-semibold text-slate-900 dark:text-white flex items-center gap-2">
-                                <Clock class="w-5 h-5 text-blue-500" />
-                                New Devices (Last 7 Days)
-                            </h3>
-                            <div class="flex items-center gap-2">
-                                <button aria-label="Next page" @click="changeSecPage('newDevices', -1)" :disabled="secPage.newDevices === 1"
-                                    class="pagination-btn !p-1.5">
-                                    <ChevronLeft class="w-4 h-4" />
-                                </button>
-                                <span class="text-xs font-semibold px-3 py-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">Page {{ secPage.newDevices }} / {{ secTotal.newDevices }}</span>
-                                <button aria-label="Next page" @click="changeSecPage('newDevices', 1)" :disabled="secPage.newDevices >= secTotal.newDevices"
-                                    class="pagination-btn !p-1.5">
-                                    <ChevronRight class="w-4 h-4" />
-                                </button>
+                    <div class="card-base !p-0 shadow-sm flex flex-col">
+                        <div class="px-5 py-3.5 border-b border-slate-100 dark:border-slate-700/80 flex items-center justify-between">
+                            <div>
+                                <h3 class="text-sm font-semibold text-slate-900 dark:text-white flex items-center gap-2">
+                                    <Clock class="w-4 h-4 text-blue-500" />
+                                    New Devices (Last 7 Days)
+                                </h3>
+                                <p class="text-[11px] text-slate-400 mt-0.5">Recently discovered on your network</p>
+                            </div>
+                            <span class="text-xs font-mono font-semibold px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                {{ secCount.newDevices }}
+                            </span>
+                        </div>
+                        <div class="divide-y divide-slate-100 dark:divide-slate-800 flex-1">
+                            <router-link v-for="dev in securityData.new_devices_7d" :key="dev.id" :to="`/devices/${dev.id}`"
+                                class="px-5 py-3 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors group">
+                                <div class="flex items-center gap-3 min-w-0 flex-1">
+                                    <div class="icon-box-sm shrink-0">
+                                        <component :is="getIcon(dev.icon || dev.device_type)" class="w-4 h-4" />
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="text-xs font-semibold text-slate-900 dark:text-white truncate group-hover:underline">
+                                            {{ dev.display_name || dev.name }}
+                                        </div>
+                                        <div class="text-[11px] text-slate-400 truncate">
+                                            {{ dev.vendor || 'Unknown Vendor' }}<span v-if="dev.ip" class="font-mono"> · {{ dev.ip }}</span>
+                                        </div>
+                                    </div>
+                                </div>
+                                <span class="text-[11px] text-slate-400 font-mono shrink-0">
+                                    {{ new Date(dev.first_seen).toLocaleDateString() }}
+                                </span>
+                            </router-link>
+                            <div v-if="securityData.new_devices_7d.length === 0" class="py-10 text-center text-xs text-slate-400">
+                                No new devices discovered in the last 7 days
                             </div>
                         </div>
-                        <div class="space-y-3 flex-1">
-                            <div v-for="dev in securityData.new_devices_7d" :key="dev.id" class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-700/30 rounded-lg border border-slate-100 dark:border-slate-700">
-                                <div class="flex items-center gap-3">
-                                    <div class="p-2 bg-white dark:bg-slate-800 rounded-lg shadow-sm">
-                                        <component :is="getIcon(dev.icon || dev.device_type)" class="w-5 h-5 text-slate-500" />
-                                    </div>
-                                    <div>
-                                        <div class="text-sm font-semibold text-slate-900 dark:text-white">{{ dev.display_name || dev.name }}</div>
-                                        <div class="text-xs text-slate-500 dark:text-slate-400 font-mono">{{ dev.vendor || 'Unknown Vendor' }}</div>
-                                    </div>
-                                </div>
-                                <div class="text-xs text-slate-400 font-mono">
-                                    {{ new Date(dev.first_seen).toLocaleDateString() }}
-                                </div>
-                            </div>
-                            <div v-if="securityData.new_devices_7d.length === 0" class="text-center py-8 text-slate-500 text-sm italic">
-                                No new devices discovered recently.
+                        <div v-if="secTotal.newDevices > 1" class="px-5 py-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
+                            <span>Page {{ secPage.newDevices }} of {{ secTotal.newDevices }}</span>
+                            <div class="flex items-center gap-1.5">
+                                <button aria-label="Previous page" @click="changeSecPage('newDevices', -1)" :disabled="secPage.newDevices === 1" class="pagination-btn !p-1">
+                                    <ChevronLeft class="w-3.5 h-3.5" />
+                                </button>
+                                <button aria-label="Next page" @click="changeSecPage('newDevices', 1)" :disabled="secPage.newDevices >= secTotal.newDevices" class="pagination-btn !p-1">
+                                    <ChevronRight class="w-3.5 h-3.5" />
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -717,6 +815,10 @@ import {
     CheckCircle, Unlock, Lock, Clock
 } from 'lucide-vue-next'
 import { formatBytes } from '@/utils/format'
+import DnsHealthPanel from '@/components/analytics/DnsHealthPanel.vue'
+import DnsAnomaliesPanel from '@/components/analytics/DnsAnomaliesPanel.vue'
+import DnsRootDomainsTable from '@/components/analytics/DnsRootDomainsTable.vue'
+import WanHealthPanel from '@/components/analytics/WanHealthPanel.vue'
 
 const { theme } = useTheme()
 const isDark = computed(() => theme.value === 'dark')
@@ -770,12 +872,14 @@ const approving = ref(false)
 
 const secPage = reactive({ untrusted: 1, blocked: 1, newDevices: 1, riskyPorts: 1 })
 const secTotal = reactive({ untrusted: 1, blocked: 1, newDevices: 1, riskyPorts: 1 })
+const secCount = reactive({ untrusted: 0, blocked: 0, newDevices: 0, riskyPorts: 0 })
 
 const fetchUntrusted = async () => {
     try {
         const res = await api.get(`/analytics/security/untrusted?page=${secPage.untrusted}&limit=5`)
         securityData.untrusted_devices = res.data.items || []
         secTotal.untrusted = res.data.pages || 1
+        secCount.untrusted = res.data.total ?? securityData.untrusted_devices.length
         
         if (securityData.untrusted_devices.length === 0 && secPage.untrusted > 1) {
             secPage.untrusted--
@@ -789,6 +893,7 @@ const fetchBlocked = async () => {
         const res = await api.get(`/analytics/security/blocked?page=${secPage.blocked}&limit=5`)
         securityData.blocked_devices = res.data.items || []
         secTotal.blocked = res.data.pages || 1
+        secCount.blocked = res.data.total ?? securityData.blocked_devices.length
     } catch (e) { console.error(e) }
 }
 
@@ -797,6 +902,7 @@ const fetchNewDevices = async () => {
         const res = await api.get(`/analytics/security/new-devices?page=${secPage.newDevices}&limit=5`)
         securityData.new_devices_7d = res.data.items || []
         secTotal.newDevices = res.data.pages || 1
+        secCount.newDevices = res.data.total ?? securityData.new_devices_7d.length
     } catch (e) { console.error(e) }
 }
 
@@ -805,6 +911,7 @@ const fetchRiskyPorts = async () => {
         const res = await api.get(`/analytics/security/risky-ports?page=${secPage.riskyPorts}&limit=5`)
         securityData.risky_ports = res.data.items || []
         secTotal.riskyPorts = res.data.pages || 1
+        secCount.riskyPorts = res.data.total ?? securityData.risky_ports.length
     } catch (e) { console.error(e) }
 }
 
@@ -872,15 +979,19 @@ const checkConfig = async () => {
         localConfigured.value = false
     }
 
-    try {
-        const res = await api.get('/integrations/adguard/config')
-        configStatus.adguard.enabled = res.data.enabled !== false
-        configStatus.adguard.verified = res.data.verified
-        configStatus.adguard.error = res.data.error
-        dnsConfigured.value = configStatus.adguard.verified && configStatus.adguard.enabled
-    } catch (e) {
-        dnsConfigured.value = false
+    const [agRes, phRes] = await Promise.allSettled([
+        api.get('/integrations/adguard/config'),
+        api.get('/integrations/pihole/config'),
+    ])
+    let agOk = false
+    if (agRes.status === 'fulfilled' && agRes.value.data) {
+        configStatus.adguard.enabled = agRes.value.data.enabled !== false
+        configStatus.adguard.verified = agRes.value.data.verified
+        configStatus.adguard.error = agRes.value.data.error
+        agOk = Boolean(configStatus.adguard.verified && configStatus.adguard.enabled)
     }
+    const phOk = phRes.status === 'fulfilled' && Boolean(phRes.value.data?.verified && phRes.value.data?.enabled !== false)
+    dnsConfigured.value = agOk || phOk
 }
 
 const usagePage = ref(1)
@@ -1269,6 +1380,16 @@ const dnsBarOptions = computed(() => ({
         }
     },
     legend: { show: false },
+    tooltip: {
+        theme: isDark.value ? 'dark' : 'light',
+        x: {
+            formatter: (_, { dataPointIndex }) => {
+                const c = topClients.value[dataPointIndex]
+                if (!c) return ''
+                return c.ip && c.name && c.name !== c.ip ? `${c.name} (${c.ip})` : (c.name || c.ip || '')
+            }
+        }
+    },
     colors: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#ec4899', '#6366f1', '#8b5cf6', '#d946ef', '#f43f5e']
 }))
 
@@ -1340,8 +1461,10 @@ const fetchDnsData = async () => {
         topAllowedDomains.value = allowedRes.data
         topClients.value = clientsRes.data
 
-        // Format Top Clients Chart
-        const clientNames = clientsRes.data.map(c => c.name || c.ip)
+        // Format Top Clients Chart (two-line label: Name + IP)
+        const clientNames = clientsRes.data.map(c =>
+            c.ip && c.name && c.name !== c.ip ? [c.name, c.ip] : (c.name || c.ip)
+        )
         const clientCounts = clientsRes.data.map(c => c.count)
 
         dnsClientNames.value = clientNames

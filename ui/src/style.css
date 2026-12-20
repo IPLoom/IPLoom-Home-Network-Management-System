@@ -49,6 +49,11 @@
     font-family: 'Inter', system-ui, -apple-system, sans-serif;
   }
 
+  /* Prevent outer window scrollbars without creating a second scroll container */
+  html, body {
+    overflow-x: clip;
+  }
+
   .dark {
     --color-background: 15 23 42;
     --color-surface: 30 41 59;
