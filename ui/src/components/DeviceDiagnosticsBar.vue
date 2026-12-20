@@ -111,8 +111,8 @@
         </div>
 
         <!-- Live Latency Chart -->
-        <div class="p-3 rounded-lg bg-white dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-700/80">
-          <div class="h-[190px]">
+        <div class="px-2 pt-1.5 pb-0.5 rounded-lg bg-white dark:bg-slate-900/50 border border-slate-200/80 dark:border-slate-700/80">
+          <div class="h-[180px]">
             <div v-if="pingSamples.length === 0" class="h-full flex items-center justify-center text-slate-400">
               Waiting for first ICMP reply…
             </div>
@@ -125,7 +125,7 @@
           <div class="text-[10px] uppercase font-semibold text-slate-400 mb-1">
             ICMP Replies ({{ pingSamples.length }})
           </div>
-          <div class="max-h-36 overflow-y-auto custom-scrollbar border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
+          <div class="h-36 overflow-y-auto custom-scrollbar border border-slate-200 dark:border-slate-700 rounded-lg divide-y divide-slate-100 dark:divide-slate-800 font-mono text-[11px]">
             <div v-if="pingSamples.length === 0" class="px-3 py-4 text-center text-slate-400">
               No replies yet
             </div>
@@ -260,6 +260,7 @@ const pingChartOptions = computed(() => ({
     toolbar: { show: false },
     zoom: { enabled: false },
     animations: { enabled: false },
+    parentHeightOffset: 0,
     background: 'transparent',
     fontFamily: 'inherit'
   },
@@ -285,7 +286,8 @@ const pingChartOptions = computed(() => ({
     borderColor: isDark.value ? 'rgba(148, 163, 184, 0.18)' : 'rgba(148, 163, 184, 0.35)',
     strokeDashArray: 4,
     xaxis: { lines: { show: true } },
-    yaxis: { lines: { show: true } }
+    yaxis: { lines: { show: true } },
+    padding: { top: -8, right: 6, bottom: -6, left: 4 }
   },
   tooltip: {
     theme: isDark.value ? 'dark' : 'light',
