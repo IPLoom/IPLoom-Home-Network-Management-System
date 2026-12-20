@@ -2,7 +2,7 @@
   <div class="card-base !p-0">
     <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2.5">
-        <div class="p-1.5 bg-indigo-500/10 rounded-lg text-indigo-600 dark:text-indigo-400">
+        <div class="p-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg text-slate-700 dark:text-slate-300">
           <Fingerprint class="w-4 h-4" />
         </div>
         <div>
@@ -38,7 +38,7 @@
         <div v-for="rule in filteredRules" :key="rule.id"
           class="px-3.5 py-2.5 bg-white dark:bg-slate-900/40 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors flex items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
-            <div class="p-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-indigo-600 dark:text-indigo-400 shrink-0">
+            <div class="p-2 bg-slate-100 dark:bg-slate-800 rounded-lg text-slate-700 dark:text-slate-300 shrink-0">
               <component :is="getIconComponent(rule.icon)" class="w-4 h-4" />
             </div>
             <div class="min-w-0">
@@ -46,7 +46,7 @@
                 <span class="text-[13px] font-semibold text-slate-900 dark:text-white truncate">{{ rule.name }}</span>
                 <span v-if="rule.is_builtin"
                   class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-[10px] font-medium text-slate-500 dark:text-slate-400 rounded">System</span>
-                <span class="px-1.5 py-0.5 bg-indigo-500/10 text-[10px] font-semibold text-indigo-600 dark:text-indigo-400 rounded tabular-nums">
+                <span class="px-1.5 py-0.5 bg-slate-100 dark:bg-slate-800 text-[10px] font-semibold text-slate-700 dark:text-slate-300 rounded tabular-nums">
                   P{{ rule.priority }}
                 </span>
               </div>
@@ -138,7 +138,7 @@
             <div>
               <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Icon</label>
               <div class="grid grid-cols-7 gap-1.5 p-2.5 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-slate-200 dark:border-slate-700 max-h-36 overflow-y-auto overflow-x-hidden custom-scrollbar">
-                <button v-for="icon in availableIcons" :key="icon" @click="ruleForm.icon = icon"
+                <button v-for="icon in availableIcons" :key="icon" aria-label="Select icon" @click="ruleForm.icon = icon"
                   class="p-2 rounded-lg transition-colors flex items-center justify-center border border-transparent"
                   :class="ruleForm.icon === icon ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900' : 'hover:bg-white dark:hover:bg-slate-800 text-slate-400'">
                   <component :is="getIconComponent(icon)" class="w-4 h-4" />

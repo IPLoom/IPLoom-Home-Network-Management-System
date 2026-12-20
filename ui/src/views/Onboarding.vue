@@ -52,7 +52,7 @@
                     optionValue="value"
                     class="w-full text-sm"
                     :pt="{
-                      root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500' }
+                      root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
                     }"
                   />
                 </div>

@@ -119,7 +119,7 @@
       <div class="space-y-4 pt-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <h3 class="text-lg font-bold text-slate-800 dark:text-slate-200 flex items-center gap-2">
-            <Users class="h-5 w-5 text-indigo-500" />
+            <Users class="h-5 w-5 text-slate-700 dark:text-slate-300" />
             <span>Connected Clients ({{ filteredClients.length }})</span>
           </h3>
           

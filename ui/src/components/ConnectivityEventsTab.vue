@@ -46,7 +46,7 @@
       <div class="card-stat">
         <div class="flex items-center justify-between">
           <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Online Now</span>
-          <div class="p-1.5 bg-indigo-500/10 rounded-lg"><Network class="h-3.5 w-3.5 text-indigo-500" /></div>
+          <div class="p-1.5 bg-slate-100 dark:bg-slate-800 rounded-lg"><Network class="h-3.5 w-3.5 text-slate-700 dark:text-slate-300" /></div>
         </div>
         <div class="heading-xl mt-2">{{ onlineNowCount }}</div>
       </div>
@@ -181,7 +181,7 @@
                 <td class="py-4 px-6 text-right">
                   <div class="flex items-center justify-end gap-2">
                     <!-- Mobile expand -->
-                    <button @click="toggleById(event.id)"
+                    <button aria-label="Toggle event details" @click="toggleById(event.id)"
                       class="md:hidden p-1.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-all"
                       v-tooltip="expandedRowIds.has(event.id) ? 'Collapse' : 'Expand'">
                       <component :is="expandedRowIds.has(event.id) ? ChevronUp : ChevronDown" class="h-4 w-4" />
@@ -296,8 +296,8 @@
               <div class="flex items-center gap-4">
                 <!-- Icon with gradient bg -->
                 <div class="relative flex-shrink-0">
-                  <div class="w-14 h-14 rounded-lg bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
-                    <component :is="getIcon(selectedDevice.icon || selectedDevice.device_type)" class="h-7 w-7 text-white" />
+                  <div class="w-14 h-14 rounded-lg bg-slate-900 dark:bg-white flex items-center justify-center shadow-sm">
+                    <component :is="getIcon(selectedDevice.icon || selectedDevice.device_type)" class="h-7 w-7 text-white dark:text-slate-900" />
                   </div>
                   <div :class="selectedDevice.status === 'online' ? 'bg-emerald-500' : 'bg-red-500'"
                     class="absolute -bottom-1 -right-1 w-4 h-4 rounded-full border-2 border-white dark:border-slate-900 shadow-sm"></div>
@@ -317,7 +317,7 @@
                   </div>
                 </div>
               </div>
-              <button @click="closeModal"
+              <button aria-label="Close device modal" @click="closeModal"
                 class="p-2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-all hover:rotate-90 duration-300">
                 <X class="h-5 w-5" />
               </button>

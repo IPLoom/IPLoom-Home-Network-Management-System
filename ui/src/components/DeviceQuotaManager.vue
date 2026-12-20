@@ -153,190 +153,177 @@ onMounted(fetchQuota)
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-4">
     <div class="card-base overflow-hidden relative !p-0">
-      <!-- Hero Background Effect -->
-      <div class="absolute -top-12 -right-12 w-64 h-64 bg-indigo-500/10 dark:bg-indigo-400/5 rounded-full blur-3xl pointer-events-none"></div>
-      
       <!-- Top Section: Title & Header -->
-      <div class="p-8 pb-4 relative z-10">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div class="flex items-center gap-4">
-            <div class="w-12 h-12 rounded-lg bg-indigo-500/10 flex items-center justify-center text-indigo-500 shrink-0">
-              <Zap class="w-6 h-6" />
+      <div class="px-5 py-4 border-b border-slate-200/80 dark:border-slate-700/80">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-lg bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-700 dark:text-slate-300 shrink-0">
+              <Zap class="w-4 h-4" />
             </div>
             <div>
-              <h2 class="text-xl font-bold text-slate-900 dark:text-white">Internet Data Quota</h2>
-              <p class="text-sm text-slate-500 mt-1 font-medium">Control total bandwidth consumption over time.</p>
+              <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Internet Data Quota</h2>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Control total bandwidth consumption over time.</p>
             </div>
           </div>
-          
+
           <div v-if="quota" class="flex items-center gap-2">
-            <button 
+            <button
               type="button"
               @click.stop="isResetModalOpen = true"
-              class="flex items-center gap-2 px-4 py-2 bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-900/30 text-slate-600 dark:text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 rounded-lg transition-all font-bold text-xs uppercase tracking-wider"
+              class="flex items-center gap-1.5 px-3 h-8 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-lg transition-colors font-semibold text-xs"
               title="Reset Consumption Counter"
             >
               <RefreshCw class="w-3.5 h-3.5" />
               <span>Reset</span>
             </button>
-            <button 
+            <button
               type="button"
               @click.stop="isDeleteModalOpen = true"
-              class="p-2 bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 rounded-lg transition-all"
+              aria-label="Remove quota policy"
+              class="h-8 w-8 flex items-center justify-center bg-red-50 dark:bg-red-900/20 hover:bg-red-100 dark:hover:bg-red-900/40 text-red-600 dark:text-red-400 rounded-lg transition-colors"
               title="Remove Policy"
             >
-              <Trash2 class="w-4 h-4" />
+              <Trash2 class="w-3.5 h-3.5" />
             </button>
           </div>
         </div>
       </div>
 
       <!-- Center Section: Real-time Stats & Progress -->
-      <div v-if="status" class="px-8 pb-8 space-y-8 relative z-10">
-        <!-- Quota Stats and Progress (Only if quota configured) -->
-        <div v-if="quota" class="space-y-8">
-          <!-- Stats Grid -->
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-100 dark:border-slate-800/50">
-              <div class="text-[10px] font-bold uppercase text-slate-400 mb-1.5 tracking-widest">Usage</div>
-              <div class="flex items-baseline gap-2">
-                <span class="text-2xl font-bold text-slate-900 dark:text-white">{{ formatBytes(status.current_usage) }}</span>
-                <span class="text-[10px] font-bold text-slate-500 uppercase">/ {{ formatBytes(status.limit_bytes) }}</span>
-              </div>
+      <div v-if="status && quota" class="p-5 border-b border-slate-200/80 dark:border-slate-700/80 space-y-4">
+        <!-- Stats Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="p-3 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-200/70 dark:border-slate-800">
+            <div class="label-caps mb-1">Usage</div>
+            <div class="flex items-baseline gap-1.5">
+              <span class="text-lg font-bold text-slate-900 dark:text-white tabular-nums">{{ formatBytes(status.current_usage) }}</span>
+              <span class="text-[11px] font-medium text-slate-500 tabular-nums">/ {{ formatBytes(status.limit_bytes) }}</span>
             </div>
+          </div>
 
-            <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-100 dark:border-slate-800/50">
-              <div class="text-[10px] font-bold uppercase text-slate-400 mb-1.5 tracking-widest">Status</div>
-              <div class="flex items-center gap-2">
-                <div :class="status.is_exceeded ? 'bg-red-500 animate-pulse' : 'bg-emerald-500'" class="w-2.5 h-2.5 rounded-full shadow-lg"></div>
-                <div class="text-sm font-bold text-slate-900 dark:text-white uppercase">
-                  {{ status.is_exceeded ? 'Quota Exceeded' : 'Under Limit' }}
-                </div>
-              </div>
-            </div>
-
-            <div class="p-4 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-100 dark:border-slate-800/50">
-              <div class="text-[10px] font-bold uppercase text-slate-400 mb-1.5 tracking-widest">Resets</div>
-              <div class="text-sm font-bold text-slate-700 dark:text-slate-300 truncate">
-                 {{ formatDate(status.next_reset_at) }}
+          <div class="p-3 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-200/70 dark:border-slate-800">
+            <div class="label-caps mb-1">Status</div>
+            <div class="flex items-center gap-2">
+              <div :class="status.is_exceeded ? 'bg-red-500 animate-pulse' : 'bg-emerald-500'" class="w-2 h-2 rounded-full"></div>
+              <div class="text-xs font-semibold text-slate-900 dark:text-white">
+                {{ status.is_exceeded ? 'Quota Exceeded' : 'Under Limit' }}
               </div>
             </div>
           </div>
 
-          <!-- Progress Bar -->
-          <div class="space-y-3">
-            <div class="flex items-center justify-between">
-              <h3 class="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400">Consumption Percentage</h3>
-              <span class="text-xl font-bold" :class="status.is_exceeded ? 'text-red-500' : 'text-indigo-500'">
-                {{ Math.round(status.percent_used) }}%
-              </span>
+          <div class="p-3 bg-slate-50 dark:bg-slate-900/40 rounded-lg border border-slate-200/70 dark:border-slate-800">
+            <div class="label-caps mb-1">Resets</div>
+            <div class="text-xs font-semibold text-slate-700 dark:text-slate-300 truncate tabular-nums">
+              {{ formatDate(status.next_reset_at) }}
             </div>
-            
-            <div class="h-4 bg-slate-100 dark:bg-slate-950 rounded-full border border-slate-200 dark:border-slate-800 p-0.5 relative overflow-hidden">
-              <div 
-                class="h-full rounded-full transition-all duration-1000 ease-out shadow-sm relative overflow-hidden"
-                :class="[
-                  status.is_exceeded ? 'bg-gradient-to-r from-red-600 to-red-400' : (status.percent_used > 85 ? 'bg-gradient-to-r from-amber-500 to-amber-300' : 'bg-gradient-to-r from-indigo-600 to-cyan-400')
-                ]"
-                :style="{ width: Math.min(status.percent_used, 100) + '%' }"
-              >
-                <div class="absolute inset-0 bg-gradient-to-r from-transparent via-white/10 to-transparent animate-[shimmer_2s_infinite]"></div>
-              </div>
-            </div>
+          </div>
+        </div>
+
+        <!-- Progress Bar -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <h3 class="label-caps">Consumption</h3>
+            <span class="text-sm font-bold tabular-nums" :class="status.is_exceeded ? 'text-red-500' : (status.percent_used > 85 ? 'text-amber-500' : 'text-slate-900 dark:text-white')">
+              {{ Math.round(status.percent_used) }}%
+            </span>
+          </div>
+
+          <div class="h-2.5 bg-slate-100 dark:bg-slate-900 rounded-full border border-slate-200 dark:border-slate-800 overflow-hidden">
+            <div
+              class="h-full rounded-full transition-all duration-500 ease-out"
+              :class="[
+                status.is_exceeded ? 'bg-red-500' : (status.percent_used > 85 ? 'bg-amber-500' : 'bg-slate-900 dark:bg-white')
+              ]"
+              :style="{ width: Math.min(status.percent_used, 100) + '%' }"
+            ></div>
           </div>
         </div>
       </div>
 
-    <!-- Modals -->
-    <ConfirmationModal 
-      :isOpen="isDeleteModalOpen"
-      title="Remove Quota Policy"
-      message="Are you sure you want to permanently remove the internet data quota for this device? All usage history and limits will be deleted."
-      confirmText="Remove Policy"
-      type="danger"
-      :loading="processingAction"
-      @close="isDeleteModalOpen = false"
-      @confirm="confirmDelete"
-    />
+      <!-- Modals -->
+      <ConfirmationModal
+        :isOpen="isDeleteModalOpen"
+        title="Remove Quota Policy"
+        message="Are you sure you want to permanently remove the internet data quota for this device? All usage history and limits will be deleted."
+        confirmText="Remove Policy"
+        type="danger"
+        :loading="processingAction"
+        @close="isDeleteModalOpen = false"
+        @confirm="confirmDelete"
+      />
 
-    <ConfirmationModal 
-      :isOpen="isResetModalOpen"
-      title="Reset Data Usage"
-      message="This will reset the current consumption counter to zero. If the device was blocked due to quota, access will be restored until the limit is reached again."
-      confirmText="Reset Now"
-      :loading="processingAction"
-      @close="isResetModalOpen = false"
-      @confirm="confirmReset"
-    />
-
-      <!-- Divider -->
-      <div class="px-8">
-        <div class="h-px bg-slate-100 dark:bg-slate-800"></div>
-      </div>
+      <ConfirmationModal
+        :isOpen="isResetModalOpen"
+        title="Reset Data Usage"
+        message="This will reset the current consumption counter to zero. If the device was blocked due to quota, access will be restored until the limit is reached again."
+        confirmText="Reset Now"
+        :loading="processingAction"
+        @close="isResetModalOpen = false"
+        @confirm="confirmReset"
+      />
 
       <!-- Configuration Form Section -->
-      <div class="p-8">
-        <div class="flex items-center gap-3 mb-6">
-           <h3 class="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">Quota Configuration</h3>
-        </div>
+      <div class="p-5 space-y-4">
+        <h3 class="label-caps">Quota Configuration</h3>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div class="space-y-2">
-            <label class="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">Limit (MB)</label>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="space-y-1.5">
+            <label for="quota-limit-mb" class="label-caps">Limit (MB)</label>
             <div class="relative">
-              <InputText 
-                v-model.number="form.limit_mb" 
-                type="number" 
-                class="w-full bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-lg px-5 py-3 text-sm font-bold focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/50 transition-all dark:text-white"
+              <InputText
+                id="quota-limit-mb"
+                v-model.number="form.limit_mb"
+                type="number"
+                class="w-full h-9 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg px-3 pr-10 text-sm font-medium focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300 transition-colors dark:text-white"
                 placeholder="e.g. 500"
               />
-              <div class="absolute right-4 top-1/2 -translate-y-1/2 text-[10px] font-bold text-slate-400">MB</div>
+              <div class="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">MB</div>
             </div>
           </div>
 
-          <div class="space-y-2">
-            <label class="text-[10px] font-bold uppercase tracking-widest text-slate-400 ml-1">Reset Window</label>
-            <Select 
+          <div class="space-y-1.5">
+            <label class="label-caps">Reset Window</label>
+            <Select
               v-model.number="form.period_hours"
               :options="periodOptions"
               optionLabel="label"
               optionValue="value"
               class="w-full text-sm"
               :pt="{
-                root: { class: 'h-[46px] px-5 bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-700 rounded-lg flex items-center justify-between text-sm font-bold outline-none focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500/50' }
+                root: { class: 'h-9 px-3 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 rounded-lg flex items-center justify-between text-sm font-medium outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
               }"
             />
           </div>
 
-          <div class="flex flex-col justify-end pb-2">
-            <label class="flex items-center gap-3 cursor-pointer group">
+          <div class="flex flex-col justify-end pb-1">
+            <label class="flex items-center gap-2.5 cursor-pointer group">
               <ToggleSwitch v-model="form.enabled" />
-              <span class="text-[10px] font-bold uppercase tracking-widest" :class="form.enabled ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400'">
+              <span class="text-xs font-semibold" :class="form.enabled ? 'text-slate-900 dark:text-white' : 'text-slate-400'">
                 {{ form.enabled ? 'Enabled' : 'Paused' }}
               </span>
             </label>
           </div>
         </div>
 
-        <div class="flex justify-end pt-6 border-t border-slate-50 dark:border-slate-800/50">
-          <button 
+        <div class="flex justify-end pt-3 border-t border-slate-100 dark:border-slate-800">
+          <button
             @click="saveQuota"
             :disabled="saving"
-            class="flex items-center gap-3 px-8 py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-lg font-bold uppercase tracking-widest text-[11px] transition-all shadow-xl shadow-indigo-500/20"
+            class="btn-primary h-9 px-4"
           >
-            <Save v-if="!saving" class="w-4 h-4" />
-            <Loader2 v-else class="w-4 h-4 animate-spin" />
+            <Save v-if="!saving" class="w-3.5 h-3.5" />
+            <Loader2 v-else class="w-3.5 h-3.5 animate-spin" />
             {{ quota ? 'Update Policy' : 'Enable Quota' }}
           </button>
         </div>
       </div>
     </div>
-    
-    <div v-if="error" class="mt-6 p-5 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800/50 rounded-lg text-red-600 dark:text-red-400 text-xs font-bold flex items-center gap-3">
-      <div class="p-2 bg-red-500/20 rounded-lg"><AlertTriangle class="w-4 h-4" /></div>
-      {{ error }}
+
+    <div v-if="error" class="p-3 bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800/50 rounded-lg text-red-600 dark:text-red-400 text-xs font-medium flex items-center gap-2.5">
+      <AlertTriangle class="w-4 h-4 shrink-0" />
+      <span>{{ error }}</span>
     </div>
   </div>
 </template>

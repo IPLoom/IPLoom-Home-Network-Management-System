@@ -64,8 +64,8 @@
             <span class="text-xs font-medium text-slate-800 dark:text-slate-200 truncate" :title="asset.name">{{ asset.name }}</span>
             <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold shrink-0"
               :class="asset.type === 'brand'
-                ? 'bg-indigo-500/10 text-indigo-600 dark:text-indigo-400'
-                : 'bg-teal-500/10 text-teal-600 dark:text-teal-400'">
+                ? 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'">
               {{ asset.type === 'brand' ? 'Brand' : 'Device' }}
             </span>
           </div>

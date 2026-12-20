@@ -15,7 +15,7 @@
             <div class="flex items-center gap-3">
                 <div :class="[
                     'p-2 rounded-lg flex-shrink-0',
-                    type === 'danger' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
+                    type === 'danger' ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-slate-100 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
                 ]">
                     <component :is="type === 'danger' ? AlertTriangle : Info" class="w-5 h-5" />
                 </div>

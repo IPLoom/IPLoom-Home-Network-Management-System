@@ -22,9 +22,9 @@
     --color-text-secondary: 100 116 139;
     --color-text-tertiary: 148 163 184;
 
-    --color-primary: 59 130 246;
-    --color-primary-hover: 37 99 235;
-    --color-primary-subtle: 219 234 254;
+    --color-primary: 15 23 42;
+    --color-primary-hover: 30 41 59;
+    --color-primary-subtle: 241 245 249;
 
     --color-success: 16 185 129;
     --color-success-subtle: 209 250 229;
@@ -59,6 +59,10 @@
     --color-text-primary: 241 245 249;
     --color-text-secondary: 148 163 184;
     --color-text-tertiary: 100 116 139;
+
+    --color-primary: 248 250 252;
+    --color-primary-hover: 226 232 240;
+    --color-primary-subtle: 30 41 59;
   }
 
   html {
@@ -89,7 +93,7 @@
   }
 
   .input-base {
-    @apply w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors text-sm;
+    @apply w-full pl-9 pr-3 py-1.5 bg-slate-50 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-700/80 rounded-lg outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300 transition-colors text-sm;
   }
 
   .card-base {
@@ -178,7 +182,7 @@
 
   /* Navigation & Inputs */
   .box-input {
-    @apply w-full px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm transition-colors;
+    @apply w-full px-3 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300 outline-none text-sm transition-colors;
   }
 
   .nav-item {
@@ -209,7 +213,7 @@
   }
 
   .notif-indicator {
-    @apply absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-blue-500 rounded-r-full;
+    @apply absolute left-1 top-1/2 -translate-y-1/2 w-1 h-8 bg-slate-900 dark:bg-white rounded-r-full;
   }
 
   .user-menu-item {
@@ -234,4 +238,10 @@ a:focus-visible,
 [role="button"]:focus-visible,
 select:focus-visible {
   @apply outline-none ring-2 ring-slate-900/40 dark:ring-white/40 ring-offset-2 dark:ring-offset-slate-900;
+}
+
+/* Standardize PrimeVue Dialog/Drawer close buttons to squarish rounded-lg */
+.p-dialog-close-button,
+.p-drawer-close-button {
+  border-radius: 0.5rem !important;
 }

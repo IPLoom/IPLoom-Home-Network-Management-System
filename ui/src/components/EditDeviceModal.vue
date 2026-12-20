@@ -118,7 +118,7 @@
                     severity="secondary"
                     text
                     outlined
-                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition-all group cursor-pointer' }"
+                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-slate-900/30 dark:focus:ring-white/30 outline-none transition-all group cursor-pointer' }"
                 >
                     <div class="flex items-center gap-3">
                         <component :is="getIcon(form.device_type)" class="w-5 h-5 text-blue-500" />
@@ -153,7 +153,7 @@
                     severity="secondary"
                     text
                     outlined
-                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition-all group cursor-pointer' }"
+                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-slate-900/30 dark:focus:ring-white/30 outline-none transition-all group cursor-pointer' }"
                 >
                     <div class="flex items-center gap-3">
                         <div class="w-6 h-6 rounded-lg bg-white flex items-center justify-center border border-slate-100 overflow-hidden shrink-0">
@@ -199,7 +199,7 @@
                     severity="secondary"
                     text
                     outlined
-                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-blue-500 outline-none transition-all group cursor-pointer' }"
+                    :pt="{ root: 'w-full flex items-center justify-between px-4 py-3 bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white focus:ring-2 focus:ring-slate-900/30 dark:focus:ring-white/30 outline-none transition-all group cursor-pointer' }"
                 >
                     <span class="text-sm font-medium truncate">{{ getParentLabel }}</span>
                     <ChevronDown class="w-4 h-4 text-slate-400 transition-transform duration-200" />

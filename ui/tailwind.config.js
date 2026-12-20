@@ -8,7 +8,7 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: '#3b82f6', // Example blue
+        primary: '#0f172a', // Slate-900 monochrome primary
         dark: '#1e293b',
         darker: '#0f172a'
       },
