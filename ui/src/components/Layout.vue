@@ -129,7 +129,7 @@ watch(sidebarCollapsed, (val) => {
   localStorage.setItem('sidebarCollapsed', String(val))
 })
 const mobileMenuOpen = ref(false)
-const version = import.meta.env.VITE_APP_VERSION || 'v1.0.4'
+const version = import.meta.env.VITE_APP_VERSION || 'v1.1.0'
 
 import { useDeviceStore } from '@/stores/devices'
 const deviceStore = useDeviceStore()
