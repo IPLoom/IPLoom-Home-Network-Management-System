@@ -70,11 +70,23 @@ def get_dns_connection() -> duckdb.DuckDBPyConnection:
                     f"Pending WAL detected ({wal_mb:.2f} MB) for {dns_db_path.name}; "
                     f"checkpointing before applying {mem_limit} memory_limit"
                 )
-                recovery_conn = duckdb.connect(str(dns_db_path), config=base_cfg)
                 try:
-                    recovery_conn.execute("CHECKPOINT")
-                finally:
-                    recovery_conn.close()
+                    recovery_conn = duckdb.connect(str(dns_db_path), config=base_cfg)
+                    try:
+                        recovery_conn.execute("CHECKPOINT")
+                    finally:
+                        recovery_conn.close()
+                except duckdb.Error as wal_err:
+                    quarantine = wal_path.with_name(f"{wal_path.name}.corrupt.{int(time.time())}")
+                    logger.error(
+                        f"WAL replay failed for {dns_db_path.name} ({wal_err}); "
+                        f"quarantining unreplayable WAL to {quarantine.name} and opening last checkpoint."
+                    )
+                    try:
+                        wal_path.rename(quarantine)
+                    except OSError as ren_err:
+                        logger.error(f"Failed to quarantine WAL {wal_path}: {ren_err}")
+                        raise wal_err
 
             _shared_conn = duckdb.connect(
                 str(dns_db_path),
@@ -96,28 +108,36 @@ def _init_schema(conn: duckdb.DuckDBPyConnection):
             CREATE SEQUENCE IF NOT EXISTS seq_domain_id START 1;
             
             CREATE TABLE IF NOT EXISTS dns_domains (
-                id          INTEGER PRIMARY KEY DEFAULT nextval('seq_domain_id'),
-                domain      TEXT UNIQUE NOT NULL,
-                category    TEXT,
-                is_blocked  BOOLEAN DEFAULT FALSE,
-                last_seen   TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                id              INTEGER PRIMARY KEY DEFAULT nextval('seq_domain_id'),
+                domain          TEXT UNIQUE NOT NULL,
+                category        TEXT,
+                is_blocked      BOOLEAN DEFAULT FALSE,
+                first_seen      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                last_seen       TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                etld1           TEXT,
+                subdomain_depth INTEGER DEFAULT 0,
+                domain_len      INTEGER DEFAULT 0
             );
             
             CREATE INDEX IF NOT EXISTS idx_domain_name ON dns_domains(domain);
         """)
         
         # Table: dns_logs (Time-series)
-        # Table: dns_logs (Time-series)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS dns_logs (
-                timestamp   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                device_id   TEXT,
-                domain_id   INTEGER,
-                status      TEXT,    -- 'Blocked', 'OK', 'Rewritten'
-                query_type  TEXT,    -- 'A', 'AAAA', 'PTR', etc.
-                client_ip   TEXT,    -- Original IP for reference
+                timestamp     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                device_id     TEXT,
+                domain_id     INTEGER,
+                status        TEXT,    -- 'NOERROR', 'NXDOMAIN', 'Blocked', etc.
+                query_type    TEXT,    -- 'A', 'AAAA', 'PTR', etc.
+                client_ip     TEXT,    -- Original IP for reference
                 response_time INTEGER, -- ms
-                is_blocked  BOOLEAN DEFAULT FALSE,
+                is_blocked    BOOLEAN DEFAULT FALSE,
+                rcode         TEXT,
+                cached        BOOLEAN DEFAULT FALSE,
+                upstream      TEXT,
+                client_proto  TEXT,
+                filter_rule   TEXT,
                 FOREIGN KEY (domain_id) REFERENCES dns_domains(id)
             );
             
@@ -126,26 +146,26 @@ def _init_schema(conn: duckdb.DuckDBPyConnection):
             CREATE INDEX IF NOT EXISTS idx_logs_domain_id ON dns_logs(domain_id);
 
             CREATE TABLE IF NOT EXISTS dns_device_hourly (
-                hour            TIMESTAMP NOT NULL,
-                device_id       TEXT NOT NULL,
-                total_queries   BIGINT NOT NULL DEFAULT 0,
-                blocked_queries BIGINT NOT NULL DEFAULT 0,
-                avg_response_ms DOUBLE,
+                hour             TIMESTAMP NOT NULL,
+                device_id        TEXT NOT NULL,
+                total_queries    BIGINT NOT NULL DEFAULT 0,
+                blocked_queries  BIGINT NOT NULL DEFAULT 0,
+                avg_response_ms  DOUBLE,
+                nxdomain_queries BIGINT NOT NULL DEFAULT 0,
+                cached_queries   BIGINT NOT NULL DEFAULT 0,
                 PRIMARY KEY (device_id, hour)
             );
             CREATE INDEX IF NOT EXISTS idx_dns_hourly_hour ON dns_device_hourly(hour);
         """)
         
-        # Migration: Check if is_blocked exists in dns_logs (for existing DBs)
+        # Migrations for existing DBs
+        migrated = False
         try:
-            # Describe returns: column_name, column_type, null, key, default, extra
-            cols = conn.execute("DESCRIBE dns_logs").fetchall()
-            col_names = [c[0] for c in cols]
-            if 'is_blocked' not in col_names:
+            log_cols = {c[0] for c in conn.execute("DESCRIBE dns_logs").fetchall()}
+            if 'is_blocked' not in log_cols:
                 logger.info("Migrating dns_logs: adding is_blocked column")
                 conn.execute("ALTER TABLE dns_logs ADD COLUMN is_blocked BOOLEAN DEFAULT FALSE")
-                
-                # Try to backfill based on status (best effort)
+                migrated = True
                 try:
                     conn.execute("""
                         UPDATE dns_logs 
@@ -155,19 +175,74 @@ def _init_schema(conn: duckdb.DuckDBPyConnection):
                     """)
                 except Exception as e:
                     logger.warning(f"Failed to backfill is_blocked: {e}")
-                    
-        except Exception as e:
-            logger.warning(f"Migration check failed (table might be empty/new): {e}")
 
-        # Migration: Add query_type if missing
-        try:
-            cols = conn.execute("DESCRIBE dns_logs").fetchall()
-            col_names = [c[0] for c in cols]
-            if 'query_type' not in col_names:
-                logger.info("Migrating dns_logs: adding query_type column")
-                conn.execute("ALTER TABLE dns_logs ADD COLUMN query_type TEXT")
+            for col_name, col_def in [
+                ("query_type", "TEXT"),
+                ("rcode", "TEXT"),
+                ("cached", "BOOLEAN DEFAULT FALSE"),
+                ("upstream", "TEXT"),
+                ("client_proto", "TEXT"),
+                ("filter_rule", "TEXT"),
+            ]:
+                if col_name not in log_cols:
+                    logger.info(f"Migrating dns_logs: adding {col_name} column")
+                    conn.execute(f"ALTER TABLE dns_logs ADD COLUMN {col_name} {col_def}")
+                    migrated = True
         except Exception as e:
-            logger.warning(f"Query type migration check failed: {e}")
+            logger.warning(f"dns_logs migration check failed: {e}")
+
+        try:
+            dom_cols = {c[0] for c in conn.execute("DESCRIBE dns_domains").fetchall()}
+            added_first_seen = False
+            for col_name, col_def in [
+                ("first_seen", "TIMESTAMP"),
+                ("etld1", "TEXT"),
+                ("subdomain_depth", "INTEGER DEFAULT 0"),
+                ("domain_len", "INTEGER DEFAULT 0"),
+            ]:
+                if col_name not in dom_cols:
+                    logger.info(f"Migrating dns_domains: adding {col_name} column")
+                    conn.execute(f"ALTER TABLE dns_domains ADD COLUMN {col_name} {col_def}")
+                    migrated = True
+                    if col_name == "first_seen":
+                        added_first_seen = True
+            if added_first_seen:
+                try:
+                    conn.execute("""
+                        UPDATE dns_domains d
+                        SET first_seen = COALESCE(
+                            (SELECT MIN(l.timestamp) FROM dns_logs l WHERE l.domain_id = d.id),
+                            d.last_seen,
+                            CURRENT_TIMESTAMP
+                        )
+                        WHERE d.first_seen IS NULL
+                    """)
+                except Exception as e:
+                    logger.warning(f"Failed to backfill dns_domains.first_seen: {e}")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_domain_etld1 ON dns_domains(etld1)")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_domain_first_seen ON dns_domains(first_seen)")
+        except Exception as e:
+            logger.warning(f"dns_domains migration check failed: {e}")
+
+        try:
+            hourly_cols = {c[0] for c in conn.execute("DESCRIBE dns_device_hourly").fetchall()}
+            for col_name, col_def in [
+                ("nxdomain_queries", "BIGINT DEFAULT 0"),
+                ("cached_queries", "BIGINT DEFAULT 0"),
+            ]:
+                if col_name not in hourly_cols:
+                    logger.info(f"Migrating dns_device_hourly: adding {col_name} column")
+                    conn.execute(f"ALTER TABLE dns_device_hourly ADD COLUMN {col_name} {col_def}")
+                    migrated = True
+        except Exception as e:
+            logger.warning(f"dns_device_hourly migration check failed: {e}")
+
+        if migrated:
+            # Flush DDL/ALTER TABLE out of WAL immediately to avoid DuckDB WAL replay bugs on restart
+            try:
+                conn.execute("CHECKPOINT")
+            except Exception as e:
+                logger.warning(f"Post-migration CHECKPOINT failed for dns_logs.duckdb: {e}")
 
     except Exception as e:
         logger.error(f"Failed to initialize DNS DB schema: {e}")

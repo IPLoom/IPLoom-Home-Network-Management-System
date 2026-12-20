@@ -208,13 +208,18 @@ def rollup_and_prune_dns(
                     if batch_end > hourly_cutoff:
                         conn_dns.execute(
                             """
-                            INSERT INTO dns_device_hourly (hour, device_id, total_queries, blocked_queries, avg_response_ms)
+                            INSERT INTO dns_device_hourly (
+                                hour, device_id, total_queries, blocked_queries, avg_response_ms,
+                                nxdomain_queries, cached_queries
+                            )
                             SELECT
                                 date_trunc('hour', timestamp) AS hour,
                                 COALESCE(device_id, '') AS device_id,
                                 COUNT(*) AS total_queries,
                                 COUNT(CASE WHEN is_blocked = TRUE THEN 1 END) AS blocked_queries,
-                                AVG(response_time) AS avg_response_ms
+                                AVG(response_time) AS avg_response_ms,
+                                COUNT(CASE WHEN UPPER(COALESCE(rcode, status, '')) LIKE '%NXDOMAIN%' THEN 1 END) AS nxdomain_queries,
+                                COUNT(CASE WHEN cached = TRUE THEN 1 END) AS cached_queries
                             FROM dns_logs
                             WHERE timestamp < ? AND timestamp >= ?
                             GROUP BY COALESCE(device_id, ''), date_trunc('hour', timestamp)
@@ -228,7 +233,9 @@ def rollup_and_prune_dns(
                                     ) / NULLIF(dns_device_hourly.total_queries + EXCLUDED.total_queries, 0)
                                 END,
                                 total_queries = dns_device_hourly.total_queries + EXCLUDED.total_queries,
-                                blocked_queries = dns_device_hourly.blocked_queries + EXCLUDED.blocked_queries
+                                blocked_queries = dns_device_hourly.blocked_queries + EXCLUDED.blocked_queries,
+                                nxdomain_queries = COALESCE(dns_device_hourly.nxdomain_queries, 0) + EXCLUDED.nxdomain_queries,
+                                cached_queries = COALESCE(dns_device_hourly.cached_queries, 0) + EXCLUDED.cached_queries
                             """,
                             [batch_end, hourly_cutoff],
                         )

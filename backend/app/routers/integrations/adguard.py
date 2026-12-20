@@ -207,13 +207,14 @@ def get_adguard_data():
                 """
             ).fetchall()
             
+            from app.services.dns_analysis import classify_domain_category
             recent_blocked = [
                 {
                     "timestamp": r[0].isoformat() if r[0] else None,
                     "domain": r[1],
                     "client_ip": r[2],
                     "query_type": r[3],
-                    "category": r[4]
+                    "category": classify_domain_category(r[1], fallback=r[4], is_blocked=True)
                 }
                 for r in blocked_rows
             ]
@@ -294,6 +295,63 @@ def update_domain_rule(request: DomainRuleRequest):
     except Exception as e:
         logger.error(f"Failed to update Adguard rules: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+    finally:
+        conn.close()
+
+
+class RewriteRequest(BaseModel):
+    domain: str
+    answer: str
+
+
+def _get_adguard_client(conn) -> AdguardClient:
+    row = conn.execute("SELECT config FROM integrations WHERE name = 'adguard'").fetchone()
+    if not row:
+        raise HTTPException(status_code=400, detail="Adguard not configured")
+    conf = json.loads(row[0])
+    return AdguardClient(conf["url"], conf.get("username"), conf.get("password"))
+
+
+@router.get("/rewrites")
+def list_dns_rewrites():
+    conn = get_connection()
+    try:
+        client = _get_adguard_client(conn)
+        return client.get_rewrites()
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch rewrites: {e}")
+    finally:
+        conn.close()
+
+
+@router.post("/rewrites")
+def add_dns_rewrite(req: RewriteRequest):
+    conn = get_connection()
+    try:
+        client = _get_adguard_client(conn)
+        client.add_rewrite(req.domain, req.answer)
+        return {"status": "success", "domain": req.domain, "answer": req.answer}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Failed to add rewrite: {e}")
+    finally:
+        conn.close()
+
+
+@router.delete("/rewrites")
+def delete_dns_rewrite(req: RewriteRequest):
+    conn = get_connection()
+    try:
+        client = _get_adguard_client(conn)
+        client.delete_rewrite(req.domain, req.answer)
+        return {"status": "success", "domain": req.domain, "answer": req.answer}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Failed to delete rewrite: {e}")
     finally:
         conn.close()
 

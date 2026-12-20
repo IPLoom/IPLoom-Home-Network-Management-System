@@ -51,24 +51,41 @@ class AdguardClient:
             logger.error(f"Adguard connection failed: {e}")
             raise e
 
-    def get_query_log(self):
-        """Fetch recent query logs"""
-        # Adguard API: /control/querylog
-        # We fetch the latest batch. We might need pagination if volume is huge, 
-        # but for now let's grab the default or a reasonable limit.
+    def get_query_log(self, since_ts: float = 0.0, page_size: int = 1000, max_pages: int = 10):
+        """Fetch recent query logs with `older_than` pagination up to `since_ts` (bounded for RPi RAM)."""
         try:
-            # Fetch generic stats for overview
             stats_resp = self.session.get(f"{self.base_url}/control/stats", timeout=10)
             stats = stats_resp.json() if stats_resp.ok else {}
 
-            # Fetch detailed query log
-            # params: limit (default 50), older_than (cursor)
-            # We want to fetch everything since last sync ideally. 
-            # But the API uses 'older_than' (pagination backwards). 
-            # So we fetch the LATEST X entries and filter by time > last_sync.
-            resp = self.session.get(f"{self.base_url}/control/querylog?limit=5000", timeout=10)
-            resp.raise_for_status()
-            return {"stats": stats, "logs": resp.json().get("data", [])}
+            all_logs = []
+            older_than = None
+            for _ in range(max_pages):
+                params = {"limit": page_size}
+                if older_than:
+                    params["older_than"] = older_than
+                resp = self.session.get(f"{self.base_url}/control/querylog", params=params, timeout=10)
+                resp.raise_for_status()
+                payload = resp.json()
+                batch = payload.get("data", []) or []
+                if not batch:
+                    break
+                all_logs.extend(batch)
+
+                # Stop early once oldest item in this page is at/before last_sync_ts
+                if since_ts > 0:
+                    oldest_str = batch[-1].get("time")
+                    try:
+                        if oldest_str and parse_iso_utc(oldest_str).timestamp() <= since_ts:
+                            break
+                    except Exception:
+                        pass
+
+                next_cursor = payload.get("oldest")
+                if not next_cursor or next_cursor == older_than or len(batch) < page_size:
+                    break
+                older_than = next_cursor
+
+            return {"stats": stats, "logs": all_logs}
         except Exception as e:
             logger.error(f"Failed to fetch Adguard data: {e}")
             raise e
@@ -151,7 +168,7 @@ class AdguardClient:
             
             # 2. Fetch Data
             try:
-                data = self.get_query_log()
+                data = self.get_query_log(since_ts=last_sync_ts)
                 logs = data["logs"]
                 # Sort by time asc (API returns desc usually)
                 logs.reverse() 
@@ -203,7 +220,15 @@ class AdguardClient:
                         new_last_sync_ts = ts.timestamp()
 
                     # Extract Data
-                    domain = item.get("question", {}).get("name", "").lower()
+                    from app.services.dns_analysis import (
+                        clean_domain,
+                        extract_etld1,
+                        compute_subdomain_depth,
+                        classify_domain_category,
+                        normalize_rcode,
+                        normalize_client_proto,
+                    )
+                    domain = clean_domain(item.get("question", {}).get("name", ""))
                     if not domain: continue
                     
                     client_ip = item.get("client")
@@ -211,21 +236,19 @@ class AdguardClient:
                     reason = item.get("reason", "")
                     query_type = item.get("question", {}).get("type", "A") # e.g. 'A', 'AAAA', 'PTR'
                     
-                    # AdGuard API response can contain a `result` object with:
-                    #   - IsFiltered / is_filtered (bool): authoritative blocked flag
-                    #   - Reason (int/str): reason code for filtering
-                    #   - Rule / Rules: the filter rule(s) that triggered
                     result_obj = item.get("result", {}) or {}
                     
-                    # Broaden blocked check:
-                    # 1. Check result.IsFiltered (newer AdGuard Home versions)
-                    # 2. Standard status strings
-                    # 3. 'Filtered' status prefix (generic)
-                    # 4. Presence of filterId/rule if status is ambiguous
-                    # 5. Check result.Reason for known block reason codes
                     is_filtered_flag = result_obj.get("IsFiltered") or result_obj.get("is_filtered", False)
                     result_reason = str(result_obj.get("Reason", result_obj.get("reason", "")))
-                    has_rules = bool(result_obj.get("Rules") or result_obj.get("Rule") or result_obj.get("rules") or item.get("rule") or item.get("rules"))
+                    raw_rules = result_obj.get("Rules") or result_obj.get("rules") or item.get("rules")
+                    single_rule = result_obj.get("Rule") or result_obj.get("rule") or item.get("rule")
+                    has_rules = bool(raw_rules or single_rule)
+                    filter_rule = None
+                    if single_rule:
+                        filter_rule = str(single_rule)
+                    elif isinstance(raw_rules, list) and raw_rules:
+                        first_r = raw_rules[0]
+                        filter_rule = str(first_r.get("text") or first_r.get("Text") or first_r) if isinstance(first_r, dict) else str(first_r)
                     
                     is_blocked = (
                         bool(is_filtered_flag) or
@@ -242,24 +265,42 @@ class AdguardClient:
                     except (ValueError, TypeError):
                         elapsed = 0
                     
-                    category = reason or result_reason  # use reason as category hint
+                    rcode = normalize_rcode(status)
+                    cached = bool(item.get("cached", False))
+                    upstream = (item.get("upstream") or "").strip() or None
+                    client_proto = normalize_client_proto(item.get("client_proto"))
+                    etld1 = extract_etld1(domain)
+                    sub_depth = compute_subdomain_depth(domain, etld1)
+                    dom_len = len(domain)
+                    category = classify_domain_category(domain, fallback=(reason or result_reason or None), is_blocked=is_blocked)
                     
                     # Resolve Domain ID
                     if domain not in domain_cache:
-                        # Upsert Domain
-                        # DuckDB doesn't have ON CONFLICT DO UPDATE for all cases easily in Python client sometimes, but INSERT OR IGNORE works or standard check.
-                        # We use a check-insert pattern or INSERT OR IGNORE
-                        
-                        # 1. Check exist
-                        d_row = conn_dns.execute("SELECT id FROM dns_domains WHERE domain = ?", [domain]).fetchone()
+                        d_row = conn_dns.execute("SELECT id, first_seen, etld1 FROM dns_domains WHERE domain = ?", [domain]).fetchone()
                         if d_row:
                             d_id = d_row[0]
-                            # Update status (blind update last_seen)
-                            conn_dns.execute("UPDATE dns_domains SET last_seen = ?, is_blocked = ? WHERE id = ?", [ts, is_blocked, d_id])
+                            conn_dns.execute(
+                                """
+                                UPDATE dns_domains
+                                SET last_seen = ?,
+                                    first_seen = COALESCE(first_seen, ?),
+                                    is_blocked = ?,
+                                    etld1 = COALESCE(etld1, ?),
+                                    subdomain_depth = ?,
+                                    domain_len = ?,
+                                    category = ?
+                                WHERE id = ?
+                                """,
+                                [ts, ts, is_blocked, etld1, sub_depth, dom_len, category, d_id],
+                            )
                         else:
-                            # Insert
-                            conn_dns.execute("INSERT INTO dns_domains (domain, category, is_blocked, last_seen) VALUES (?, ?, ?, ?) RETURNING id", 
-                                           [domain, category, is_blocked, ts])
+                            conn_dns.execute(
+                                """
+                                INSERT INTO dns_domains (domain, category, is_blocked, first_seen, last_seen, etld1, subdomain_depth, domain_len)
+                                VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id
+                                """,
+                                [domain, category, is_blocked, ts, ts, etld1, sub_depth, dom_len],
+                            )
                             d_id = conn_dns.fetchone()[0]
                         domain_cache[domain] = d_id
                     else:
@@ -274,9 +315,12 @@ class AdguardClient:
                     
                     # Insert Log
                     conn_dns.execute("""
-                        INSERT INTO dns_logs (timestamp, device_id, domain_id, status, query_type, client_ip, response_time, is_blocked)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                    """, [ts, device_id, d_id, status, query_type, client_ip, elapsed, is_blocked])
+                        INSERT INTO dns_logs (
+                            timestamp, device_id, domain_id, status, query_type, client_ip,
+                            response_time, is_blocked, rcode, cached, upstream, client_proto, filter_rule
+                        )
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """, [ts, device_id, d_id, status, query_type, client_ip, elapsed, is_blocked, rcode, cached, upstream, client_proto, filter_rule])
                     
                     processed_count += 1
                     total_queries += 1 # Increment total queries
@@ -468,5 +512,31 @@ class AdguardClient:
         except Exception as e:
             logger.error(f"Failed to set Adguard custom rules: {e}")
             raise e
+
+    def get_rewrites(self) -> list:
+        """Fetch local DNS rewrite entries from AdGuard Home."""
+        resp = self.session.get(f"{self.base_url}/control/rewrite/list", timeout=5)
+        resp.raise_for_status()
+        return resp.json() or []
+
+    def add_rewrite(self, domain: str, answer: str) -> bool:
+        """Add a local DNS rewrite entry in AdGuard Home."""
+        resp = self.session.post(
+            f"{self.base_url}/control/rewrite/add",
+            json={"domain": domain.strip(), "answer": answer.strip()},
+            timeout=5,
+        )
+        resp.raise_for_status()
+        return True
+
+    def delete_rewrite(self, domain: str, answer: str) -> bool:
+        """Delete a local DNS rewrite entry in AdGuard Home."""
+        resp = self.session.post(
+            f"{self.base_url}/control/rewrite/delete",
+            json={"domain": domain.strip(), "answer": answer.strip()},
+            timeout=5,
+        )
+        resp.raise_for_status()
+        return True
 
 
