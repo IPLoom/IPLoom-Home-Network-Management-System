@@ -7,14 +7,6 @@
         <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Network overview and real-time monitoring</p>
       </div>
       <div class="flex items-center gap-2">
-        <div
-          class="hidden md:inline-flex items-center h-8 px-2.5 rounded-lg border border-emerald-200 dark:border-emerald-800/50 bg-emerald-50 dark:bg-emerald-900/20"
-        >
-          <div class="flex items-center gap-1.5">
-            <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
-            <span class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Scanner Active</span>
-          </div>
-        </div>
         <Button
           @click="fetchAllData"
           :loading="loading"

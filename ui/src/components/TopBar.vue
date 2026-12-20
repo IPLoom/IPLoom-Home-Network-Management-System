@@ -80,25 +80,92 @@
 
                 <!-- Right: Actions -->
                 <div class="flex items-center gap-1.5">
-                    <!-- Integrations Status -->
-                    <div class="hidden lg:flex items-center gap-0.5 pr-1.5 border-r border-slate-200 dark:border-slate-800">
-                        <button v-for="integration in ['mqtt', 'openwrt', 'adguard', 'deco', 'tailscale']" :key="integration"
-                            type="button"
-                            @click="router.push({ path: '/settings', query: { tab: 'integrations', provider: integration } })"
-                            :aria-label="`${integration.toUpperCase()} ${getIntegrationStatus(integration) ? 'Active' : 'Offline'} — Manage in Settings`"
-                            v-tooltip:bottom="`${integration.toUpperCase()} · ${getIntegrationStatus(integration) ? 'Active' : 'Offline'}`"
-                            class="relative flex items-center h-8 w-8 justify-center cursor-pointer hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors">
-                            <component :is="getIntegrationIcon(integration)"
-                                class="h-4 w-4 transition-colors"
-                                :class="getIntegrationStatus(integration) ? getIntegrationColor(integration) : 'text-slate-400'" />
-                            <span v-if="getIntegrationStatus(integration)"
-                                class="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full border border-white dark:border-slate-900"
-                                :class="getIntegrationDotColor(integration)"></span>
-                        </button>
-                    </div>
-
-                    <!-- System Hub: Live & Notifications -->
+                    <!-- System Hub: Unified Status, New Devices & Notifications -->
                     <div class="flex items-center gap-1">
+                        <!-- Unified System & Integrations Status Pill + Popover -->
+                        <div class="relative">
+                            <button
+                                type="button"
+                                @click="toggleSystemStatus($event)"
+                                aria-label="System & Integrations Status"
+                                class="flex items-center gap-1.5 px-2.5 h-8 rounded-lg border transition-colors cursor-pointer"
+                                :class="ws.connected.value
+                                    ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15'
+                                    : 'bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/15'"
+                            >
+                                <span class="h-1.5 w-1.5 rounded-full" :class="ws.connected.value ? 'bg-emerald-500' : 'bg-red-500'"></span>
+                                <span class="text-[11px] font-semibold">{{ ws.connected.value ? 'Live' : 'Offline' }}</span>
+                                <span class="hidden sm:inline text-[10px] opacity-60">·</span>
+                                <span class="hidden sm:inline text-[11px] font-semibold tabular-nums">{{ activeIntegrationCount }}/{{ integrationList.length }}</span>
+                                <ChevronDownIcon class="w-3 h-3 opacity-70" />
+                            </button>
+
+                            <Popover ref="systemStatusPopover" :pt="{ content: 'p-0 overflow-hidden border border-slate-200 dark:border-slate-700 rounded-lg shadow-2xl bg-white dark:bg-slate-800' }">
+                                <div class="w-64">
+                                    <!-- Core Services -->
+                                    <div class="px-3.5 py-2.5 border-b border-slate-100 dark:border-slate-700/60 space-y-1.5">
+                                        <div class="text-[10px] font-bold uppercase tracking-widest text-slate-400">System</div>
+                                        <div class="flex items-center justify-between text-xs">
+                                            <span class="font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                                                <Activity class="w-3.5 h-3.5 text-slate-400" />
+                                                Realtime Feed
+                                            </span>
+                                            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded"
+                                                :class="ws.connected.value ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/10 text-red-600 dark:text-red-400'">
+                                                {{ ws.connected.value ? 'Live' : 'Offline' }}
+                                            </span>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            @click="systemStatusPopover.hide(); router.push({ path: '/settings', query: { tab: 'general' } })"
+                                            class="w-full flex items-center justify-between text-xs py-0.5 hover:text-blue-600 dark:hover:text-blue-400 transition-colors cursor-pointer bg-transparent border-none text-left"
+                                        >
+                                            <span class="font-medium text-slate-700 dark:text-slate-200 flex items-center gap-2">
+                                                <Radar class="w-3.5 h-3.5 text-emerald-500" />
+                                                Network Scanner
+                                            </span>
+                                            <span class="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+                                                Active
+                                            </span>
+                                        </button>
+                                    </div>
+
+                                    <!-- Integrations -->
+                                    <div class="p-2">
+                                        <div class="px-1.5 py-1 text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                                            Integrations ({{ activeIntegrationCount }}/{{ integrationList.length }})
+                                        </div>
+                                        <div class="space-y-0.5">
+                                            <button
+                                                v-for="item in integrationList"
+                                                :key="item.key"
+                                                type="button"
+                                                @click="openIntegrationSettings(item.key)"
+                                                class="w-full flex items-center justify-between px-2 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700/60 transition-colors cursor-pointer bg-transparent border-none text-left"
+                                            >
+                                                <div class="flex items-center gap-2 min-w-0">
+                                                    <component
+                                                        :is="getIntegrationIcon(item.key)"
+                                                        class="w-3.5 h-3.5 shrink-0"
+                                                        :class="getIntegrationStatus(item.key) ? getIntegrationColor(item.key) : 'text-slate-400'"
+                                                    />
+                                                    <span class="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">{{ item.label }}</span>
+                                                </div>
+                                                <span
+                                                    class="text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0"
+                                                    :class="getIntegrationStatus(item.key)
+                                                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                                                        : 'bg-slate-100 dark:bg-slate-700 text-slate-400'"
+                                                >
+                                                    {{ getIntegrationStatus(item.key) ? 'Active' : 'Offline' }}
+                                                </span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                            </Popover>
+                        </div>
+
                         <!-- New Devices Alert (PrimeVue Popover) -->
                         <div v-if="hasNewDevices" class="relative">
                             <button @click="toggleNewDevices($event)"
@@ -136,13 +203,6 @@
                                     </div>
                                 </div>
                             </Popover>
-                        </div>
-
-                        <!-- Zap Connection Status -->
-                        <div class="hidden sm:flex items-center gap-1.5 px-2.5 h-8 rounded-lg border transition-colors"
-                            :class="ws.connected.value ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-600 dark:text-emerald-400' : 'bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400'">
-                            <span class="h-1.5 w-1.5 rounded-full" :class="ws.connected.value ? 'bg-emerald-500' : 'bg-red-500'"></span>
-                            <span class="text-[11px] font-semibold">{{ ws.connected.value ? 'Live' : 'Offline' }}</span>
                         </div>
 
                         <!-- Notifications Bell (PrimeVue Popover) -->
@@ -326,6 +386,7 @@ const hasNewDevices = computed(() => {
 
 const toggleNewDevices = (event) => {
     newDevicesPopover.value.toggle(event)
+    systemStatusPopover.value?.hide()
     notificationsPopover.value.hide()
     userMenuPopover.value.hide()
     showResults.value = false
@@ -384,15 +445,6 @@ const getIntegrationColor = (key) => {
     return 'text-slate-400'
 }
 
-const getIntegrationDotColor = (key) => {
-    if (key === 'mqtt') return 'bg-emerald-500 animate-pulse'
-    if (key === 'openwrt') return 'bg-blue-500'
-    if (key === 'adguard') return 'bg-indigo-500'
-    if (key === 'deco') return 'bg-teal-500'
-    if (key === 'tailscale') return 'bg-sky-500'
-    return 'bg-slate-400'
-}
-
 const getEventIcon = (event) => {
     if (event.level === 'ERROR' || event.event_type === 'failed') return AlertTriangle
     if (event.level === 'WARNING') return AlertTriangle
@@ -409,8 +461,35 @@ const getEventColor = (level) => {
     return 'bg-blue-500/10 text-blue-500'
 }
 
+const systemStatusPopover = ref(null)
+const integrationList = [
+    { key: 'mqtt', label: 'MQTT' },
+    { key: 'openwrt', label: 'OpenWrt' },
+    { key: 'adguard', label: 'AdGuard Home' },
+    { key: 'deco', label: 'TP-Link Deco' },
+    { key: 'tailscale', label: 'Tailscale VPN' },
+]
+
+const activeIntegrationCount = computed(() =>
+    integrationList.filter(i => getIntegrationStatus(i.key)).length
+)
+
+const toggleSystemStatus = (event) => {
+    systemStatusPopover.value?.toggle(event)
+    newDevicesPopover.value?.hide()
+    notificationsPopover.value?.hide()
+    userMenuPopover.value?.hide()
+    showResults.value = false
+}
+
+const openIntegrationSettings = (key) => {
+    systemStatusPopover.value?.hide()
+    router.push({ path: '/settings', query: { tab: 'integrations', provider: key } })
+}
+
 const toggleNotifications = (event) => {
     notificationsPopover.value?.toggle(event)
+    systemStatusPopover.value?.hide()
     newDevicesPopover.value?.hide()
     userMenuPopover.value?.hide()
     showResults.value = false
@@ -420,6 +499,7 @@ const toggleNotifications = (event) => {
 
 const toggleUserMenu = (event) => {
     userMenuPopover.value?.toggle(event)
+    systemStatusPopover.value?.hide()
     newDevicesPopover.value?.hide()
     notificationsPopover.value?.hide()
     showResults.value = false
