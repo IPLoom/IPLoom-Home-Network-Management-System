@@ -109,7 +109,7 @@ def get_connection() -> duckdb.DuckDBPyConnection:
                 str(db_path),
                 config={**base_cfg, "memory_limit": mem_limit},
             )
-            _shared_conn.execute("SET TimeZone='UTC'")
+            _shared_conn.execute("SET GLOBAL TimeZone='UTC'")
         
         cursor = _shared_conn.cursor()
         _active_cursors += 1

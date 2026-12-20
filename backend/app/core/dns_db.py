@@ -92,7 +92,7 @@ def get_dns_connection() -> duckdb.DuckDBPyConnection:
                 str(dns_db_path),
                 config={**base_cfg, "memory_limit": mem_limit},
             )
-            _shared_conn.execute("SET TimeZone='UTC'")
+            _shared_conn.execute("SET GLOBAL TimeZone='UTC'")
             
             _init_schema(_shared_conn)
         
