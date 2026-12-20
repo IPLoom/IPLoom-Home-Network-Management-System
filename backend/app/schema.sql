@@ -176,6 +176,7 @@ CREATE TABLE IF NOT EXISTS vpn_nodes (
     id               TEXT PRIMARY KEY,
     provider         TEXT NOT NULL,
     node_id          TEXT NOT NULL,
+    device_id        TEXT,
     ip               TEXT NOT NULL,
     hostname         TEXT,
     os               TEXT,

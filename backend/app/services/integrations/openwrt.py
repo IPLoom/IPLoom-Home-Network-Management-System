@@ -356,13 +356,13 @@ class OpenWRTClient:
                     if not lease and t_total["down"] == 0 and t_total["up"] == 0:
                         continue
 
-                    row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE mac = ?", [mac]).fetchone()
+                    row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE LOWER(mac) = ?", [mac]).fetchone()
                     if not row:
                         row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE id = ?", [mac]).fetchone()
                     
-                    # Fallback: if scanner found it but couldn't get MAC, try mapping by IP
+                    # Fallback: only match by IP if the existing device has no MAC (prevents DHCP reuse hijacking)
                     if not row and lease and lease.get("ip"):
-                        row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE ip = ?", [lease["ip"]]).fetchone()
+                        row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE ip = ? AND (mac IS NULL OR TRIM(mac) = '')", [lease["ip"]]).fetchone()
 
                     if not row:
                         continue

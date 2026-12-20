@@ -178,7 +178,7 @@ async def block_device_endpoint(mac: str):
     def _get_device_id():
         conn = get_connection()
         try:
-            row = conn.execute("SELECT id FROM devices WHERE mac = ?", [mac.lower()]).fetchone()
+            row = conn.execute("SELECT id FROM devices WHERE LOWER(mac) = ?", [mac.lower()]).fetchone()
             return row[0] if row else None
         finally:
             conn.close()
@@ -209,7 +209,7 @@ async def unblock_device_endpoint(mac: str):
     def _get_device_id():
         conn = get_connection()
         try:
-            row = conn.execute("SELECT id FROM devices WHERE mac = ?", [mac.lower()]).fetchone()
+            row = conn.execute("SELECT id FROM devices WHERE LOWER(mac) = ?", [mac.lower()]).fetchone()
             return row[0] if row else None
         finally:
             conn.close()
@@ -256,7 +256,7 @@ def reserve_device_ip(mac: str, req: ReserveIPRequest):
     conn = get_connection()
     try:
         # Fetch device
-        row = conn.execute("SELECT id, display_name, name FROM devices WHERE mac = ?", [mac.lower()]).fetchone()
+        row = conn.execute("SELECT id, display_name, name FROM devices WHERE LOWER(mac) = ?", [mac.lower()]).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Device not found")
         device_id, display_name, name = row
@@ -294,7 +294,7 @@ def unreserve_device_ip(mac: str):
     conn = get_connection()
     try:
         # Fetch device
-        row = conn.execute("SELECT id FROM devices WHERE mac = ?", [mac.lower()]).fetchone()
+        row = conn.execute("SELECT id FROM devices WHERE LOWER(mac) = ?", [mac.lower()]).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Device not found")
         device_id = row[0]

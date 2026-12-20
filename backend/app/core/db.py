@@ -302,6 +302,7 @@ def migrate_db(conn: duckdb.DuckDBPyConnection) -> None:
             id               TEXT PRIMARY KEY,
             provider         TEXT NOT NULL,
             node_id          TEXT NOT NULL,
+            device_id        TEXT,
             ip               TEXT NOT NULL,
             hostname         TEXT,
             os               TEXT,
@@ -311,6 +312,13 @@ def migrate_db(conn: duckdb.DuckDBPyConnection) -> None:
             is_trusted       BOOLEAN DEFAULT FALSE
         )
     """)
+    try:
+        vpn_cols = [c[1] for c in conn.execute("PRAGMA table_info('vpn_nodes')").fetchall()]
+        if "device_id" not in vpn_cols:
+            conn.execute("ALTER TABLE vpn_nodes ADD COLUMN device_id TEXT")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_vpn_nodes_device_id ON vpn_nodes(device_id)")
+    except Exception as e:
+        print(f"Migration error (vpn_nodes.device_id): {e}")
 
     # Migrate VPN devices from devices table to vpn_nodes table
     try:
@@ -498,13 +506,46 @@ def migrate_db(conn: duckdb.DuckDBPyConnection) -> None:
         print("Migration: Cleaning up 'unknown' and empty MAC addresses to NULL...")
         conn.execute("UPDATE devices SET mac = NULL WHERE mac IS NULL OR LOWER(mac) = 'unknown' OR TRIM(mac) = ''")
         conn.execute("UPDATE scan_results SET mac = NULL WHERE mac IS NULL OR LOWER(mac) = 'unknown' OR TRIM(mac) = ''")
+        conn.execute("UPDATE devices SET mac = LOWER(TRIM(mac)) WHERE mac IS NOT NULL AND mac != LOWER(TRIM(mac))")
+        conn.execute("UPDATE scan_results SET mac = LOWER(TRIM(mac)) WHERE mac IS NOT NULL AND mac != LOWER(TRIM(mac))")
         
         print("Migration: Deleting offline stale devices with NULL MAC address...")
         conn.execute("DELETE FROM devices WHERE mac IS NULL AND status = 'offline'")
+
+        # Deduplicate any pre-existing duplicate MACs before enforcing UNIQUE index
+        dup_macs = conn.execute("""
+            SELECT mac FROM devices
+            WHERE mac IS NOT NULL
+            GROUP BY mac
+            HAVING COUNT(*) > 1
+        """).fetchall()
+        for (dup_mac,) in dup_macs:
+            rows = conn.execute("""
+                SELECT id FROM devices
+                WHERE mac = ?
+                ORDER BY is_trusted DESC, last_seen DESC NULLS LAST, first_seen ASC NULLS LAST
+            """, [dup_mac]).fetchall()
+            keep_id = rows[0][0]
+            for (drop_id,) in rows[1:]:
+                conn.execute("UPDATE device_status_history SET device_id = ? WHERE device_id = ?", [keep_id, drop_id])
+                conn.execute("UPDATE device_traffic_history SET device_id = ? WHERE device_id = ?", [keep_id, drop_id])
+                conn.execute("UPDATE wifi_signal_history SET device_id = ? WHERE device_id = ?", [keep_id, drop_id])
+                conn.execute("UPDATE device_block_schedules SET device_id = ? WHERE device_id = ?", [keep_id, drop_id])
+                conn.execute("UPDATE vpn_nodes SET device_id = ? WHERE device_id = ?", [keep_id, drop_id])
+                conn.execute("UPDATE devices SET parent_id = ? WHERE parent_id = ? AND id != ?", [keep_id, drop_id, keep_id])
+                conn.execute("DELETE FROM device_ports WHERE device_id = ?", [drop_id])
+                conn.execute("DELETE FROM device_discovery_sources WHERE device_id = ?", [drop_id])
+                conn.execute("DELETE FROM device_traffic_hourly WHERE device_id = ?", [drop_id])
+                conn.execute("DELETE FROM wifi_signal_hourly WHERE device_id = ?", [drop_id])
+                conn.execute("DELETE FROM device_quotas WHERE device_id = ?", [drop_id])
+                conn.execute("DELETE FROM devices WHERE id = ?", [drop_id])
+
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_devices_mac_unique ON devices(mac)")
         
         conn.execute("DELETE FROM device_discovery_sources WHERE device_id NOT IN (SELECT id FROM devices)")
         conn.execute("DELETE FROM device_ports WHERE device_id NOT IN (SELECT id FROM devices)")
         conn.execute("DELETE FROM device_status_history WHERE device_id NOT IN (SELECT id FROM devices)")
+        conn.execute("UPDATE vpn_nodes SET device_id = NULL WHERE device_id IS NOT NULL AND device_id NOT IN (SELECT id FROM devices)")
         
         commit()
     except Exception as e:
