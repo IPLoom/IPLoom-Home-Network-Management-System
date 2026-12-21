@@ -84,14 +84,17 @@
       <section class="flex-1 min-w-0 min-h-[18rem] md:min-h-0 content-panel flex flex-col">
         <!-- Tab Bar -->
         <div v-if="tabs.length"
-          class="flex items-center gap-1 px-2 py-1.5 border-b border-slate-200/80 dark:border-slate-700/80 bg-slate-50/80 dark:bg-slate-900/50 overflow-x-auto shrink-0"
+          class="flex items-end gap-0.5 px-2 pt-1.5 pb-0 border-b border-slate-200 dark:border-slate-700/80 bg-slate-100/80 dark:bg-slate-900/60 overflow-x-auto shrink-0"
           role="tablist">
           <div v-for="t in tabs" :key="t.id" role="tab" :aria-selected="t.id === activeId"
-            class="group flex items-center gap-2 pl-2.5 pr-1.5 py-1 rounded-lg text-xs font-medium cursor-pointer whitespace-nowrap transition-colors"
+            class="group flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-t-md rounded-b-none text-xs cursor-pointer whitespace-nowrap transition-colors border relative"
             :class="t.id === activeId
-              ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900 shadow-sm font-semibold'
-              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-700/60 hover:text-slate-900 dark:hover:text-white'"
-            tabindex="0" @click="activeId = t.id" @keydown.enter="activeId = t.id">
+              ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-white border-slate-200 dark:border-slate-700/80 border-b-white dark:border-b-slate-800 -mb-px z-10 font-semibold'
+              : 'border-transparent text-slate-500 dark:text-slate-400 hover:bg-slate-200/60 dark:hover:bg-slate-800/60 hover:text-slate-900 dark:hover:text-white font-medium'"
+            tabindex="0"
+            @click="activeId = t.id"
+            @keydown.enter="activeId = t.id"
+            @contextmenu.prevent.stop="openTabCtx($event, t.id)">
             <span class="h-1.5 w-1.5 rounded-full shrink-0" :class="{
               'bg-emerald-500': t.status === 'online',
               'bg-amber-500 animate-pulse': t.status === 'connecting',
@@ -100,14 +103,51 @@
             }"></span>
             <span class="font-mono">{{ t.host.name }}</span>
             <button type="button" @click.stop="closeTab(t.id)" :aria-label="`Close ${t.host.name}`"
-              class="p-0.5 rounded hover:bg-black/15 dark:hover:bg-black/20 transition-colors">
+              class="p-0.5 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors">
               <X class="w-3 h-3" />
             </button>
           </div>
         </div>
 
+        <!-- Tab Context Menu -->
+        <div
+          v-if="tabCtx.open"
+          v-click-outside="closeTabCtx"
+          :style="{ top: tabCtx.y + 'px', left: tabCtx.x + 'px' }"
+          class="fixed z-50 min-w-[168px] py-1 rounded-md bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-lg text-xs"
+          role="menu"
+          @keydown.esc="closeTabCtx"
+        >
+          <button type="button" role="menuitem"
+            class="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200"
+            @click="closeTab(tabCtx.tabId); closeTabCtx()">
+            Close
+          </button>
+          <button type="button" role="menuitem" :disabled="tabs.length <= 1"
+            class="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed"
+            @click="closeOtherTabs(tabCtx.tabId); closeTabCtx()">
+            Close Others
+          </button>
+          <button type="button" role="menuitem" :disabled="tabCtxIndex <= 0"
+            class="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed"
+            @click="closeTabsLeft(tabCtx.tabId); closeTabCtx()">
+            Close to the Left
+          </button>
+          <button type="button" role="menuitem" :disabled="tabCtxIndex === -1 || tabCtxIndex >= tabs.length - 1"
+            class="w-full text-left px-3 py-1.5 hover:bg-slate-100 dark:hover:bg-slate-700/70 text-slate-700 dark:text-slate-200 disabled:opacity-40 disabled:cursor-not-allowed"
+            @click="closeTabsRight(tabCtx.tabId); closeTabCtx()">
+            Close to the Right
+          </button>
+          <div class="my-1 border-t border-slate-100 dark:border-slate-700"></div>
+          <button type="button" role="menuitem"
+            class="w-full text-left px-3 py-1.5 hover:bg-red-50 dark:hover:bg-red-900/25 text-red-600 dark:text-red-400"
+            @click="closeAllTabs(); closeTabCtx()">
+            Close All
+          </button>
+        </div>
+
         <!-- Session Body / Empty State -->
-        <div class="flex-1 min-h-0 relative">
+        <div class="flex-1 min-h-0 relative bg-white dark:bg-slate-800">
           <div v-if="!tabs.length" class="absolute inset-0 flex flex-col items-center justify-center p-6 text-center space-y-2">
             <div class="w-11 h-11 rounded-lg bg-slate-100 dark:bg-slate-700/60 flex items-center justify-center text-slate-500 dark:text-slate-400">
               <TerminalIcon class="w-5 h-5" />
@@ -206,7 +246,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, watch, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Dialog from 'primevue/dialog'
 import Skeleton from 'primevue/skeleton'
@@ -302,6 +342,42 @@ const closeTab = (id) => {
   tabs.value.splice(i, 1)
   if (activeId.value === id) activeId.value = tabs.value[Math.max(0, i - 1)]?.id ?? null
 }
+
+// Tab context menu
+const tabCtx = reactive({ open: false, x: 0, y: 0, tabId: null })
+const tabCtxIndex = computed(() => tabs.value.findIndex(t => t.id === tabCtx.tabId))
+const openTabCtx = (e, id) => {
+  tabCtx.tabId = id
+  tabCtx.x = Math.min(e.clientX, window.innerWidth - 180)
+  tabCtx.y = Math.min(e.clientY, window.innerHeight - 190)
+  tabCtx.open = true
+}
+const closeTabCtx = () => { tabCtx.open = false }
+const closeOtherTabs = (id) => {
+  tabs.value = tabs.value.filter(t => t.id === id)
+  activeId.value = tabs.value[0]?.id ?? null
+}
+const closeTabsLeft = (id) => {
+  const i = tabs.value.findIndex(t => t.id === id)
+  if (i <= 0) return
+  tabs.value = tabs.value.slice(i)
+  if (!tabs.value.some(t => t.id === activeId.value)) activeId.value = tabs.value[0]?.id ?? null
+}
+const closeTabsRight = (id) => {
+  const i = tabs.value.findIndex(t => t.id === id)
+  if (i === -1 || i >= tabs.value.length - 1) return
+  tabs.value = tabs.value.slice(0, i + 1)
+  if (!tabs.value.some(t => t.id === activeId.value)) activeId.value = tabs.value[tabs.value.length - 1]?.id ?? null
+}
+const closeAllTabs = () => {
+  tabs.value = []
+  activeId.value = null
+}
+const onTabKeydown = (e) => {
+  if (e.key === 'Escape' && tabCtx.open) closeTabCtx()
+}
+onMounted(() => window.addEventListener('keydown', onTabKeydown))
+onUnmounted(() => window.removeEventListener('keydown', onTabKeydown))
 
 const readFile = async (e, field) => {
   const f = e.target.files?.[0]
