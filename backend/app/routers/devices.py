@@ -572,6 +572,72 @@ async def get_merge_suggestions():
     return await asyncio.to_thread(query)
 
 
+def _analyze_conflict(conn, ip: str, devs: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Enrich an IP conflict with per-device evidence, a diagnosis, and recommended actions."""
+    now = datetime.now(timezone.utc)
+    ids = [d["id"] for d in devs]
+    placeholders = ",".join("?" * len(ids))
+    src_rows = conn.execute(
+        f"SELECT device_id, source, last_seen, status FROM device_discovery_sources WHERE device_id IN ({placeholders})",
+        ids,
+    ).fetchall()
+    sources: Dict[str, List[Dict[str, Any]]] = {}
+    for sid, src, seen, st in src_rows:
+        seen_dt = _as_utc(seen)
+        sources.setdefault(sid, []).append({
+            "source": src, "status": st,
+            "last_seen": seen_dt.isoformat() if seen_dt else None,
+        })
+
+    for d in devs:
+        seen = _as_utc(d["last_seen"])
+        d["seconds_since_seen"] = int((now - seen).total_seconds()) if seen else None
+        d["sources"] = sources.get(d["id"], [])
+        # Locally-administered bit set => randomized/private MAC (phones, newer OSes)
+        try:
+            d["mac_randomized"] = bool(int(d["mac"].replace(":", "").replace("-", "")[:2], 16) & 0x02)
+        except (ValueError, AttributeError):
+            d["mac_randomized"] = False
+
+    devs.sort(key=lambda d: (d["status"] != "online", d["seconds_since_seen"] if d["seconds_since_seen"] is not None else 10**12))
+    online = [d for d in devs if d["status"] == "online"]
+    all_static = all(d["ip_type"] in ("static", "reserved") for d in devs)
+    any_static = any(d["ip_type"] in ("static", "reserved") for d in devs)
+    randomized = [d for d in devs if d["mac_randomized"]]
+
+    if len(online) > 1:
+        severity, kind = "critical", "active"
+        diagnosis = (f"{len(online)} devices are online right now claiming {ip}. "
+                     "Traffic is likely intermittent for both.")
+        actions = ["Move one device to a different IP (change its static IP, or reserve a free IP for it in the router's DHCP).",
+                   "If one is a manually-set static IP inside the DHCP pool, move it outside the pool or add a DHCP reservation."]
+        if all_static:
+            actions.insert(0, "Both are static/reserved — two static assignments overlap; fix the duplicate entry on one device.")
+    elif len(online) == 1:
+        severity, kind = "low", "stale"
+        stale = [d for d in devs if d["status"] != "online"]
+        diagnosis = (f"Only {online[0]['name']} is online on {ip}. "
+                     f"{len(stale)} other record(s) are offline — most likely stale leftovers from an earlier lease.")
+        actions = [f"Remove or merge the stale record(s): {', '.join(d['name'] for d in stale)}."]
+        if randomized:
+            actions.append("A randomized (private) MAC is involved — the same physical device may appear twice. Merge the records, or disable private Wi-Fi address for this network on the device.")
+    else:
+        severity, kind = "info", "historical"
+        diagnosis = f"No device on {ip} is currently online; these are old records that collided historically."
+        actions = ["Clean up the outdated records if the devices no longer exist."]
+        if randomized:
+            actions.append("Randomized MACs present — likely one device seen under different private addresses.")
+
+    if any_static and kind != "active":
+        actions.append("A static/reserved record owns this IP — keep it and delete the dynamic duplicate.")
+
+    return {
+        "ip": ip, "devices": devs, "severity": severity, "kind": kind,
+        "diagnosis": diagnosis, "actions": actions,
+        "online_count": len(online), "record_count": len(devs),
+    }
+
+
 @router.get("/ipam")
 async def get_ipam_overlay(subnet: Optional[str] = Query(default=None)):
     """Return IPAM metadata: reserved IPs, IP conflicts (multiple MACs sharing an IP), and DHCP pool hints."""
@@ -579,7 +645,7 @@ async def get_ipam_overlay(subnet: Optional[str] = Query(default=None)):
         conn = get_connection()
         try:
             rows = conn.execute(
-                "SELECT id, ip, mac, display_name, name, ip_type, status, last_seen FROM devices"
+                "SELECT id, ip, mac, display_name, name, ip_type, status, last_seen, vendor, is_trusted FROM devices"
             ).fetchall()
 
             by_ip: Dict[str, List[Dict[str, Any]]] = {}
@@ -592,6 +658,8 @@ async def get_ipam_overlay(subnet: Optional[str] = Query(default=None)):
                     "id": r[0], "ip": ip, "mac": r[2],
                     "name": r[3] or r[4] or ip, "ip_type": r[5] or "dynamic",
                     "status": r[6],
+                    "last_seen": r[7].isoformat() if hasattr(r[7], "isoformat") else r[7],
+                    "vendor": r[8], "is_trusted": bool(r[9]),
                 }
                 by_ip.setdefault(ip, []).append(item)
                 if item["ip_type"] in ("reserved", "static"):
@@ -601,7 +669,7 @@ async def get_ipam_overlay(subnet: Optional[str] = Query(default=None)):
             for ip, devs in by_ip.items():
                 macs = {d["mac"] for d in devs if d["mac"]}
                 if len(macs) > 1:
-                    conflicts.append({"ip": ip, "devices": devs})
+                    conflicts.append(_analyze_conflict(conn, ip, devs))
 
             # Optional DHCP pool bounds from config if set
             pool = {"start": None, "end": None}
