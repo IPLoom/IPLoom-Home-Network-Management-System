@@ -214,41 +214,44 @@
       >
         <template #content>
           <div class="flex items-center justify-between mb-3">
-            <div class="flex items-center gap-2.5">
-              <div class="p-1.5 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg">
-                <Activity class="w-4 h-4" />
+            <div class="flex items-center gap-2">
+              <div class="p-1 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-md">
+                <Activity class="w-3.5 h-3.5" />
               </div>
               <div>
-                <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Network Throughput</h2>
-                <p class="text-[11px] text-slate-500">Aggregate traffic across all devices (24h)</p>
+                <h2 class="text-sm font-semibold text-slate-900 dark:text-white leading-tight">Network Throughput &amp; DNS Pulse</h2>
+                <p class="text-[11px] text-slate-500">Traffic (left axis) overlaid with DNS queries (right axis) · 24h</p>
               </div>
             </div>
-            <div class="hidden sm:flex items-center gap-3">
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-emerald-500"></div>
-                <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Download</span>
-              </div>
-              <div class="flex items-center gap-1.5">
-                <div class="w-2 h-2 rounded-full bg-blue-500"></div>
-                <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Upload</span>
-              </div>
+            <div class="hidden sm:flex items-center gap-2">
+              <button
+                v-for="item in combinedLegend"
+                :key="item.key"
+                type="button"
+                @click="toggleSeries(item.key)"
+                class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-medium border transition-colors"
+                :class="hiddenSeries.has(item.key)
+                  ? 'opacity-40 border-slate-200 dark:border-slate-700 text-slate-400 line-through'
+                  : 'border-slate-200/80 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700'"
+              >
+                <span class="w-2 h-2 rounded-full shrink-0" :style="{ backgroundColor: item.color }"></span>
+                <span>{{ item.label }}</span>
+              </button>
             </div>
           </div>
 
-          <div class="h-[250px] w-full">
-            <template v-if="loading && trafficSeries[0].data.length === 0">
+          <div class="h-[220px] w-full">
+            <template v-if="loading && trafficData.length === 0 && dnsHistory.length === 0">
               <div class="skeleton-chart h-full flex flex-col justify-end gap-1 p-4">
                 <Skeleton width="100%" height="60%" />
               </div>
             </template>
             <template v-else>
-              <apexchart v-if="trafficSeries[0].data.length > 0" type="area" height="100%" :options="trafficChartOptions"
-                :series="trafficSeries" />
-              <div v-else class="h-full flex flex-col items-center justify-center text-slate-400 italic space-y-3">
-                <div class="p-4 bg-slate-100 dark:bg-slate-900/50 rounded-full">
-                  <Activity class="w-8 h-8 opacity-20" />
-                </div>
-                <p class="text-sm">No traffic data recorded in the last 24h</p>
+              <apexchart v-if="hasCombinedData" type="line" height="100%" :options="combinedChartOptions"
+                :series="combinedSeries" />
+              <div v-else class="h-full flex flex-col items-center justify-center text-slate-400 italic space-y-2">
+                <Activity class="w-6 h-6 opacity-25" />
+                <p class="text-xs">No traffic or DNS data recorded in the last 24h</p>
               </div>
             </template>
           </div>
@@ -267,7 +270,7 @@
           <h2 class="text-sm font-semibold text-slate-900 dark:text-white mb-0.5">Device Types</h2>
           <p class="text-[11px] text-slate-500 mb-3">Inventory by category</p>
 
-          <div class="h-[200px] flex items-center justify-center">
+          <div class="h-[165px] flex items-center justify-center">
             <template v-if="loading && distributionSeries.length === 0">
               <Skeleton shape="circle" size="10rem" />
             </template>
@@ -278,7 +281,7 @@
             </template>
           </div>
 
-          <div class="mt-3 space-y-1.5">
+          <div class="mt-2 space-y-1">
             <div v-for="(item, index) in distributionData.types.slice(0, 4)" :key="item.label"
               class="flex items-center justify-between">
               <div class="flex items-center gap-2">
@@ -292,115 +295,90 @@
       </Card>
     </div>
 
-    <!-- DNS Activity Row -->
-    <Card
-      :pt="{
-        root: 'dashboard-card overflow-hidden',
-        body: 'p-4',
-        content: 'p-0'
-      }"
-    >
-      <template #content>
-        <div class="flex items-center justify-between mb-3">
-          <div class="flex items-center gap-2.5">
-            <div class="p-1.5 bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg">
-              <ShieldCheck class="w-4 h-4" />
-            </div>
-            <div>
-              <h2 class="text-sm font-semibold text-slate-900 dark:text-white">DNS Security Pulse</h2>
-              <p class="text-[11px] text-slate-500">Global DNS activity and blocked threats (24h)</p>
-            </div>
-          </div>
-          <div class="hidden sm:flex items-center gap-3">
-            <div class="flex items-center gap-1.5">
-              <div class="w-2 h-2 rounded-full bg-emerald-500"></div>
-              <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Passed</span>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <div class="w-2 h-2 rounded-full bg-red-500"></div>
-              <span class="text-[11px] font-medium text-slate-600 dark:text-slate-300">Blocked</span>
-            </div>
-          </div>
-        </div>
-
-        <div class="h-[180px] w-full">
-          <template v-if="loading && dnsHistory.length === 0">
-            <div class="skeleton-chart h-full flex flex-col justify-end gap-1 p-4">
-              <Skeleton width="100%" height="50%" />
-            </div>
-          </template>
-          <template v-else>
-            <apexchart v-if="dnsHistory.length > 0" type="area" height="100%" :options="dnsChartOptions"
-              :series="dnsHistorySeries" />
-            <div v-else class="h-full flex flex-col items-center justify-center text-slate-400 italic space-y-3">
-              <p class="text-sm">Waiting for DNS data sync...</p>
-            </div>
-          </template>
-        </div>
-      </template>
-    </Card>
-
-    <!-- Bottom Row: Activity & Top Consumers -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Bottom Row: Activity, Top Consumers & Top DNS Queries -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
       <!-- Live Activity -->
       <Card
         :pt="{
           root: 'dashboard-card-lg overflow-hidden',
-          body: 'p-6',
+          body: 'p-3',
           content: 'p-0'
         }"
       >
         <template #content>
-          <div class="flex items-center justify-between mb-6">
-            <h2 class="text-lg font-bold text-slate-900 dark:text-white">Recent Activity</h2>
+          <div class="flex items-center justify-between mb-2.5">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Recent Activity</h2>
+              <span v-if="recentEvents.length" class="text-[10px] font-medium text-slate-400 tabular-nums">
+                ({{ recentEvents.length }})
+              </span>
+            </div>
             <router-link to="/logs?tab=connectivity"
-              class="text-xs font-bold text-blue-500 hover:text-blue-600 transition-colors uppercase tracking-widest">
-              View All
+              class="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+              View all
             </router-link>
           </div>
 
-          <div class="space-y-4">
+          <div class="divide-y divide-slate-100 dark:divide-slate-700/60 border border-slate-200/70 dark:border-slate-700/60 rounded-lg overflow-hidden">
             <template v-if="loading && recentEvents.length === 0">
-              <div v-for="i in 4" :key="'skel-event-' + i"
-                class="flex items-center gap-4 p-3 bg-white/50 dark:bg-slate-900/30 rounded-lg border border-slate-100 dark:border-slate-700/50">
-                <Skeleton shape="circle" size="2.25rem" />
-                <div class="flex-1 space-y-2">
-                  <Skeleton width="60%" height="0.875rem" />
-                  <Skeleton width="40%" height="0.625rem" />
+              <div v-for="i in 5" :key="'skel-event-' + i"
+                class="flex items-center gap-2.5 px-2.5 py-1.5 bg-white dark:bg-slate-900/20">
+                <Skeleton width="1.5rem" height="1.5rem" borderRadius="6px" />
+                <div class="flex-1 space-y-1">
+                  <Skeleton width="55%" height="0.625rem" />
+                  <Skeleton width="40%" height="0.5rem" />
                 </div>
-                <Skeleton width="3rem" height="0.625rem" />
+                <Skeleton width="2.5rem" height="0.5rem" />
               </div>
             </template>
             <template v-else>
-              <div v-for="event in recentEvents" :key="event.id"
-                class="flex items-center gap-4 p-3 bg-white/50 dark:bg-slate-900/30 rounded-lg border border-slate-100 dark:border-slate-700/50 hover:border-blue-500/30 transition-all group">
-                <div :class="[
-                  event.status === 'online' ? 'bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600' : 'bg-slate-100 dark:bg-slate-700 text-slate-500',
-                  'p-2 rounded-lg'
-                ]">
-                  <component :is="getIcon(event.icon || 'help-circle')" class="w-4 h-4" />
+              <router-link
+                v-for="event in recentEvents"
+                :key="event.id"
+                :to="event.device_id ? `/devices/${event.device_id}` : '/logs?tab=connectivity'"
+                class="flex items-center gap-2.5 px-2.5 py-1.5 bg-white dark:bg-slate-900/20 hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors group"
+              >
+                <div class="relative shrink-0">
+                  <div :class="[
+                    event.status === 'online'
+                      ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                      : 'bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-400',
+                    'p-1.5 rounded-md'
+                  ]">
+                    <component :is="getIcon(event.icon || 'help-circle')" class="w-3.5 h-3.5" />
+                  </div>
+                  <span
+                    class="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full border border-white dark:border-slate-800"
+                    :class="event.status === 'online' ? 'bg-emerald-500' : 'bg-slate-400'"
+                  ></span>
                 </div>
                 <div class="flex-1 min-w-0">
-                  <div class="flex items-center justify-between">
-                    <p
-                      class="text-sm font-bold text-slate-900 dark:text-white truncate group-hover:text-blue-600 transition-colors">
+                  <div class="flex items-center justify-between gap-2 leading-tight">
+                    <p class="text-xs font-medium text-slate-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
                       {{ event.display_name || event.ip }}
                     </p>
-                    <span class="text-[10px] font-medium text-slate-500 whitespace-nowrap">{{ formatTime(event.changed_at)
-                    }}</span>
+                    <span class="text-[10px] font-medium text-slate-400 whitespace-nowrap tabular-nums" :title="event.changed_at">
+                      {{ formatTime(event.changed_at) }}
+                    </span>
                   </div>
-                  <p class="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
-                    <Tag
-                      :severity="event.status === 'online' ? 'success' : 'secondary'"
-                      :value="event.status"
-                      :pt="{
-                        root: 'px-1.5 py-0 text-[10px] font-bold uppercase tracking-widest rounded'
-                      }"
-                    />
-                  </p>
+                  <div class="flex items-center gap-1.5 mt-0.5 text-[10px] text-slate-500 dark:text-slate-400 leading-tight min-w-0">
+                    <span
+                      :class="[
+                        'px-1 py-0 rounded font-semibold uppercase tracking-wide shrink-0',
+                        event.status === 'online'
+                          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                          : 'bg-slate-100 dark:bg-slate-700/80 text-slate-500 dark:text-slate-400'
+                      ]"
+                    >
+                      {{ event.status }}
+                    </span>
+                    <span class="font-mono tabular-nums truncate">{{ event.ip }}</span>
+                    <span v-if="event.device_type" class="text-slate-300 dark:text-slate-600">·</span>
+                    <span v-if="event.device_type" class="truncate text-slate-500 dark:text-slate-400">{{ event.device_type }}</span>
+                  </div>
                 </div>
-              </div>
-              <div v-if="recentEvents.length === 0" class="py-12 text-center text-slate-400 italic text-sm">
+              </router-link>
+              <div v-if="recentEvents.length === 0" class="py-6 text-center text-slate-400 italic text-xs">
                 No recent activity detected
               </div>
             </template>
@@ -412,77 +390,156 @@
       <Card
         :pt="{
           root: 'dashboard-card-lg overflow-hidden',
-          body: 'p-6',
+          body: 'p-3',
           content: 'p-0'
         }"
       >
         <template #content>
-          <h2 class="text-lg font-bold text-slate-900 dark:text-white mb-6">Top Consumers <span
-              class="text-xs font-normal text-slate-500 ml-2">(24h)</span></h2>
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Top Consumers <span
+                class="text-[10px] font-normal text-slate-400 ml-1">(24h)</span></h2>
+            <span v-if="topConsumers.length > 0" class="text-[10px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+              {{ formatBytes(aggregateTotals.download + aggregateTotals.upload) }}
+            </span>
+          </div>
 
-          <div class="space-y-4">
+          <div class="divide-y divide-slate-100 dark:divide-slate-700/60 border border-slate-200/70 dark:border-slate-700/60 rounded-lg overflow-hidden">
             <template v-if="loading && topConsumers.length === 0">
-              <div v-for="i in 5" :key="'skel-consumer-' + i" class="flex items-center gap-4">
-                <Skeleton width="2.5rem" height="2.5rem" borderRadius="8px" />
-                <div class="flex-1 space-y-2">
-                  <Skeleton width="50%" height="0.875rem" />
-                  <Skeleton width="30%" height="0.625rem" />
+              <div v-for="i in 5" :key="'skel-consumer-' + i" class="flex items-center gap-2.5 px-2.5 py-1.5">
+                <Skeleton width="1.5rem" height="1.5rem" borderRadius="6px" />
+                <div class="flex-1 space-y-1">
+                  <Skeleton width="55%" height="0.625rem" />
+                  <Skeleton width="35%" height="0.5rem" />
                 </div>
-                <div class="space-y-1 flex flex-col items-end">
-                  <Skeleton width="3.5rem" height="0.875rem" />
-                  <Skeleton width="5rem" height="0.5rem" />
-                </div>
+                <Skeleton width="3rem" height="0.625rem" />
               </div>
             </template>
             <template v-else>
-              <div v-for="(device, idx) in topConsumers" :key="device.id" class="group">
-                <div class="flex items-center gap-4">
-                  <div class="relative">
-                    <div
-                      class="w-10 h-10 p-2 bg-slate-100 dark:bg-slate-900/50 rounded-lg group-hover:bg-blue-50 dark:group-hover:bg-blue-900/30 transition-colors">
-                      <component :is="getIcon(device.icon || 'help-circle')"
-                        class="w-full h-full text-slate-600 dark:text-slate-400" />
-                    </div>
+              <router-link
+                v-for="(device, idx) in topConsumers"
+                :key="device.id"
+                :to="device.id ? `/devices/${device.id}` : '/devices'"
+                class="block px-2.5 py-1.5 bg-white dark:bg-slate-900/20 hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors group"
+              >
+                <div class="flex items-center gap-2">
+                  <div class="w-6 h-6 p-1 bg-slate-100 dark:bg-slate-800 rounded-md shrink-0">
+                    <component :is="getIcon(device.icon || 'help-circle')"
+                      class="w-full h-full text-slate-600 dark:text-slate-400" />
                   </div>
                   <div class="flex-1 min-w-0">
-                    <p class="text-sm font-bold text-slate-900 dark:text-white truncate">{{ device.name || device.ip }}</p>
-                    <p class="text-[10px] text-slate-500 font-mono">{{ device.ip }}</p>
-                  </div>
-                  <div class="text-right">
-                    <p class="text-sm font-bold text-slate-900 dark:text-white">{{ formatBytes(device.total) }}</p>
-                    <div class="flex items-center justify-end gap-2 text-[10px] font-bold text-slate-500">
-                      <span class="flex items-center gap-0.5">
-                        <ArrowDown class="w-2 h-2 text-emerald-500" /> {{ formatBytes(device.download, 0) }}
-                      </span>
-                      <span class="flex items-center gap-0.5">
-                        <ArrowUp class="w-2 h-2 text-blue-500" /> {{ formatBytes(device.upload, 0) }}
+                    <div class="flex items-center justify-between gap-2 leading-tight">
+                      <p class="text-xs font-medium text-slate-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                        {{ device.name || device.ip }}
+                      </p>
+                      <span class="text-xs font-semibold text-slate-900 dark:text-white tabular-nums shrink-0">{{ formatBytes(device.total, 1) }}</span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 mt-0.5 text-[10px] text-slate-500 leading-tight">
+                      <span class="font-mono tabular-nums truncate">{{ device.ip }}</span>
+                      <span class="flex items-center gap-1.5 font-medium tabular-nums shrink-0">
+                        <span class="inline-flex items-center gap-0.5">
+                          <ArrowDown class="w-2.5 h-2.5 text-emerald-500" />{{ formatBytes(device.download, 0) }}
+                        </span>
+                        <span class="inline-flex items-center gap-0.5">
+                          <ArrowUp class="w-2.5 h-2.5 text-blue-500" />{{ formatBytes(device.upload, 0) }}
+                        </span>
                       </span>
                     </div>
                   </div>
                 </div>
-                <!-- Bandwidth proportion bar -->
-                <div v-if="maxConsumerTotal > 0" class="mt-2 ml-14">
-                  <ProgressBar
-                    :value="Math.round((device.total / maxConsumerTotal) * 100)"
-                    :showValue="false"
-                    :pt="{
-                      root: 'h-1 bg-slate-100 dark:bg-slate-700 rounded-full overflow-hidden',
-                      value: 'h-full rounded-full transition-all duration-500 ' + consumerBarColors[idx % consumerBarColors.length]
-                    }"
-                  />
+                <div v-if="maxConsumerTotal > 0" class="mt-1 ml-8">
+                  <div class="h-1 bg-slate-100 dark:bg-slate-700/80 rounded-full overflow-hidden">
+                    <div
+                      class="h-full rounded-full transition-all duration-500"
+                      :class="consumerBarColors[idx % consumerBarColors.length]"
+                      :style="{ width: Math.max(2, Math.round((device.total / maxConsumerTotal) * 100)) + '%' }"
+                    ></div>
+                  </div>
                 </div>
-              </div>
-              <div v-if="topConsumers.length === 0" class="py-12 text-center text-slate-400 italic text-sm">
+              </router-link>
+              <div v-if="topConsumers.length === 0" class="py-6 text-center text-slate-400 italic text-xs">
                 No traffic data available. Ensure OpenWRT integration is active.
               </div>
             </template>
           </div>
+        </template>
+      </Card>
 
-          <!-- Total Throughput Footer -->
-          <div v-if="topConsumers.length > 0"
-            class="mt-5 pt-3 border-t border-slate-100 dark:border-slate-700/60 flex items-center justify-between text-xs">
-            <span class="text-slate-500 dark:text-slate-400">Total 24h Throughput</span>
-            <span class="font-semibold text-slate-900 dark:text-white tabular-nums">{{ formatBytes(aggregateTotals.download + aggregateTotals.upload) }}</span>
+      <!-- Top DNS Queries -->
+      <Card
+        :pt="{
+          root: 'dashboard-card-lg overflow-hidden',
+          body: 'p-3',
+          content: 'p-0'
+        }"
+      >
+        <template #content>
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Top DNS Queries <span
+                class="text-[10px] font-normal text-slate-400 ml-1">(24h)</span></h2>
+            <router-link to="/analytics?view=dns"
+              class="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+              View all
+            </router-link>
+          </div>
+
+          <div class="divide-y divide-slate-100 dark:divide-slate-700/60 border border-slate-200/70 dark:border-slate-700/60 rounded-lg overflow-hidden">
+            <template v-if="loading && topDnsDomains.length === 0">
+              <div v-for="i in 5" :key="'skel-dns-' + i" class="flex items-center gap-2.5 px-2.5 py-1.5">
+                <Skeleton width="1.5rem" height="1.5rem" borderRadius="6px" />
+                <div class="flex-1 space-y-1">
+                  <Skeleton width="60%" height="0.625rem" />
+                  <Skeleton width="40%" height="0.5rem" />
+                </div>
+                <Skeleton width="2.5rem" height="0.625rem" />
+              </div>
+            </template>
+            <template v-else>
+              <router-link
+                v-for="dom in topDnsDomains"
+                :key="dom.root_domain"
+                :to="{ path: '/logs', query: { tab: 'dns', search: dom.root_domain } }"
+                class="block px-2.5 py-1.5 bg-white dark:bg-slate-900/20 hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors group"
+              >
+                <div class="flex items-center gap-2">
+                  <div class="w-6 h-6 p-1 bg-slate-100 dark:bg-slate-800 rounded-md shrink-0 flex items-center justify-center">
+                    <Globe class="w-3.5 h-3.5" :class="dom.block_rate >= 50 ? 'text-red-500' : 'text-slate-500 dark:text-slate-400'" />
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2 leading-tight">
+                      <p class="text-xs font-medium text-slate-900 dark:text-white truncate font-mono group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                        {{ dom.root_domain }}
+                      </p>
+                      <span class="text-xs font-semibold text-slate-900 dark:text-white tabular-nums shrink-0">
+                        {{ dom.total_queries.toLocaleString() }}
+                      </span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 mt-0.5 text-[10px] text-slate-500 leading-tight min-w-0">
+                      <div class="flex items-center gap-1.5 min-w-0 truncate">
+                        <span v-if="dom.category" class="px-1 py-0 rounded bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 font-medium capitalize shrink-0">
+                          {{ dom.category }}
+                        </span>
+                        <span class="tabular-nums truncate">{{ dom.unique_devices }} client{{ dom.unique_devices === 1 ? '' : 's' }}</span>
+                      </div>
+                      <span v-if="dom.blocked_queries > 0" class="text-red-600 dark:text-red-400 font-semibold tabular-nums shrink-0">
+                        {{ dom.block_rate }}% blk
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div v-if="maxDnsQueries > 0" class="mt-1 ml-8">
+                  <div class="h-1 bg-slate-100 dark:bg-slate-700/80 rounded-full overflow-hidden">
+                    <div
+                      class="h-full rounded-full transition-all duration-500"
+                      :class="dom.block_rate >= 50 ? 'bg-red-500' : 'bg-blue-500'"
+                      :style="{ width: Math.max(2, Math.round((dom.total_queries / maxDnsQueries) * 100)) + '%' }"
+                    ></div>
+                  </div>
+                </div>
+              </router-link>
+              <div v-if="topDnsDomains.length === 0" class="py-6 text-center text-slate-400 italic text-xs">
+                No DNS queries recorded in the last 24h.
+              </div>
+            </template>
           </div>
         </template>
       </Card>
@@ -541,7 +598,9 @@ const aggregateTotals = ref({ download: 0, upload: 0 })
 const distributionData = ref({ vendors: [], types: [] })
 const recentEvents = ref([])
 const topConsumers = ref([])
+const topDnsDomains = ref([])
 const dnsHistory = ref([])
+const maxDnsQueries = computed(() => Math.max(0, ...topDnsDomains.value.map(d => d.total_queries || 0)))
 const summary = ref({
   traffic: { download: 0, upload: 0 },
   dns: { total: 0, blocked: 0, block_rate: 0, top_client: 'None' }
@@ -603,59 +662,159 @@ const maxConsumerTotal = computed(() => {
 
 const formatTime = (ts) => formatRelativeTime(ts)
 
-// Chart Options
-const trafficChartOptions = computed(() => ({
-  chart: {
-    id: 'aggregate-traffic',
-    toolbar: { show: false },
-    background: 'transparent',
-    fontFamily: 'inherit',
-    sparkline: { enabled: false },
-    zoom: { enabled: false }
-  },
-  theme: {
-    mode: isDark.value ? 'dark' : 'light'
-  },
-  xaxis: {
-    type: 'datetime',
-    labels: {
-      datetimeUTC: false,
-      style: { colors: isDark.value ? '#94a3b8' : '#64748b', fontSize: '9px', fontWeight: 600 },
-      datetimeFormatter: { hour: 'HH:mm' }
-    },
-    axisBorder: { show: false },
-    axisTicks: { show: false }
-  },
-  yaxis: {
-    labels: {
-      style: { colors: isDark.value ? '#94a3b8' : '#64748b', fontSize: '9px' },
-      formatter: (val) => formatBytes(val, 0)
-    }
-  },
-  stroke: { curve: 'smooth', width: 3 },
-  colors: ['#10b981', '#3b82f6'],
-  fill: {
-    type: 'gradient',
-    gradient: { opacityFrom: 0.4, opacityTo: 0.05 }
-  },
-  dataLabels: { enabled: false },
-  grid: {
-    borderColor: isDark.value ? 'rgba(148, 163, 184, 0.18)' : 'rgba(148, 163, 184, 0.35)',
-    strokeDashArray: 4,
-    xaxis: { lines: { show: true } },
-    yaxis: { lines: { show: true } }
-  },
-  tooltip: {
-    theme: isDark.value ? 'dark' : 'light',
-    x: { format: 'HH:mm' },
-    y: { formatter: (val) => formatBytes(val) }
-  }
-}))
+// Combined dual-axis chart (Traffic + DNS Pulse)
+const hiddenSeries = ref(new Set())
+const combinedLegend = [
+  { key: 'download', label: 'Download', color: '#10b981' },
+  { key: 'upload', label: 'Upload', color: '#3b82f6' },
+  { key: 'dns_passed', label: 'DNS Passed', color: '#8b5cf6' },
+  { key: 'dns_blocked', label: 'DNS Blocked', color: '#ef4444' }
+]
+const toggleSeries = (key) => {
+  const next = new Set(hiddenSeries.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  hiddenSeries.value = next
+}
 
-const trafficSeries = computed(() => [
-  { name: 'Download', data: trafficData.value.map(d => ({ x: parseUTC(d.timestamp).toJSDate().getTime(), y: d.download || 0 })) },
-  { name: 'Upload', data: trafficData.value.map(d => ({ x: parseUTC(d.timestamp).toJSDate().getTime(), y: d.upload || 0 })) }
-])
+const hasCombinedData = computed(() => trafficData.value.length > 0 || dnsHistory.value.length > 0)
+
+const activeCombinedMeta = computed(() => {
+  const items = [
+    {
+      key: 'download',
+      name: 'Download',
+      type: 'area',
+      color: '#10b981',
+      dash: 0,
+      width: 2,
+      fillOpacity: 0.25,
+      axis: 'bytes',
+      data: trafficData.value.map(d => ({ x: parseUTC(d.timestamp).toJSDate().getTime(), y: d.download || 0 }))
+    },
+    {
+      key: 'upload',
+      name: 'Upload',
+      type: 'area',
+      color: '#3b82f6',
+      dash: 0,
+      width: 2,
+      fillOpacity: 0.18,
+      axis: 'bytes',
+      data: trafficData.value.map(d => ({ x: parseUTC(d.timestamp).toJSDate().getTime(), y: d.upload || 0 }))
+    },
+    {
+      key: 'dns_passed',
+      name: 'DNS Passed',
+      type: 'line',
+      color: '#8b5cf6',
+      dash: 4,
+      width: 2,
+      fillOpacity: 1,
+      axis: 'dns',
+      data: dnsHistory.value.map(d => ({ x: parseUTC(d.timestamp).toJSDate().getTime(), y: Math.max(0, (d.total || 0) - (d.blocked || 0)) }))
+    },
+    {
+      key: 'dns_blocked',
+      name: 'DNS Blocked',
+      type: 'line',
+      color: '#ef4444',
+      dash: 3,
+      width: 1.75,
+      fillOpacity: 1,
+      axis: 'dns',
+      data: dnsHistory.value.map(d => ({ x: parseUTC(d.timestamp).toJSDate().getTime(), y: d.blocked || 0 }))
+    }
+  ]
+  return items.filter(s => !hiddenSeries.value.has(s.key) && s.data.length > 0)
+})
+
+const combinedSeries = computed(() =>
+  activeCombinedMeta.value.map(({ name, type, data }) => ({ name, type, data }))
+)
+
+const combinedChartOptions = computed(() => {
+  const meta = activeCombinedMeta.value
+  const labelColor = isDark.value ? '#94a3b8' : '#64748b'
+  const showBytesAxis = meta.some(s => s.axis === 'bytes')
+  const showDnsAxis = meta.some(s => s.axis === 'dns')
+  const firstBytesName = meta.find(s => s.axis === 'bytes')?.name
+  const firstDnsName = meta.find(s => s.axis === 'dns')?.name
+
+  return {
+    chart: {
+      id: 'combined-traffic-dns',
+      toolbar: { show: false },
+      background: 'transparent',
+      fontFamily: 'inherit',
+      zoom: { enabled: false },
+      animations: { enabled: false }
+    },
+    theme: { mode: isDark.value ? 'dark' : 'light' },
+    colors: meta.map(s => s.color),
+    stroke: {
+      curve: 'smooth',
+      width: meta.map(s => s.width),
+      dashArray: meta.map(s => s.dash)
+    },
+    fill: {
+      type: meta.map(s => (s.type === 'area' ? 'gradient' : 'solid')),
+      gradient: { opacityFrom: 0.35, opacityTo: 0.04 }
+    },
+    xaxis: {
+      type: 'datetime',
+      labels: {
+        datetimeUTC: false,
+        style: { colors: labelColor, fontSize: '9px', fontWeight: 600 },
+        datetimeFormatter: { hour: 'HH:mm' }
+      },
+      axisBorder: { show: false },
+      axisTicks: { show: false }
+    },
+    yaxis: meta.map(s => {
+      if (s.axis === 'bytes') {
+        return {
+          seriesName: firstBytesName,
+          show: showBytesAxis && s.name === firstBytesName,
+          labels: {
+            style: { colors: labelColor, fontSize: '9px' },
+            formatter: (val) => formatBytes(val, 0)
+          }
+        }
+      }
+      return {
+        seriesName: firstDnsName,
+        opposite: true,
+        show: showDnsAxis && s.name === firstDnsName,
+        labels: {
+          style: { colors: labelColor, fontSize: '9px' },
+          formatter: (val) => `${Math.round(val)}`
+        }
+      }
+    }),
+    dataLabels: { enabled: false },
+    legend: { show: false },
+    grid: {
+      borderColor: isDark.value ? 'rgba(148, 163, 184, 0.18)' : 'rgba(148, 163, 184, 0.35)',
+      strokeDashArray: 4,
+      xaxis: { lines: { show: true } },
+      yaxis: { lines: { show: true } }
+    },
+    tooltip: {
+      theme: isDark.value ? 'dark' : 'light',
+      shared: true,
+      intersect: false,
+      x: { format: 'HH:mm' },
+      y: {
+        formatter: (val, { seriesIndex }) => {
+          const s = meta[seriesIndex]
+          if (val == null) return '—'
+          return s?.axis === 'dns' ? `${Math.round(val)} queries` : formatBytes(val)
+        }
+      }
+    }
+  }
+})
 
 const distributionOptions = computed(() => ({
   chart: { fontFamily: 'inherit', background: 'transparent' },
@@ -694,19 +853,6 @@ const distributionOptions = computed(() => ({
   }
 }))
 
-const dnsHistorySeries = computed(() => [
-  { name: 'Passed', data: dnsHistory.value.map(d => ({ x: parseUTC(d.timestamp).toJSDate().getTime(), y: d.total - d.blocked })) },
-  { name: 'Blocked', data: dnsHistory.value.map(d => ({ x: parseUTC(d.timestamp).toJSDate().getTime(), y: d.blocked })) }
-])
-
-const dnsChartOptions = computed(() => ({
-  ...trafficChartOptions.value,
-  chart: { ...trafficChartOptions.value.chart, id: 'dns-security-trend' },
-  colors: ['#10b981', '#ef4444'],
-  yaxis: { ...trafficChartOptions.value.yaxis, labels: { ...trafficChartOptions.value.yaxis.labels, formatter: (val) => Math.round(val) } },
-  tooltip: { ...trafficChartOptions.value.tooltip, y: { formatter: (val) => `${Math.round(val)} queries` } }
-}))
-
 const distributionSeries = computed(() => distributionData.value.types.map(t => t.value))
 
 const fetchError = ref('')
@@ -718,11 +864,12 @@ const fetchAllData = async () => {
       api.get('/devices/'),
       api.get('/analytics/traffic?range=24h'),
       api.get('/analytics/distribution'),
-      api.get('/events/?limit=5'),
-      api.get('/analytics/top-devices?limit=5'),
+      api.get('/events/?limit=8'),
+      api.get('/analytics/top-devices?limit=8'),
       api.get('/analytics/dns/traffic?range=24h')
     ])
     api.get('/wan/status').then(r => { wanStatus.value = r.data }).catch(() => {})
+    api.get('/analytics/dns/root-domains?range=24h&limit=8').then(r => { topDnsDomains.value = Array.isArray(r.data) ? r.data : [] }).catch(() => {})
 
     if (devs.data.global_stats) globalStats.value = devs.data.global_stats
     trafficData.value = traffic.data.series
