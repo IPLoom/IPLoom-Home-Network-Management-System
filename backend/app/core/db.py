@@ -1,4 +1,5 @@
 import duckdb
+import os
 import shutil
 import json
 import uuid
@@ -17,6 +18,29 @@ _active_cursors = 0
 _closing = False
 
 
+_FATAL_MARKERS = ("database has been invalidated", "FATAL Error")
+_restart_scheduled = False
+
+
+def _schedule_restart(reason: str):
+    """Exit the process shortly so supervisord (autorestart=true) brings up a fresh DuckDB instance."""
+    global _restart_scheduled
+    if _restart_scheduled:
+        return
+    _restart_scheduled = True
+    logger.critical(f"DuckDB is invalidated ({reason}); restarting process to recover.")
+    timer = threading.Timer(2.0, lambda: os._exit(1))
+    timer.daemon = True
+    timer.start()
+
+
+def _check_fatal(exc: Exception):
+    """A DuckDB FATAL error poisons the whole instance until restart; self-heal instead of staying down."""
+    msg = str(exc)
+    if any(m in msg for m in _FATAL_MARKERS) and get_settings().app_env != "development":
+        _schedule_restart(msg.splitlines()[0][:160])
+
+
 class _ManagedCursor:
     """Thin cursor proxy that tracks active cursor count for safe shared-connection close."""
 
@@ -26,6 +50,13 @@ class _ManagedCursor:
         self._cursor = cursor
         self._on_close = on_close
         self._closed = False
+
+    def execute(self, *args, **kwargs):
+        try:
+            return self._cursor.execute(*args, **kwargs)
+        except Exception as e:
+            _check_fatal(e)
+            raise
 
     def close(self):
         if not self._closed:

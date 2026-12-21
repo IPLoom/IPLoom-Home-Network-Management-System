@@ -20,7 +20,7 @@
             {{ wanStatus.wan.latency_ms }}ms
           </span>
           <span v-if="wanStatus.uptime_24h_pct != null" class="hidden sm:inline font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
-            · {{ wanStatus.uptime_24h_pct }}%
+            Â· {{ wanStatus.uptime_24h_pct }}%
           </span>
         </router-link>
         <Button
@@ -77,7 +77,7 @@
                 <span class="text-xs font-medium text-slate-400 tabular-nums">/ {{ globalStats.total }}</span>
               </div>
               <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-                {{ globalStats.unique_vendors || 0 }} brands · {{ globalStats.offline }} offline
+                {{ globalStats.unique_vendors || 0 }} brands Â· {{ globalStats.offline }} offline
               </p>
             </div>
             <!-- Mini Radial Ring -->
@@ -137,7 +137,7 @@
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Traffic (24h)</span>
             </div>
             <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums truncate">
-              ↓{{ formatBytes(aggregateTotals.download, 1) }} · ↑{{ formatBytes(aggregateTotals.upload, 1) }}
+              â†“{{ formatBytes(aggregateTotals.download, 1) }} Â· â†‘{{ formatBytes(aggregateTotals.upload, 1) }}
             </span>
           </div>
 
@@ -220,7 +220,7 @@
               </div>
               <div>
                 <h2 class="text-sm font-semibold text-slate-900 dark:text-white leading-tight">Network Throughput &amp; DNS Pulse</h2>
-                <p class="text-[11px] text-slate-500">Traffic (left axis) overlaid with DNS queries (right axis) · 24h</p>
+                <p class="text-[11px] text-slate-500">Traffic (left axis) overlaid with DNS queries (right axis) Â· 24h</p>
               </div>
             </div>
             <div class="hidden sm:flex items-center gap-2">
@@ -373,7 +373,7 @@
                       {{ event.status }}
                     </span>
                     <span class="font-mono tabular-nums truncate">{{ event.ip }}</span>
-                    <span v-if="event.device_type" class="text-slate-300 dark:text-slate-600">·</span>
+                    <span v-if="event.device_type" class="text-slate-300 dark:text-slate-600">Â·</span>
                     <span v-if="event.device_type" class="truncate text-slate-500 dark:text-slate-400">{{ event.device_type }}</span>
                   </div>
                 </div>
@@ -679,94 +679,31 @@ const toggleSeries = (key) => {
 
 const hasCombinedData = computed(() => trafficData.value.length > 0 || dnsHistory.value.length > 0)
 
+const toPoints = (rows, pick) => {
+  const pts = []
+  for (const d of rows) {
+    const dt = parseUTC(d.timestamp)
+    if (!dt || !dt.isValid) continue
+    pts.push({ x: dt.toJSDate().getTime(), y: pick(d) })
+  }
+  return pts.sort((a, b) => a.x - b.x)
+}
+
+// Each series plots its own real points on the datetime axis (so outages are bridged like the Analytics page
+// and sparse series sit at their true timestamps; no null-fill that would break lines).
 const activeCombinedMeta = computed(() => {
-  // Build a unified sorted timestamp grid so ApexCharts never shifts sparse series to index 0
-  const tsMap = new Map()
-  const trafficByTs = new Map()
-  const dnsByTs = new Map()
-
-  for (const d of trafficData.value) {
-    const dt = parseUTC(d.timestamp)
-    if (!dt || !dt.isValid) continue
-    const ts = dt.toJSDate().getTime()
-    tsMap.set(ts, true)
-    trafficByTs.set(ts, d)
-  }
-  for (const d of dnsHistory.value) {
-    const dt = parseUTC(d.timestamp)
-    if (!dt || !dt.isValid) continue
-    const ts = dt.toJSDate().getTime()
-    tsMap.set(ts, true)
-    dnsByTs.set(ts, d)
-  }
-
-  const timeline = Array.from(tsMap.keys()).sort((a, b) => a - b)
-
   const items = [
-    {
-      key: 'download',
-      name: 'Download',
-      type: 'area',
-      color: '#10b981',
-      dash: 0,
-      width: 2,
-      axis: 'bytes',
-      hasData: trafficByTs.size > 0,
-      nonNullCount: trafficByTs.size,
-      data: timeline.map(ts => ({
-        x: ts,
-        y: trafficByTs.has(ts) ? (trafficByTs.get(ts).download || 0) : null
-      }))
-    },
-    {
-      key: 'upload',
-      name: 'Upload',
-      type: 'area',
-      color: '#3b82f6',
-      dash: 0,
-      width: 2,
-      axis: 'bytes',
-      hasData: trafficByTs.size > 0,
-      nonNullCount: trafficByTs.size,
-      data: timeline.map(ts => ({
-        x: ts,
-        y: trafficByTs.has(ts) ? (trafficByTs.get(ts).upload || 0) : null
-      }))
-    },
-    {
-      key: 'dns_passed',
-      name: 'DNS Passed',
-      type: 'line',
-      color: '#8b5cf6',
-      dash: 4,
-      width: 2,
-      axis: 'dns',
-      hasData: dnsByTs.size > 0,
-      nonNullCount: dnsByTs.size,
-      data: timeline.map(ts => ({
-        x: ts,
-        y: dnsByTs.has(ts) ? Math.max(0, (dnsByTs.get(ts).total || 0) - (dnsByTs.get(ts).blocked || 0)) : null
-      }))
-    },
-    {
-      key: 'dns_blocked',
-      name: 'DNS Blocked',
-      type: 'line',
-      color: '#ef4444',
-      dash: 3,
-      width: 1.75,
-      axis: 'dns',
-      hasData: dnsByTs.size > 0,
-      nonNullCount: dnsByTs.size,
-      data: timeline.map(ts => ({
-        x: ts,
-        y: dnsByTs.has(ts) ? (dnsByTs.get(ts).blocked || 0) : null
-      }))
-    }
-  ]
-  return items.filter(s => !hiddenSeries.value.has(s.key) && s.hasData)
+    { key: 'download', name: 'Download', type: 'area', color: '#10b981', dash: 0, width: 2, axis: 'bytes',
+      data: toPoints(trafficData.value, d => d.download || 0) },
+    { key: 'upload', name: 'Upload', type: 'area', color: '#3b82f6', dash: 0, width: 2, axis: 'bytes',
+      data: toPoints(trafficData.value, d => d.upload || 0) },
+    { key: 'dns_passed', name: 'DNS Passed', type: 'line', color: '#8b5cf6', dash: 4, width: 2, axis: 'dns',
+      data: toPoints(dnsHistory.value, d => Math.max(0, (d.total || 0) - (d.blocked || 0))) },
+    { key: 'dns_blocked', name: 'DNS Blocked', type: 'line', color: '#ef4444', dash: 3, width: 1.75, axis: 'dns',
+      data: toPoints(dnsHistory.value, d => d.blocked || 0) }
+  ].map(s => ({ ...s, nonNullCount: s.data.length }))
+  return items.filter(s => !hiddenSeries.value.has(s.key) && s.data.length > 0)
 })
-
 const combinedSeries = computed(() =>
   activeCombinedMeta.value.map(({ name, type, data }) => ({ name, type, data }))
 )
@@ -850,7 +787,7 @@ const combinedChartOptions = computed(() => {
       y: {
         formatter: (val, { seriesIndex }) => {
           const s = meta[seriesIndex]
-          if (val == null) return '—'
+          if (val == null) return 'â€”'
           return s?.axis === 'dns' ? `${Math.round(val)} queries` : formatBytes(val)
         }
       }
