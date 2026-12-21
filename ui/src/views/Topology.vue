@@ -163,22 +163,23 @@
                 <!-- Custom Node Rendering -->
                 <template #override-node="{ nodeId, scale, config }">
                     <!-- Search/Filter Highlight Ring -->
-                    <circle v-if="isHighlighted(nodes[nodeId])" :r="(nodes[nodeId].isPort ? 12 : 20) * 2.2"
-                        fill="none" stroke="#3b82f6" stroke-width="3" class="animate-pulse" />
+                    <circle v-if="isHighlighted(nodes[nodeId])" :r="nodes[nodeId].isPort ? 16 : 24"
+                        fill="none" stroke="#3b82f6" stroke-width="2" class="animate-pulse" />
 
                     <!-- Vulnerability Warning Glow -->
                     <circle v-if="!nodes[nodeId].isPort && nodes[nodeId].open_ports?.some(p => isInsecurePort(p.port))" 
-                        :r="20 * 2.5" fill="none" stroke="rgba(245, 158, 11, 0.3)" stroke-width="12" class="animate-pulse" />
+                        :r="23" fill="none" stroke="rgba(245, 158, 11, 0.4)" stroke-width="3" class="animate-pulse" />
 
                     <!-- Activity Heatmap -->
-                    <circle v-if="!nodes[nodeId].isPort" :r="20 * 2.2" :fill="getActivityColor(nodes[nodeId].last_seen)"
+                    <circle v-if="!nodes[nodeId].isPort" :r="21" :fill="getActivityColor(nodes[nodeId].last_seen)"
+                        fill-opacity="0.16" :stroke="getActivityColor(nodes[nodeId].last_seen)" stroke-width="1.25" stroke-opacity="0.45"
                         class="transition-all duration-1000" :class="{ 'opacity-10': isDimmed(nodes[nodeId]) }" />
 
                     <!-- Red Alert -->
-                    <circle v-if="nodes[nodeId].block_count > 10" :r="(nodes[nodeId].isPort ? 12 : 20) * 1.8" fill="none"
-                        stroke="rgba(239, 68, 68, 0.5)" stroke-width="6" class="animate-pulse" />
+                    <circle v-if="nodes[nodeId].block_count > 10" :r="nodes[nodeId].isPort ? 15 : 22" fill="none"
+                        stroke="rgba(239, 68, 68, 0.65)" stroke-width="2.5" class="animate-pulse" />
 
-                    <circle :r="(nodes[nodeId].isPort ? 12 : 20) * 1.5" :fill="getNodeColor(nodes[nodeId])"
+                    <circle :r="nodes[nodeId].isPort ? 10 : 16" :fill="getNodeColor(nodes[nodeId])"
                         class="transition-all duration-300" :class="{
                             'filter drop-shadow-lg scale-110': selectedNodeId === nodeId,
                             'opacity-20': isDimmed(nodes[nodeId]),
@@ -187,26 +188,26 @@
                         }" />
 
                     <!-- Badges -->
-                    <g v-if="nodes[nodeId].block_count > 10" :transform="`translate(${nodes[nodeId].isPort ? 10 : 20}, -${nodes[nodeId].isPort ? 10 : 20})`"
+                    <g v-if="nodes[nodeId].block_count > 10" :transform="`translate(${nodes[nodeId].isPort ? 8 : 13}, -${nodes[nodeId].isPort ? 8 : 13})`"
                         :class="{ 'opacity-20': isDimmed(nodes[nodeId]) }">
-                        <circle r="8" fill="#ef4444" class="filter drop-shadow-sm" />
-                        <text y="3" text-anchor="middle" fill="white" class="text-[10px] font-bold pointer-events-none">!</text>
+                        <circle r="6" fill="#ef4444" class="filter drop-shadow-sm" />
+                        <text y="2.5" text-anchor="middle" fill="white" class="text-[8px] font-bold pointer-events-none">!</text>
                     </g>
 
-                    <g v-if="nodes[nodeId].isPort && isInsecurePort(nodes[nodeId].port)" :transform="`translate(10, -10)`"
+                    <g v-if="nodes[nodeId].isPort && isInsecurePort(nodes[nodeId].port)" :transform="`translate(8, -8)`"
                         :class="{ 'opacity-20': isDimmed(nodes[nodeId]) }">
-                        <circle r="6" fill="#f59e0b" />
-                        <text y="2.5" text-anchor="middle" fill="white" class="text-[7px] font-bold pointer-events-none">?</text>
+                        <circle r="5" fill="#f59e0b" />
+                        <text y="2" text-anchor="middle" fill="white" class="text-[7px] font-bold pointer-events-none">?</text>
                     </g>
 
                     <!-- Icon -->
-                    <foreignObject :x="-(nodes[nodeId].isPort ? 12 : 20)" :y="-(nodes[nodeId].isPort ? 12 : 20)"
-                        :width="(nodes[nodeId].isPort ? 12 : 20) * 2" :height="(nodes[nodeId].isPort ? 12 : 20) * 2"
+                    <foreignObject :x="nodes[nodeId].isPort ? -7 : -10" :y="nodes[nodeId].isPort ? -7 : -10"
+                        :width="nodes[nodeId].isPort ? 14 : 20" :height="nodes[nodeId].isPort ? 14 : 20"
                         class="pointer-events-none transition-opacity"
                         :class="{ 'opacity-20': isDimmed(nodes[nodeId]) }">
                         <div class="flex items-center justify-center h-full w-full text-white">
-                            <img v-if="nodes[nodeId].icon && nodes[nodeId].icon.startsWith('/static/')" :src="nodes[nodeId].icon" class="w-[80%] h-[80%] object-contain" />
-                            <component v-else :is="getIcon(nodes[nodeId].icon)" :size="(nodes[nodeId].isPort ? 12 : 20) * 1.2"
+                            <img v-if="nodes[nodeId].icon && nodes[nodeId].icon.startsWith('/static/')" :src="nodes[nodeId].icon" class="w-[85%] h-[85%] object-contain" />
+                            <component v-else :is="getIcon(nodes[nodeId].icon)" :size="nodes[nodeId].isPort ? 10 : 15"
                                 stroke-width="2" />
                         </div>
                     </foreignObject>
@@ -214,11 +215,11 @@
 
                 <!-- Tooltip / Label -->
                 <template #override-node-label="{ nodeId, scale, config, text }">
-                    <text x="0" :y="(config.radius || 20) + 25" text-anchor="middle" fill="currentColor"
-                        class="text-[11px] font-bold tracking-tight pointer-events-none transition-all"
+                    <text x="0" :y="(nodes[nodeId]?.isPort ? 10 : 16) + 14" text-anchor="middle" fill="currentColor"
+                        class="text-[10px] font-semibold tracking-tight pointer-events-none transition-all"
                         :class="{
                             'fill-blue-600 dark:fill-blue-400': selectedNodeId === nodeId || isHighlighted(nodes[nodeId]),
-                            'fill-slate-500 dark:fill-slate-400': selectedNodeId !== nodeId && !isHighlighted(nodes[nodeId]),
+                            'fill-slate-600 dark:fill-slate-400': selectedNodeId !== nodeId && !isHighlighted(nodes[nodeId]),
                             'opacity-20': isDimmed(nodes[nodeId])
                         }">
                         {{ text }}

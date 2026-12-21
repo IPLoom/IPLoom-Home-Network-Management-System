@@ -60,19 +60,19 @@
             <ScanHistoryTab ref="scanTabRef" />
         </template>
         <template v-else>
-            <!-- Filters & Search Toolbar (PrimeVue Select and InputText) -->
-            <div class="glass-panel flex flex-col gap-4">
-                <div class="flex flex-col md:flex-row gap-4 items-center">
+            <!-- Filters & Search Toolbar (Compact) -->
+            <div class="glass-panel !p-2.5 flex flex-col gap-2">
+                <div class="flex flex-col md:flex-row gap-2 items-center">
                     <div class="relative flex-1 w-full">
                         <IconField>
-                            <InputIcon class="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
-                                <Search class="h-4 w-4" />
+                            <InputIcon class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">
+                                <Search class="h-3.5 w-3.5" />
                             </InputIcon>
                             <InputText v-model="search" @input="debounceSearch" type="text" :placeholder="currentTab === 'dns' ? 'Search domains...' : 'Search logs...'"
-                                class="w-full !pl-10 h-10 border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-800 rounded-lg text-sm focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300 outline-none" />
+                                class="w-full !pl-8 h-7 border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-800 rounded-md text-xs focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-white/20 focus:border-slate-400 dark:focus:border-slate-300 outline-none" />
                         </IconField>
                     </div>
-                    <div class="flex flex-col sm:flex-row items-center gap-2 w-full md:w-auto">
+                    <div class="flex flex-col sm:flex-row items-center gap-1.5 w-full md:w-auto">
                         <!-- Task Type Filter -->
                         <Select v-if="currentTab === 'tasks'"
                             v-model="taskTypeFilter"
@@ -81,9 +81,11 @@
                             optionValue="value"
                             @change="fetchLogs"
                             placeholder="All Types"
-                            class="w-full md:w-56"
+                            class="w-full md:w-44"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
+                                root: { class: 'h-7 px-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-md flex items-center justify-between text-xs outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-white/20' },
+                                label: { class: 'text-xs py-0 px-0 truncate' },
+                                dropdown: { class: 'w-5' }
                             }"
                         />
 
@@ -95,9 +97,11 @@
                             optionValue="value"
                             @change="fetchLogs"
                             placeholder="All Queries"
-                            class="w-full md:w-44"
+                            class="w-full md:w-36"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
+                                root: { class: 'h-7 px-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-md flex items-center justify-between text-xs outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-white/20' },
+                                label: { class: 'text-xs py-0 px-0 truncate' },
+                                dropdown: { class: 'w-5' }
                             }"
                         />
 
@@ -109,9 +113,11 @@
                             optionValue="value"
                             @change="fetchLogs"
                             placeholder="All Levels"
-                            class="w-full md:w-44"
+                            class="w-full md:w-32"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
+                                root: { class: 'h-7 px-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-md flex items-center justify-between text-xs outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-white/20' },
+                                label: { class: 'text-xs py-0 px-0 truncate' },
+                                dropdown: { class: 'w-5' }
                             }"
                         />
 
@@ -121,21 +127,37 @@
                             :options="[20, 50, 100, 200]"
                             @change="fetchLogs"
                             placeholder="Limit"
-                            class="w-full md:w-28"
+                            class="w-full md:w-20"
                             :pt="{
-                                root: { class: 'h-10 px-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-lg flex items-center justify-between text-sm outline-none focus:ring-2 focus:ring-slate-900/15 dark:focus:ring-white/20 focus:border-slate-900 dark:focus:border-slate-300' }
+                                root: { class: 'h-7 px-2 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700/60 rounded-md flex items-center justify-between text-xs outline-none focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-white/20' },
+                                label: { class: 'text-xs py-0 px-0 truncate' },
+                                dropdown: { class: 'w-5' }
                             }"
                         />
 
+                        <!-- Grouped / Ungrouped Toggle (system logs) -->
+                        <div v-if="currentTab === 'all'" class="inline-flex items-center p-0.5 rounded-md border border-slate-200 dark:border-slate-700/60 bg-slate-100 dark:bg-slate-800/80 h-7 shrink-0" role="group" aria-label="Log grouping">
+                            <button type="button" @click="groupLogs = true"
+                                class="px-2 h-6 rounded text-[11px] font-medium transition-colors"
+                                :class="groupLogs ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm font-semibold' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'">
+                                Grouped
+                            </button>
+                            <button type="button" @click="groupLogs = false"
+                                class="px-2 h-6 rounded text-[11px] font-medium transition-colors"
+                                :class="!groupLogs ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm font-semibold' : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'">
+                                Raw
+                            </button>
+                        </div>
+
                         <!-- Toolbar Actions -->
-                        <div class="flex items-center gap-2 ml-1">
-                            <button aria-label="Refresh logs" @click="fetchLogs" class="btn-action h-10" v-tooltip="'Refresh Logs'">
-                                <RefreshCw class="w-4 h-4" :class="{ 'animate-spin': loading }" />
+                        <div class="flex items-center gap-1">
+                            <button aria-label="Refresh logs" @click="fetchLogs" class="btn-action h-7 w-7 !p-0 flex items-center justify-center" v-tooltip="'Refresh Logs'">
+                                <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': loading }" />
                             </button>
                             <button v-if="currentTab !== 'dns'" @click.stop="promptClearLogs"
-                                class="btn-action h-10 hover:!text-red-500 hover:!bg-red-50 dark:hover:!bg-red-900/20"
+                                class="btn-action h-7 w-7 !p-0 flex items-center justify-center hover:!text-red-500 hover:!bg-red-50 dark:hover:!bg-red-900/20"
                                 v-tooltip="'Clear All Logs'">
-                                <Trash2 class="w-4 h-4" />
+                                <Trash2 class="w-3.5 h-3.5" />
                             </button>
                         </div>
                     </div>
@@ -143,15 +165,32 @@
 
                 <!-- Display Info Line -->
                 <div
-                    class="px-2 flex items-center justify-between text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                    <div class="flex items-center gap-2">
+                    class="px-1 flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                    <div class="flex items-center gap-1.5">
                         <Activity class="h-3.5 w-3.5 text-blue-500" />
-                        <span>Showing <b>{{ displayedLogs.length }}</b> of <b>{{ displayTotal }}</b> logs matching current
-                            filters</span>
+                        <span v-if="currentTab === 'all' && groupLogs && groupedLogs.length !== logs.length">
+                            Showing <b>{{ displayedLogs.length }}</b> groups (<b>{{ logs.length }}</b> loaded of <b>{{ displayTotal }}</b>)
+                        </span>
+                        <span v-else>
+                            Showing <b>{{ displayedLogs.length }}</b> of <b>{{ displayTotal }}</b> logs matching current filters
+                        </span>
                     </div>
-                    <div v-if="['tasks', 'dns'].includes(currentTab)" class="flex items-center gap-2">
-                        <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Auto-refresh (5s)</span>
-                        <ToggleSwitch v-model="autoRefresh" />
+                    <div class="flex items-center gap-3">
+                        <button type="button" @click="showChart = !showChart"
+                            class="text-[11px] font-medium text-slate-500 hover:text-slate-900 dark:hover:text-white underline-offset-2 hover:underline">
+                            {{ showChart ? 'Hide chart' : 'Show chart' }}
+                        </button>
+                        <div v-if="['tasks', 'dns'].includes(currentTab)" class="flex items-center gap-1.5">
+                            <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400">Auto-refresh (5s)</span>
+                            <ToggleSwitch v-model="autoRefresh" />
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Compact Volume / Severity Histogram -->
+                <div v-if="showChart && logs.length > 0" class="pt-1 border-t border-slate-100 dark:border-slate-800/70">
+                    <div class="h-[135px] w-full">
+                        <apexchart type="bar" height="100%" :options="logChartOptions" :series="logChartSeries" />
                     </div>
                 </div>
             </div>
@@ -275,7 +314,14 @@
                                     <td class="table-data-cell !px-4 font-mono text-xs !whitespace-normal break-words">
                                         <div class="flex items-start justify-between gap-2">
                                             <div class="min-w-0 flex-1">
-                                                <div class="line-clamp-2 text-slate-800 dark:text-slate-200">{{ log.message }}</div>
+                                                <div class="flex items-start gap-1.5">
+                                                    <div class="line-clamp-2 text-slate-800 dark:text-slate-200 flex-1 min-w-0">{{ log.message }}</div>
+                                                    <span v-if="log._count && log._count > 1"
+                                                        class="shrink-0 px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-700 text-slate-700 dark:text-slate-200 text-[10px] font-bold tabular-nums"
+                                                        :title="`${log._count} occurrences (${formatTime(log._firstTs)} → ${formatTime(log.timestamp)})`">
+                                                        ×{{ log._count }}
+                                                    </span>
+                                                </div>
                                                 <div v-if="log.details" class="mt-1 text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap gap-x-3 gap-y-0.5">
                                                     <span v-for="(val, key) in log.details" :key="key" class="break-all">
                                                         <span class="opacity-70">{{ key }}:</span> <span class="font-medium">{{ val }}</span>
@@ -300,18 +346,30 @@
                 </div>
 
                 <!-- Pagination -->
-                <div v-if="totalPages > 1"
-                    class="flex justify-center items-center gap-2 p-4 border-t border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/30">
-                    <button @click="changePage(page - 1)" :disabled="page <= 1" class="pagination-btn">
-                        Previous
-                    </button>
-                    <div
-                        class="px-4 py-2 bg-slate-900 dark:bg-white rounded-lg text-sm font-medium text-white dark:text-slate-900">
-                        {{ page }} / {{ totalPages }}
+                <div v-if="effectiveTotalPages > 1 || (currentTab === 'all' && groupLogs && groupedLogs.length > 0)"
+                    class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 border-t border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/30 text-[11px] text-slate-500 dark:text-slate-400">
+                    <span class="tabular-nums">
+                        <template v-if="currentTab === 'all' && groupLogs">
+                            Showing <b>{{ groupedPageStart }}–{{ groupedPageEnd }}</b> of <b>{{ groupedLogs.length }}</b> groups
+                            <span class="opacity-70">({{ logs.length }} loaded of {{ total }})</span>
+                        </template>
+                        <template v-else>
+                            Page <b>{{ page }}</b> of <b>{{ effectiveTotalPages }}</b> · <b>{{ total }}</b> logs
+                        </template>
+                    </span>
+                    <div v-if="effectiveTotalPages > 1" class="flex items-center gap-1">
+                        <button @click="changePage(page - 1)" :disabled="page <= 1"
+                            class="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                            Prev
+                        </button>
+                        <span class="h-7 px-2.5 inline-flex items-center rounded-md bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 text-xs font-semibold text-slate-800 dark:text-slate-100 tabular-nums">
+                            {{ page }} / {{ effectiveTotalPages }}
+                        </span>
+                        <button @click="changePage(page + 1)" :disabled="page >= effectiveTotalPages"
+                            class="h-7 px-2.5 rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                            Next
+                        </button>
                     </div>
-                    <button @click="changePage(page + 1)" :disabled="page >= totalPages" class="pagination-btn">
-                        Next
-                    </button>
                 </div>
             </div>
         </template>
@@ -594,9 +652,11 @@ const debounceSearch = () => {
 }
 
 const changePage = (newPage: number) => {
-    if (newPage < 1 || newPage > totalPages.value) return
+    if (newPage < 1 || newPage > effectiveTotalPages.value) return
     page.value = newPage
-    fetchLogs()
+    if (!(currentTab.value === 'all' && groupLogs.value)) {
+        fetchLogs()
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
@@ -611,9 +671,10 @@ const fetchLogs = async () => {
             endpoint = '/analytics/dns/logs'
         }
 
+        const isGroupedSystem = currentTab.value === 'all' && groupLogs.value
         const params: any = {
-            limit: limit.value,
-            page: page.value
+            limit: isGroupedSystem ? 500 : limit.value,
+            page: isGroupedSystem ? 1 : page.value
         }
 
         if (currentTab.value === 'all') {
@@ -631,7 +692,12 @@ const fetchLogs = async () => {
         logs.value = res.data.items
         total.value = res.data.total
         totalPages.value = res.data.total_pages
-        page.value = res.data.page
+        if (!isGroupedSystem) {
+            page.value = res.data.page
+        } else {
+            const maxP = Math.max(1, Math.ceil(groupedLogs.value.length / limit.value))
+            if (page.value > maxP) page.value = 1
+        }
     } catch (e) {
         notifyError('Failed to fetch logs')
         console.error('Error fetching logs:', e)
@@ -689,9 +755,147 @@ onUnmounted(() => {
 
 // Computed property for filtered logs based on current tab
 // Since API handles filtering, we just return logs
-const displayedLogs = computed(() => logs.value)
+const groupLogs = ref(true)
+const showChart = ref(true)
+
+const groupedLogs = computed(() => {
+    const map = new Map<string, LogRecord & { _count: number; _firstTs: string }>()
+    for (const log of logs.value) {
+        const key = `${log.level || ''}|${log.module || ''}|${log.line || ''}|${log.message || ''}`
+        const existing = map.get(key)
+        if (existing) {
+            existing._count += 1
+            if (log.timestamp < existing._firstTs) existing._firstTs = log.timestamp
+        } else {
+            map.set(key, { ...log, _count: 1, _firstTs: log.timestamp })
+        }
+    }
+    return Array.from(map.values())
+})
+
+const effectiveTotalPages = computed(() =>
+    currentTab.value === 'all' && groupLogs.value
+        ? Math.max(1, Math.ceil(groupedLogs.value.length / limit.value))
+        : totalPages.value
+)
+
+const groupedPageStart = computed(() =>
+    groupedLogs.value.length === 0 ? 0 : (page.value - 1) * limit.value + 1
+)
+const groupedPageEnd = computed(() =>
+    Math.min(page.value * limit.value, groupedLogs.value.length)
+)
+
+const displayedLogs = computed(() => {
+    if (currentTab.value === 'all' && groupLogs.value) {
+        const start = (page.value - 1) * limit.value
+        return groupedLogs.value.slice(start, start + limit.value)
+    }
+    return logs.value
+})
 
 const displayTotal = computed(() => total.value)
+
+watch(groupLogs, () => {
+    page.value = 1
+    if (currentTab.value === 'all') fetchLogs()
+})
+
+// Compact log volume / severity histogram derived from loaded rows
+const logChartBuckets = computed(() => {
+    const buckets = new Map<string, { label: string; a: number; b: number; c: number }>()
+    const ordered = [...logs.value].reverse()
+    for (const log of ordered) {
+        const dt = new Date(log.timestamp)
+        const label = Number.isNaN(dt.getTime())
+            ? String(log.timestamp).slice(11, 16)
+            : `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
+        let bucket = buckets.get(label)
+        if (!bucket) {
+            bucket = { label, a: 0, b: 0, c: 0 }
+            buckets.set(label, bucket)
+        }
+        if (currentTab.value === 'dns') {
+            if (log.is_blocked) bucket.a += 1
+            else bucket.c += 1
+        } else if (currentTab.value === 'tasks') {
+            bucket.c += 1
+        } else {
+            const lvl = (log.level || '').toUpperCase()
+            if (lvl === 'ERROR' || lvl === 'CRITICAL') bucket.a += 1
+            else if (lvl === 'WARNING') bucket.b += 1
+            else bucket.c += 1
+        }
+    }
+    return Array.from(buckets.values())
+})
+
+const logChartSeries = computed(() => {
+    const bs = logChartBuckets.value
+    if (currentTab.value === 'dns') {
+        return [
+            { name: 'Allowed', data: bs.map(b => b.c) },
+            { name: 'Blocked', data: bs.map(b => b.a) }
+        ]
+    }
+    if (currentTab.value === 'tasks') {
+        return [{ name: 'Tasks', data: bs.map(b => b.c) }]
+    }
+    return [
+        { name: 'Error/Critical', data: bs.map(b => b.a) },
+        { name: 'Warning', data: bs.map(b => b.b) },
+        { name: 'Info/Debug', data: bs.map(b => b.c) }
+    ]
+})
+
+const logChartOptions = computed(() => ({
+    chart: {
+        id: 'logs-histogram',
+        stacked: true,
+        toolbar: { show: false },
+        background: 'transparent',
+        fontFamily: 'inherit',
+        sparkline: { enabled: false },
+        animations: { enabled: false }
+    },
+    colors: currentTab.value === 'dns'
+        ? ['#10b981', '#ef4444']
+        : currentTab.value === 'tasks'
+            ? ['#3b82f6']
+            : ['#ef4444', '#f59e0b', '#64748b'],
+    plotOptions: {
+        bar: { columnWidth: '60%', borderRadius: 2 }
+    },
+    dataLabels: { enabled: false },
+    legend: {
+        show: true,
+        position: 'top',
+        horizontalAlign: 'right',
+        fontSize: '10px',
+        markers: { size: 5 }
+    },
+    xaxis: {
+        categories: logChartBuckets.value.map(b => b.label),
+        labels: { style: { fontSize: '9px', colors: '#94a3b8' } },
+        axisBorder: { show: false },
+        axisTicks: { show: false }
+    },
+    yaxis: {
+        tickAmount: 3,
+        labels: {
+            style: { fontSize: '9px', colors: '#94a3b8' },
+            formatter: (v: number) => Math.round(v)
+        }
+    },
+    grid: {
+        borderColor: 'rgba(148, 163, 184, 0.2)',
+        strokeDashArray: 3
+    },
+    tooltip: {
+        shared: true,
+        intersect: false
+    }
+}))
 
 // Auto-refresh watcher
 watch(autoRefresh, (enabled) => {
