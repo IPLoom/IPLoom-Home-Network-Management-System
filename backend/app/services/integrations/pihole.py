@@ -174,10 +174,6 @@ class PiHoleClient(BaseDNSProvider):
                         d_row = conn_dns.execute("SELECT id FROM dns_domains WHERE domain = ?", [domain]).fetchone()
                         if d_row:
                             d_id = d_row[0]
-                            conn_dns.execute(
-                                "UPDATE dns_domains SET last_seen = ?, first_seen = COALESCE(first_seen, ?), is_blocked = ?, etld1 = COALESCE(etld1, ?) WHERE id = ?",
-                                [ts, ts, is_blocked, etld1, d_id],
-                            )
                         else:
                             conn_dns.execute(
                                 "INSERT INTO dns_domains (domain, category, is_blocked, first_seen, last_seen, etld1, subdomain_depth, domain_len) VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",

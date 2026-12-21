@@ -274,25 +274,11 @@ class AdguardClient:
                     dom_len = len(domain)
                     category = classify_domain_category(domain, fallback=(reason or result_reason or None), is_blocked=is_blocked)
                     
-                    # Resolve Domain ID
+                    # Resolve Domain ID (avoid UPDATE on FK-referenced dns_domains rows — DuckDB treats UPDATE as DELETE+INSERT)
                     if domain not in domain_cache:
-                        d_row = conn_dns.execute("SELECT id, first_seen, etld1 FROM dns_domains WHERE domain = ?", [domain]).fetchone()
+                        d_row = conn_dns.execute("SELECT id FROM dns_domains WHERE domain = ?", [domain]).fetchone()
                         if d_row:
                             d_id = d_row[0]
-                            conn_dns.execute(
-                                """
-                                UPDATE dns_domains
-                                SET last_seen = ?,
-                                    first_seen = COALESCE(first_seen, ?),
-                                    is_blocked = ?,
-                                    etld1 = COALESCE(etld1, ?),
-                                    subdomain_depth = ?,
-                                    domain_len = ?,
-                                    category = ?
-                                WHERE id = ?
-                                """,
-                                [ts, ts, is_blocked, etld1, sub_depth, dom_len, category, d_id],
-                            )
                         else:
                             conn_dns.execute(
                                 """
@@ -441,6 +427,19 @@ class AdguardClient:
                 logger.error(f"Error updating main DB stats: {e}")
 
             duration = int((time.time() - start_time) * 1000)
+            if not locals().get("dns_write_ok", False):
+                logger.warning("Adguard sync finished with DNS DB write error; cursor not advanced.")
+                log_task_event(
+                    task_type="adguard_sync",
+                    event_type="failed",
+                    message="AdGuard sync failed during DNS DB write; cursor not advanced.",
+                    target="adguard",
+                    duration_ms=duration,
+                    details={"query_count": total_queries},
+                    level="ERROR",
+                )
+                return False
+
             logger.info("Adguard sync completed successfully")
             
             log_task_event(
