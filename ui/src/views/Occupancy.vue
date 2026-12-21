@@ -58,6 +58,38 @@
                 <span class="ml-1 font-mono">{{ ipam.conflicts.map(c => c.ip).join(', ') }}</span>
             </div>
             <span class="text-[11px] opacity-80">Multiple MAC addresses seen on the same IP</span>
+            <div class="w-full space-y-2 mt-1">
+                <div v-for="c in ipam.conflicts" :key="c.ip" class="rounded-md border border-red-500/20 p-2">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-mono font-semibold">{{ c.ip }}</span>
+                        <span class="px-1.5 py-0.5 rounded text-[10px] uppercase font-semibold" :class="sevClass[c.severity]">{{ c.severity }}</span>
+                        <span class="text-[11px] opacity-80">{{ c.record_count }} records · {{ c.online_count }} online</span>
+                    </div>
+                    <p class="mt-1 text-[11px]">{{ c.diagnosis }}</p>
+                    <div class="mt-2 overflow-x-auto">
+                        <table class="w-full text-[11px] text-left">
+                            <thead class="opacity-70">
+                                <tr><th class="pr-3">Device</th><th class="pr-3">MAC</th><th class="pr-3">Vendor</th><th class="pr-3">IP type</th><th class="pr-3">Status</th><th class="pr-3">Last seen</th><th>Seen by</th></tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="d in c.devices" :key="d.id">
+                                    <td class="pr-3 font-medium">{{ d.name }}</td>
+                                    <td class="pr-3 font-mono">{{ d.mac }}<span v-if="d.mac_randomized" class="ml-1 opacity-70" title="Locally-administered bit set: private/randomized MAC">(private)</span></td>
+                                    <td class="pr-3">{{ d.vendor || '—' }}</td>
+                                    <td class="pr-3">{{ d.ip_type }}</td>
+                                    <td class="pr-3">{{ d.status }}</td>
+                                    <td class="pr-3" :title="d.last_seen">{{ ago(d.seconds_since_seen) }}</td>
+                                    <td>{{ d.sources.map(s => `${s.source} (${s.status}, ${ago(s.last_seen ? Math.max(0, Math.round((Date.now() - new Date(s.last_seen)) / 1000)) : null)})`).join(', ') || '—' }}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="mt-2 text-[11px]">
+                        <strong>What to do:</strong>
+                        <ul class="list-disc ml-4 mt-0.5 space-y-0.5"><li v-for="a in c.actions" :key="a">{{ a }}</li></ul>
+                    </div>
+                </div>
+            </div>
         </div>
 
         <!-- Summary Stats -->
@@ -293,6 +325,8 @@ const loading = ref(false)
 const fetchError = ref('')
 const showSuccess = ref(false)
 const ipam = ref({ reserved: [], conflicts: [], dhcp_pool: { start: null, end: null } })
+const sevClass = { critical: 'bg-red-500/20 text-red-700 dark:text-red-300', low: 'bg-amber-500/20 text-amber-700 dark:text-amber-300', info: 'bg-slate-500/20 text-slate-600 dark:text-slate-300' }
+const ago = (s) => s == null ? 'never' : s < 90 ? `${s}s ago` : s < 5400 ? `${Math.round(s / 60)}m ago` : s < 129600 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`
 const refreshIcon = computed(() => showSuccess.value ? CheckCircle : RefreshCw)
 
 const fetchOccupancy = async () => {
