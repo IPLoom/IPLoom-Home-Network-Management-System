@@ -181,8 +181,6 @@ def list_profiles():
 
 @router.put("/profiles")
 def upsert_profile(body: ProfileIn):
-    if body.auth_type == "password" and not body.password:
-        raise HTTPException(status_code=400, detail="Password required for password auth.")
     conn = get_connection()
     try:
         if body.auth_type == "key":
@@ -191,7 +189,15 @@ def upsert_profile(body: ProfileIn):
         existing = conn.execute(
             "SELECT id, password_enc FROM ssh_profiles WHERE ip = ? AND port = ?", [body.ip, body.port]
         ).fetchone()
-        pw_enc = encrypt(body.password) if body.auth_type == "password" else None
+        if body.auth_type == "password":
+            if body.password:
+                pw_enc = encrypt(body.password)
+            elif existing and existing[1]:
+                pw_enc = existing[1]
+            else:
+                raise HTTPException(status_code=400, detail="Password required for password auth.")
+        else:
+            pw_enc = None
         if existing:
             conn.execute(
                 "UPDATE ssh_profiles SET username = ?, auth_type = ?, password_enc = ?, key_id = ? WHERE id = ?",
@@ -206,7 +212,7 @@ def upsert_profile(body: ProfileIn):
                 [profile_id, body.ip, body.port, body.username, body.auth_type, pw_enc,
                  body.key_id if body.auth_type == "key" else None],
             )
-        commit()
+        commit(conn)
     finally:
         conn.close()
     return {"id": profile_id}
