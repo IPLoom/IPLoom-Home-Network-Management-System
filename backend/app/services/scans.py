@@ -10,7 +10,7 @@ from datetime import datetime, timezone, timedelta
 from app.core.date_utils import now as utc_now
 from typing import List, Dict, Any, Optional
 from .scanners import ARPScanner, PingScanner, MDNSScanner, AuditScanner, HTTPFingerprinter
-from app.core.db import get_connection
+from app.core.db import commit, get_connection
 from app.core.config import get_settings
 from app.core.task_logger import log_task_event
 import time
@@ -224,7 +224,7 @@ async def scan_device(device_id: str, ip: str) -> List[Dict[str, Any]]:
                     "INSERT INTO device_ports (device_id, port, protocol, service, last_seen, banner) VALUES (?, ?, ?, ?, ?, ?)",
                     [device_id, p["port"], p["protocol"], p["service"], utc_now(), p.get("version", "")]
                 )
-            conn.commit()
+            commit(conn)
             return is_trusted, opened_ports, closed_ports
         finally:
             conn.close()
@@ -285,7 +285,7 @@ async def run_scan_job(scan_id: str, target: str, scan_type: str = "arp", option
             try:
                 conn.execute("UPDATE scans SET status = 'running', started_at = ?, error_message = NULL WHERE id = ?", [job_start, scan_id])
                 online = conn.execute("SELECT ip, mac, id FROM devices WHERE status = 'online'").fetchall()
-                conn.commit()
+                commit(conn)
                 return [{"ip": r[0], "mac": r[1], "id": r[2]} for r in online]
             finally:
                 conn.close()
@@ -457,7 +457,7 @@ async def run_scan_job(scan_id: str, target: str, scan_type: str = "arp", option
                         "INSERT INTO scan_results (id, scan_id, ip, mac, hostname, open_ports, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                         [res["result_id"], scan_id, res["ip"], res_mac, res["hostname"], json.dumps(res["ports_list"]), save_now, save_now]
                     )
-                conn.commit()
+                commit(conn)
             finally:
                 conn.close()
         
@@ -478,7 +478,7 @@ async def run_scan_job(scan_id: str, target: str, scan_type: str = "arp", option
 
         # 6. Finalize (Offline status logic — only for subnet-wide scans, not single-host audits)
         def finalize_scan():
-            from app.core.db import commit, get_db_lock
+            from app.core.db import get_db_lock
             from app.services.devices import recalculate_device_status
             with get_db_lock():
                 conn = get_connection()
@@ -540,7 +540,7 @@ async def run_scan_job(scan_id: str, target: str, scan_type: str = "arp", option
             conn = get_connection()
             try:
                 conn.execute("UPDATE scans SET status = 'failed', finished_at = ?, error_message = ? WHERE id = ?", [utc_now(), str(e), scan_id])
-                conn.commit()
+                commit(conn)
             finally:
                 conn.close()
         await asyncio.to_thread(fail_scan)

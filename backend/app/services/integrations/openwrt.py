@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlparse
 from app.core.date_utils import now as utc_now, parse_iso_utc
 from app.core.config import get_settings
-from app.core.db import get_connection
+from app.core.db import commit, get_connection, get_db_lock
 from app.core.task_logger import log_task_event
 import time
 
@@ -323,226 +323,227 @@ class OpenWRTClient:
             traffic_totals = traffic_data["totals"]
             arp_map = self.get_arp_table()
             
-            conn = get_connection()
-            try:
-                updated_count = 0
+            with get_db_lock():
+                conn = get_connection()
+                try:
+                    updated_count = 0
                 
-                # 1. Build a map of current DHCP leases
-                dhcp_map = {} # mac -> lease
-                for l in leases:
-                    if l.get("mac"):
-                        dhcp_map[l["mac"].lower()] = l
+                    # 1. Build a map of current DHCP leases
+                    dhcp_map = {} # mac -> lease
+                    for l in leases:
+                        if l.get("mac"):
+                            dhcp_map[l["mac"].lower()] = l
 
-                # Add ARP entries to our DHCP map for static devices
-                for ip, mac in arp_map.items():
-                    mac_lower = mac.lower()
-                    if mac_lower not in dhcp_map:
-                        dhcp_map[mac_lower] = {
-                            "ip": ip,
-                            "mac": mac_lower,
-                            "hostname": None,
-                            "expires": 0
-                        }
+                    # Add ARP entries to our DHCP map for static devices
+                    for ip, mac in arp_map.items():
+                        mac_lower = mac.lower()
+                        if mac_lower not in dhcp_map:
+                            dhcp_map[mac_lower] = {
+                                "ip": ip,
+                                "mac": mac_lower,
+                                "hostname": None,
+                                "expires": 0
+                            }
 
-                # 2. Get set of ALL MACs involved (Traffic + DHCP + Wireless)
-                all_macs = set(dhcp_map.keys())
-                all_macs.update(traffic_totals.keys())
-                all_macs.update(wireless_assoc.keys())
+                    # 2. Get set of ALL MACs involved (Traffic + DHCP + Wireless)
+                    all_macs = set(dhcp_map.keys())
+                    all_macs.update(traffic_totals.keys())
+                    all_macs.update(wireless_assoc.keys())
 
-                # Resolve OpenWrt router's device_id for wireless upstream auto-hubbing
-                router_device_id = None
-                router_host = (urlparse(self.base_url).hostname or "").strip()
-                if router_host:
-                    r_row = conn.execute(
-                        "SELECT id FROM devices WHERE ip = ? OR LOWER(name) = ? OR LOWER(display_name) = ? LIMIT 1",
-                        [router_host, router_host.lower(), router_host.lower()],
-                    ).fetchone()
-                    if r_row:
-                        router_device_id = r_row[0]
-                if not router_device_id:
-                    gw_row = conn.execute(
-                        "SELECT id FROM devices WHERE ip LIKE '%.1' ORDER BY ip LIMIT 1"
-                    ).fetchone()
-                    if gw_row:
-                        router_device_id = gw_row[0]
+                    # Resolve OpenWrt router's device_id for wireless upstream auto-hubbing
+                    router_device_id = None
+                    router_host = (urlparse(self.base_url).hostname or "").strip()
+                    if router_host:
+                        r_row = conn.execute(
+                            "SELECT id FROM devices WHERE ip = ? OR LOWER(name) = ? OR LOWER(display_name) = ? LIMIT 1",
+                            [router_host, router_host.lower(), router_host.lower()],
+                        ).fetchone()
+                        if r_row:
+                            router_device_id = r_row[0]
+                    if not router_device_id:
+                        gw_row = conn.execute(
+                            "SELECT id FROM devices WHERE ip LIKE '%.1' ORDER BY ip LIMIT 1"
+                        ).fetchone()
+                        if gw_row:
+                            router_device_id = gw_row[0]
 
-                # Pre-fetch devices actively claimed by Deco (within 45-minute freshness TTL)
-                deco_cutoff = utc_now().replace(tzinfo=None) - timedelta(minutes=45)
-                fresh_deco_ids = {
-                    r[0]
-                    for r in conn.execute(
-                        """
-                        SELECT device_id FROM device_discovery_sources
-                        WHERE source = 'deco' AND status = 'online' AND last_seen >= ?
-                        """,
-                        [deco_cutoff],
-                    ).fetchall()
-                }
+                    # Pre-fetch devices actively claimed by Deco (within 45-minute freshness TTL)
+                    deco_cutoff = utc_now().replace(tzinfo=None) - timedelta(minutes=45)
+                    fresh_deco_ids = {
+                        r[0]
+                        for r in conn.execute(
+                            """
+                            SELECT device_id FROM device_discovery_sources
+                            WHERE source = 'deco' AND status = 'online' AND last_seen >= ?
+                            """,
+                            [deco_cutoff],
+                        ).fetchall()
+                    }
 
-                from app.services.devices import recalculate_device_status, set_device_upstream
+                    from app.services.devices import recalculate_device_status, set_device_upstream
 
-                for mac in all_macs:
-                    mac = mac.lower()
-                    lease = dhcp_map.get(mac)
+                    for mac in all_macs:
+                        mac = mac.lower()
+                        lease = dhcp_map.get(mac)
                     
-                    t_delta = traffic_deltas.get(mac, {"down": 0, "up": 0})
-                    t_total = traffic_totals.get(mac, {"down": 0, "up": 0})
+                        t_delta = traffic_deltas.get(mac, {"down": 0, "up": 0})
+                        t_total = traffic_totals.get(mac, {"down": 0, "up": 0})
                     
-                    # Skip if no useful data (no lease, no traffic, and not wirelessly associated)
-                    if not lease and t_total["down"] == 0 and t_total["up"] == 0 and mac not in wireless_assoc:
-                        continue
+                        # Skip if no useful data (no lease, no traffic, and not wirelessly associated)
+                        if not lease and t_total["down"] == 0 and t_total["up"] == 0 and mac not in wireless_assoc:
+                            continue
 
-                    row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE LOWER(mac) = ?", [mac]).fetchone()
-                    if not row:
-                        row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE id = ?", [mac]).fetchone()
+                        row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE LOWER(mac) = ?", [mac]).fetchone()
+                        if not row:
+                            row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE id = ?", [mac]).fetchone()
                     
-                    # Fallback: only match by IP if the existing device has no MAC (prevents DHCP reuse hijacking)
-                    if not row and lease and lease.get("ip"):
-                        row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE ip = ? AND (mac IS NULL OR TRIM(mac) = '')", [lease["ip"]]).fetchone()
+                        # Fallback: only match by IP if the existing device has no MAC (prevents DHCP reuse hijacking)
+                        if not row and lease and lease.get("ip"):
+                            row = conn.execute("SELECT id, name, display_name, icon, attributes, ip, ip_type, mac FROM devices WHERE ip = ? AND (mac IS NULL OR TRIM(mac) = '')", [lease["ip"]]).fetchone()
 
-                    if not row:
-                        continue
+                        if not row:
+                            continue
                     
-                    target_id = row[0]
-                    existing_name = row[1]
-                    existing_icon = row[3]
-                    try:
-                        attrs = json.loads(row[4]) if row[4] else {}
-                    except:
-                        attrs = {}
-                    existing_ip = row[5]
-                    existing_ip_type = row[6]
-                    existing_mac = row[7]
+                        target_id = row[0]
+                        existing_name = row[1]
+                        existing_icon = row[3]
+                        try:
+                            attrs = json.loads(row[4]) if row[4] else {}
+                        except:
+                            attrs = {}
+                        existing_ip = row[5]
+                        existing_ip_type = row[6]
+                        existing_mac = row[7]
 
-                    # Determine IP and IP Type
-                    if mac in static_leases:
-                        ip_type = "reserved"
-                        ip = lease["ip"] if lease else static_leases[mac]["ip"]
-                        hostname = static_leases[mac].get("name") or (lease["hostname"] if lease else None)
-                    elif lease and lease.get("expires", 0) > 0:
-                        ip = lease["ip"]
-                        ip_type = "dynamic"
-                        hostname = lease["hostname"] if lease["hostname"] and lease["hostname"] != "*" else None
-                        attrs["dhcp_expires"] = lease["expires"]
-                        if hostname: attrs["dhcp_hostname"] = hostname
-                    else:
-                        # Static / No Lease - use existing DB info if it's already set to a valid state
-                        ip = lease["ip"] if lease else existing_ip
-                        ip_type = existing_ip_type if existing_ip_type in ("static", "dynamic", "reserved") else "static"
-                        hostname = lease["hostname"] if lease else None
+                        # Determine IP and IP Type
+                        if mac in static_leases:
+                            ip_type = "reserved"
+                            ip = lease["ip"] if lease else static_leases[mac]["ip"]
+                            hostname = static_leases[mac].get("name") or (lease["hostname"] if lease else None)
+                        elif lease and lease.get("expires", 0) > 0:
+                            ip = lease["ip"]
+                            ip_type = "dynamic"
+                            hostname = lease["hostname"] if lease["hostname"] and lease["hostname"] != "*" else None
+                            attrs["dhcp_expires"] = lease["expires"]
+                            if hostname: attrs["dhcp_hostname"] = hostname
+                        else:
+                            # Static / No Lease - use existing DB info if it's already set to a valid state
+                            ip = lease["ip"] if lease else existing_ip
+                            ip_type = existing_ip_type if existing_ip_type in ("static", "dynamic", "reserved") else "static"
+                            hostname = lease["hostname"] if lease else None
 
-                    # Use lease hostname if available
-                    name = existing_name or hostname or f"Device-{mac[-5:]}"
+                        # Use lease hostname if available
+                        name = existing_name or hostname or f"Device-{mac[-5:]}"
                     
-                    attrs["last_sync"] = "openwrt"
+                        attrs["last_sync"] = "openwrt"
                     
-                    # Add Wireless Details
-                    wlan = wireless_assoc.get(mac)
-                    if wlan:
-                        attrs["wlan_rssi"] = wlan["rssi"]
-                        attrs["wlan_band"] = wlan["band"]
-                        attrs["wlan_ssid"] = wlan["ssid"]
-                        attrs["wlan_rx_rate"] = wlan["rx_rate"]
-                        attrs["wlan_tx_rate"] = wlan["tx_rate"]
-                        attrs["connection_type"] = "wireless"
-                    else:
-                        # Clean up active wireless link stats when not associated
-                        attrs.pop("wlan_rssi", None)
-                        attrs.pop("wlan_band", None)
-                        attrs.pop("wlan_ssid", None)
-                        attrs.pop("wlan_rx_rate", None)
-                        attrs.pop("wlan_tx_rate", None)
-                        
-                        # Smart preservation and intrinsic classification fallbacks
-                        existing_conn_type = attrs.get("connection_type")
-                        display_name = row[2] if row else None
-                        
-                        intrinsically_wireless = False
-                        combined_str = f"{mac} {hostname or ''} {name or ''} {display_name or ''}".lower()
-                        wireless_kws = [
-                            "wiz", "bulb", "tasmota", "esphome", "esp32", "esp8266", "shelly", "sonoff",
-                            "smart", "plug", "camera", "phone", "tablet", "mobile", "deco", "motion",
-                            "android", "iphone", "ipad",
-                            "galaxy", "pixel", "oneplus", "xiaomi", "huawei", "television", "smarttv"
-                        ]
-                        if any(kw in combined_str for kw in wireless_kws):
-                            intrinsically_wireless = True
-                            
-                        if existing_conn_type == "wireless" or intrinsically_wireless:
+                        # Add Wireless Details
+                        wlan = wireless_assoc.get(mac)
+                        if wlan:
+                            attrs["wlan_rssi"] = wlan["rssi"]
+                            attrs["wlan_band"] = wlan["band"]
+                            attrs["wlan_ssid"] = wlan["ssid"]
+                            attrs["wlan_rx_rate"] = wlan["rx_rate"]
+                            attrs["wlan_tx_rate"] = wlan["tx_rate"]
                             attrs["connection_type"] = "wireless"
-                        elif lease:
-                            attrs["connection_type"] = "wired"
-                    
-                    # Insert into history (Always record traffic if available)
-                    if t_total["down"] > 0 or t_total["up"] > 0:
-                        import uuid
-                        hist_id = str(uuid.uuid4())
-                        try:
-                            conn.execute("""
-                                INSERT INTO device_traffic_history 
-                                (id, device_id, rx_bytes, tx_bytes, down_rate, up_rate) 
-                                VALUES (?, ?, ?, ?, ?, ?)
-                            """, [hist_id, target_id, t_total["down"], t_total["up"], t_delta["down"], t_delta["up"]])
+                        else:
+                            # Clean up active wireless link stats when not associated
+                            attrs.pop("wlan_rssi", None)
+                            attrs.pop("wlan_band", None)
+                            attrs.pop("wlan_ssid", None)
+                            attrs.pop("wlan_rx_rate", None)
+                            attrs.pop("wlan_tx_rate", None)
+                        
+                            # Smart preservation and intrinsic classification fallbacks
+                            existing_conn_type = attrs.get("connection_type")
+                            display_name = row[2] if row else None
+                        
+                            intrinsically_wireless = False
+                            combined_str = f"{mac} {hostname or ''} {name or ''} {display_name or ''}".lower()
+                            wireless_kws = [
+                                "wiz", "bulb", "tasmota", "esphome", "esp32", "esp8266", "shelly", "sonoff",
+                                "smart", "plug", "camera", "phone", "tablet", "mobile", "deco", "motion",
+                                "android", "iphone", "ipad",
+                                "galaxy", "pixel", "oneplus", "xiaomi", "huawei", "television", "smarttv"
+                            ]
+                            if any(kw in combined_str for kw in wireless_kws):
+                                intrinsically_wireless = True
                             
-                            # Increment Quota Usage if defined
-                            delta_total = t_delta["down"] + t_delta["up"]
-                            if delta_total > 0:
+                            if existing_conn_type == "wireless" or intrinsically_wireless:
+                                attrs["connection_type"] = "wireless"
+                            elif lease:
+                                attrs["connection_type"] = "wired"
+                    
+                        # Insert into history (Always record traffic if available)
+                        if t_total["down"] > 0 or t_total["up"] > 0:
+                            import uuid
+                            hist_id = str(uuid.uuid4())
+                            try:
                                 conn.execute("""
-                                    UPDATE device_quotas 
-                                    SET current_usage = current_usage + ? 
-                                    WHERE device_id = ? AND enabled = TRUE
-                                """, [delta_total, target_id])
-                        except Exception as e:
-                             logger.error(f"Failed to insert traffic history or update quota for {mac}: {e}")
+                                    INSERT INTO device_traffic_history 
+                                    (id, device_id, rx_bytes, tx_bytes, down_rate, up_rate) 
+                                    VALUES (?, ?, ?, ?, ?, ?)
+                                """, [hist_id, target_id, t_total["down"], t_total["up"], t_delta["down"], t_delta["up"]])
+                            
+                                # Increment Quota Usage if defined
+                                delta_total = t_delta["down"] + t_delta["up"]
+                                if delta_total > 0:
+                                    conn.execute("""
+                                        UPDATE device_quotas 
+                                        SET current_usage = current_usage + ? 
+                                        WHERE device_id = ? AND enabled = TRUE
+                                    """, [delta_total, target_id])
+                            except Exception as e:
+                                 logger.error(f"Failed to insert traffic history or update quota for {mac}: {e}")
 
-                    # Update Device Table
-                    if row:
-                        from app.services.devices import choose_preferred_ip
-                        safe_ip = choose_preferred_ip(existing_ip, ip)
-                        try:
-                             conn.execute("""
-                                UPDATE devices SET
-                                    mac = COALESCE(mac, ?),
-                                    ip = COALESCE(?, ip),
-                                    ip_type = ?
-                                WHERE id = ?
-                            """, [mac, safe_ip, ip_type, target_id])
+                        # Update Device Table
+                        if row:
+                            from app.services.devices import choose_preferred_ip
+                            safe_ip = choose_preferred_ip(existing_ip, ip)
+                            try:
+                                 conn.execute("""
+                                    UPDATE devices SET
+                                        mac = COALESCE(mac, ?),
+                                        ip = COALESCE(?, ip),
+                                        ip_type = ?
+                                    WHERE id = ?
+                                """, [mac, safe_ip, ip_type, target_id])
                              
-                             conn.execute("""
-                                 INSERT OR REPLACE INTO device_discovery_sources (device_id, source, last_seen, status, attributes)
-                                 VALUES (?, 'openwrt', ?, 'online', ?)
-                             """, [target_id, utc_now(), json.dumps(attrs)])
+                                 conn.execute("""
+                                     INSERT OR REPLACE INTO device_discovery_sources (device_id, source, last_seen, status, attributes)
+                                     VALUES (?, 'openwrt', ?, 'online', ?)
+                                 """, [target_id, utc_now(), json.dumps(attrs)])
 
-                             if wlan and router_device_id and target_id not in fresh_deco_ids:
-                                 wlan_band = wlan.get("band")
-                                 if wlan_band == "Unknown":
-                                     wlan_band = None
-                                 wlan_rssi = wlan.get("rssi")
-                                 try:
-                                     wlan_rssi = int(wlan_rssi) if wlan_rssi is not None else None
-                                 except (ValueError, TypeError):
-                                     wlan_rssi = None
-                                 set_device_upstream(
-                                     conn,
-                                     target_id,
-                                     router_device_id,
-                                     connection_type="wireless",
-                                     band=wlan_band,
-                                     rssi=wlan_rssi,
-                                     source="openwrt",
-                                 )
+                                 if wlan and router_device_id and target_id not in fresh_deco_ids:
+                                     wlan_band = wlan.get("band")
+                                     if wlan_band == "Unknown":
+                                         wlan_band = None
+                                     wlan_rssi = wlan.get("rssi")
+                                     try:
+                                         wlan_rssi = int(wlan_rssi) if wlan_rssi is not None else None
+                                     except (ValueError, TypeError):
+                                         wlan_rssi = None
+                                     set_device_upstream(
+                                         conn,
+                                         target_id,
+                                         router_device_id,
+                                         connection_type="wireless",
+                                         band=wlan_band,
+                                         rssi=wlan_rssi,
+                                         source="openwrt",
+                                     )
                              
-                             recalculate_device_status(conn, target_id)
+                                 recalculate_device_status(conn, target_id)
                              
-                             updated_count += 1
-                        except Exception as e:
-                            logger.error(f"Failed to update device {mac}: {e}")
+                                 updated_count += 1
+                            except Exception as e:
+                                logger.error(f"Failed to update device {mac}: {e}")
                 
-                conn.commit()
-                logger.info(f"OpenWRT Sync complete: {updated_count} devices processed.")
+                    commit(conn)
+                    logger.info(f"OpenWRT Sync complete: {updated_count} devices processed.")
                 
-            finally:
-                conn.close()
+                finally:
+                    conn.close()
             
             # Update last_sync and last_run in DB
             try:
@@ -555,7 +556,6 @@ class OpenWRTClient:
                         current_config["last_sync"] = utc_now().isoformat()
                         current_config["last_run"] = utc_now().isoformat()
                         conn_main.execute("UPDATE integrations SET config = ? WHERE name = 'openwrt'", [json.dumps(current_config)])
-                        from app.core.db import commit
                         commit(conn_main)
                 finally:
                     conn_main.close()

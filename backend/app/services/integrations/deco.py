@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import padding as crypto_padding
 from cryptography.hazmat.primitives import padding as symmetric_padding
 from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 
-from app.core.db import get_connection, commit
+from app.core.db import commit, get_connection
 from app.core.date_utils import now as utc_now
 from app.core.task_logger import log_task_event
 
@@ -798,7 +798,7 @@ class DecoClient:
                         except Exception as e:
                             logger.error(f"Failed to insert signal history for {mac}: {e}")
 
-                conn.commit()
+                commit(conn)
                 logger.info(
                     f"Deco sync complete: {updated_count} devices updated, "
                     f"{signal_records} signal records, {len(nodes)} nodes"
