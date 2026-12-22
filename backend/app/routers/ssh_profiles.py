@@ -380,9 +380,16 @@ def collect_host_telemetry(device_id: str):
     else:
         creds_payload["key_id"] = key_id
 
+    import paramiko
     from pathlib import Path
     from app.core.config import get_settings
-    username_r, password_r, pkey_r = _resolve_credentials(creds_payload)
+    try:
+        resolved = _resolve_credentials(ip, int(port or 22), creds_payload)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    username_r = resolved["username"]
+    password_r = resolved["password"]
+    pkey_r = resolved["pkey"]
     ssh = paramiko.SSHClient()
     known_hosts = Path(get_settings().db_path).parent / "ssh_known_hosts"
     if known_hosts.exists():
