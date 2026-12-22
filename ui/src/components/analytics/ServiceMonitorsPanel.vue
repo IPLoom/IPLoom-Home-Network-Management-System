@@ -133,7 +133,7 @@
       </div>
 
       <div v-if="monitors.length === 0" class="py-10 text-center text-xs text-slate-400 italic border border-dashed border-slate-200 dark:border-slate-700 rounded-lg">
-        No service monitors configured yet. Add HTTP, TCP, or TLS targets in <router-link to="/settings" class="text-blue-600 dark:text-blue-400 not-italic hover:underline">Settings → General</router-link>.
+        No service monitors configured yet. Add HTTP, TCP, or TLS targets in <router-link to="/settings?tab=monitoring" class="text-blue-600 dark:text-blue-400 not-italic hover:underline">Settings → Discovery &amp; Monitoring</router-link>.
       </div>
       <div v-else class="divide-y divide-slate-100 dark:divide-slate-700/60 border border-slate-200/80 dark:border-slate-700/70 rounded-lg overflow-hidden">
         <div v-for="m in monitors" :key="m.id" class="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs bg-white dark:bg-slate-800/60">

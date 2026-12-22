@@ -83,7 +83,7 @@
                 <apexchart type="line" height="100%" :options="chartOptions" :series="chartSeries" />
             </div>
             <div v-else class="py-10 text-center text-xs text-slate-400 italic border border-dashed border-slate-200 dark:border-slate-700 rounded-lg">
-                Not enough latency samples for this range yet. Configure or trigger a probe in Settings → General.
+                Not enough latency samples for this range yet. Configure or trigger a probe in Settings → Discovery &amp; Monitoring.
             </div>
         </div>
 
@@ -123,7 +123,7 @@
                 />
             </div>
             <div v-else class="py-10 text-center text-xs text-slate-400 italic border border-dashed border-slate-200 dark:border-slate-700 rounded-lg">
-                No speedtests recorded yet. Run one or adjust the schedule in Settings → General.
+                No speedtests recorded yet. Run one or adjust the schedule in Settings → Discovery &amp; Monitoring.
             </div>
         </div>
     </div>
