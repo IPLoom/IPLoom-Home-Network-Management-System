@@ -317,6 +317,7 @@
                 <DnsHealthPanel :time-range="timeRange" />
                 <DnsAnomaliesPanel :time-range="timeRange" />
                 <DnsRootDomainsTable :time-range="timeRange" />
+                <DnsAppUsagePanel :time-range="timeRange" />
             </div>
             <div v-else
                 class="premium-card !p-8 !rounded-lg text-center max-w-2xl mx-auto mt-12">
@@ -574,6 +575,7 @@ import Skeleton from 'primevue/skeleton'
 import DnsHealthPanel from '@/components/analytics/DnsHealthPanel.vue'
 import DnsAnomaliesPanel from '@/components/analytics/DnsAnomaliesPanel.vue'
 import DnsRootDomainsTable from '@/components/analytics/DnsRootDomainsTable.vue'
+import DnsAppUsagePanel from '@/components/analytics/DnsAppUsagePanel.vue'
 import WanHealthPanel from '@/components/analytics/WanHealthPanel.vue'
 import ServiceMonitorsPanel from '@/components/analytics/ServiceMonitorsPanel.vue'
 import HeatmapsTab from '@/components/analytics/HeatmapsTab.vue'

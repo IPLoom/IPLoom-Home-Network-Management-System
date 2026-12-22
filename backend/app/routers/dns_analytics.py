@@ -316,6 +316,29 @@ def get_root_domains(
         conn.close()
 
 
+@router.get("/apps")
+def get_dns_apps_endpoint(
+    time_range: str = Query("7d", alias="range"),
+    device_id: Optional[str] = Query(default=None),
+    group_id: Optional[str] = Query(default=None),
+    limit: int = Query(12, ge=1, le=30),
+    tz_offset: int = Query(0, ge=-840, le=840),
+):
+    """Aggregate dns_logs into friendly app buckets with 5-min active-window estimates."""
+    from app.routers.analytics import get_date_range
+    from app.services.dns_apps import get_dns_app_usage
+
+    start_dt, end_dt, *_ = get_date_range(time_range)
+    return get_dns_app_usage(
+        start_dt=start_dt,
+        end_dt=end_dt,
+        device_id=device_id,
+        group_id=group_id,
+        limit=limit,
+        tz_offset=tz_offset,
+    )
+
+
 @router.get("/anomalies")
 def get_dns_anomalies(range: str = "24h"):
     """Detect high-signal DNS anomalies: NXDOMAIN/DGA spikes, tunneling, beaconing, DoH bypass, volume spikes."""
