@@ -1671,6 +1671,7 @@ const undoManualOverride = async () => {
 }
 
 const fetchAccessStatus = async () => {
+  if (!route.params.id) return
   try {
     const res = await api.get(`/devices/${route.params.id}/access-status`)
     const data = res.data
@@ -2173,18 +2174,23 @@ const saveChanges = async () => {
 
 let pollInterval = null
 
+let isUnmounted = false
+
 onMounted(async () => {
   systemStore.fetchConstants()
   await fetchDevice()
+  if (isUnmounted || !route.params.id) return
   fetchHistory()
   fetchUpstreamHistory()
   fetchDeviceDns()
   fetchAccessStatus()
   await fetchSignalHistory()
   await fetchAllDevices()
+  if (isUnmounted) return
 
   // Start status polling
   pollInterval = setInterval(async () => {
+    if (isUnmounted || !route.params.id) return
     // Only refresh if the user hasn't made unsaved changes to avoid overwriting their work
     if (!isSaving.value && !isChanged.value) {
       await fetchDevice()
@@ -2207,6 +2213,7 @@ watch(() => route.params.id, async (newId, oldId) => {
 })
 
 onUnmounted(() => {
+  isUnmounted = true
   if (pollInterval) clearInterval(pollInterval)
 })
 
