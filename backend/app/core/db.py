@@ -681,6 +681,12 @@ def migrate_db(conn: duckdb.DuckDBPyConnection) -> None:
             time_hhmm TEXT NOT NULL, days TEXT NOT NULL, enabled BOOLEAN NOT NULL DEFAULT TRUE,
             last_run_at TIMESTAMP, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )""",
+        """CREATE TABLE IF NOT EXISTS api_keys (
+            id TEXT PRIMARY KEY, name TEXT NOT NULL, prefix TEXT NOT NULL,
+            key_hash TEXT NOT NULL, scopes TEXT NOT NULL DEFAULT '["read"]',
+            created_by TEXT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            expires_at TIMESTAMP, last_used_at TIMESTAMP, is_active BOOLEAN NOT NULL DEFAULT TRUE
+        )""",
     ):
         try:
             conn.execute(ddl)

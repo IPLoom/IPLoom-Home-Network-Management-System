@@ -26,6 +26,8 @@ from app.routers.groups import router as groups_router
 from app.routers.monitors import router as monitors_router
 from app.routers.system import router as system_router
 from app.routers.assets import router as assets_router
+from app.routers.api_keys import router as api_keys_router
+from app.mcp.server import create_mcp_asgi_app
 
 
 from app.core.logging import setup_logging
@@ -80,7 +82,8 @@ async def lifespan(_app: FastAPI):
         logger.info("Skipping background network discovery: Subnets already configured.")
 
     try:
-        yield
+        async with _mcp_inner_app.router.lifespan_context(_mcp_inner_app):
+            yield
     finally:
         logger.info("FastAPI shutdown event: stopping background tasks and checkpointing DB...")
         for task in _background_tasks:
@@ -217,6 +220,10 @@ app.include_router(alerts_router, prefix="/api/v1/alerts", tags=["alerts"], depe
 app.include_router(wan_router, prefix="/api/v1/wan", tags=["wan"], dependencies=[Depends(get_current_user)])
 app.include_router(groups_router, prefix="/api/v1/groups", tags=["groups"], dependencies=[Depends(get_current_user)])
 app.include_router(monitors_router, prefix="/api/v1/monitors", tags=["monitors"], dependencies=[Depends(get_current_user)])
+app.include_router(api_keys_router, prefix="/api/v1/api-keys", tags=["api-keys"], dependencies=[Depends(get_current_user)])
+
+_mcp_asgi_app, _mcp_inner_app = create_mcp_asgi_app()
+app.mount("/mcp", _mcp_asgi_app)
 
 from app.routers.logs import router as logs_router
 app.include_router(logs_router, prefix="/api/v1/logs", tags=["logs"], dependencies=[Depends(get_current_user)])

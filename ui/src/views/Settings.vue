@@ -903,6 +903,9 @@
         <!-- ==================== ALERTS ==================== -->
         <AlertsTab v-if="activeSection === 'alerts'" />
 
+        <!-- ==================== MCP & API KEYS ==================== -->
+        <McpTab v-if="activeSection === 'mcp'" />
+
         <!-- ==================== STORAGE & MAINTENANCE ==================== -->
         <template v-if="activeSection === 'storage'">
           <!-- Data Retention -->
@@ -1244,13 +1247,13 @@ import { getIcon as getIconComponent } from '@/utils/icons'
 import {
   Save, RotateCcw, Trash2, AlertTriangle, Loader2, Plus, Fingerprint, Pencil, Trash, X, Check,
   Search, ShieldCheck, Tag, Layout, ChevronDown, Download, Upload, Database, Wifi, Cloud,
-  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff, Globe, ExternalLink, Radar
+  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff, Globe, ExternalLink, Radar, Plug
 } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
 
-const validSections = ['general', 'monitoring', 'integrations', 'alerts', 'lookup', 'assets', 'storage']
+const validSections = ['general', 'monitoring', 'integrations', 'alerts', 'mcp', 'lookup', 'assets', 'storage']
 const validProviders = ['mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale']
 
 const activeSection = ref(validSections.includes(route.query.tab) ? route.query.tab : 'general')
@@ -1277,6 +1280,7 @@ const settingsSections = [
   { id: 'monitoring', label: 'Discovery & Monitoring', icon: Radar },
   { id: 'integrations', label: 'Integrations', icon: Blocks },
   { id: 'alerts', label: 'Alert Channels', icon: Radio },
+  { id: 'mcp', label: 'MCP & API Keys', icon: Plug },
   { id: 'lookup', label: 'Port Lookup', icon: Fingerprint },
   { id: 'assets', label: 'Assets', icon: Tag },
   { id: 'storage', label: 'Storage & Data', icon: HardDrive }
@@ -1386,6 +1390,7 @@ import { formatDate } from '@/utils/date'
 import AssetsTab from '@/components/settings/AssetsTab.vue'
 import LookupRulesTab from '@/components/settings/LookupRulesTab.vue'
 import AlertsTab from '@/components/settings/AlertsTab.vue'
+import McpTab from '@/components/settings/McpTab.vue'
 import OffsiteBackupCard from '@/components/settings/OffsiteBackupCard.vue'
 import IntegrationSetupGuide from '@/components/integrations/IntegrationSetupGuide.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
