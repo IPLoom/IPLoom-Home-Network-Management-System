@@ -271,6 +271,7 @@ def get_category_usage(range: str = "24h"):
 def get_traffic_heatmap(
     time_range: str = Query("24h", alias="range"),
     tz_offset: int = Query(0, ge=-840, le=840),
+    include_baseline: bool = Query(True),
 ):
     """
     Returns aggregated traffic volume by Day of Week and Hour of Day,
@@ -324,7 +325,7 @@ def get_traffic_heatmap(
                     # Add to device list
                     key = (d_idx, h_idx)
                     if key not in bucket_devices: bucket_devices[key] = []
-                    bucket_devices[key].append({"name": device_name, "value": val})
+                    bucket_devices[key].append({"id": r[2], "name": device_name, "value": val})
 
         # Sort and pick top 3 for each bucket
         for (d, h), devices in bucket_devices.items():
@@ -332,6 +333,14 @@ def get_traffic_heatmap(
             devices.sort(key=lambda x: x["value"], reverse=True)
             matrix[d][h]["devices"] = devices[:3]
 
+        hour_avg = [0.0] * 24
+        if include_baseline:
+            for h_idx in range(24):
+                vals = [matrix[d_idx][h_idx]["total"] for d_idx in range(7)]
+                nonzero = [v for v in vals if v > 0]
+                hour_avg[h_idx] = (sum(nonzero) / len(nonzero)) if nonzero else 0.0
+
+        noise_floor = 10 * 1024 * 1024  # 10 MB minimum before flagging spike
         days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
         series = []
         
@@ -339,16 +348,175 @@ def get_traffic_heatmap(
             data_points = []
             for h in range(24):
                 cell = matrix[i][h]
+                val = cell["total"]
+                avg = hour_avg[h]
+                is_anomaly = bool(
+                    include_baseline and avg > 0 and val >= noise_floor and val > 2.0 * avg
+                )
                 data_points.append({
                     "x": f"{h:02d}:00", 
-                    "y": cell["total"],
-                    "top": cell["devices"] # Pass top devices to frontend
+                    "y": val,
+                    "top": cell["devices"],
+                    "baseline": round(avg) if include_baseline else None,
+                    "ratio": round(val / avg, 1) if (include_baseline and avg > 0) else None,
+                    "anomaly": is_anomaly,
                 })
             series.append({"name": day, "data": data_points})
             
         return series
     finally:
         conn.close()
+
+
+@router.get("/status/heatmap")
+def get_status_flap_heatmap(
+    time_range: str = Query("7d", alias="range"),
+    tz_offset: int = Query(0, ge=-840, le=840),
+):
+    """Day-of-week x hour-of-day offline transition (flap) heatmap from device_status_history."""
+    conn = get_connection()
+    try:
+        start_time, end_time, _, _ = get_date_range(time_range)
+        rows = conn.execute(
+            """
+            SELECT
+                extract('isodow' FROM (h.changed_at + (CAST(? AS INTEGER) * INTERVAL '1 minute'))) AS dow,
+                extract('hour' FROM (h.changed_at + (CAST(? AS INTEGER) * INTERVAL '1 minute'))) AS hr,
+                h.device_id,
+                d.name,
+                d.display_name,
+                COUNT(*) AS cnt
+            FROM device_status_history h
+            LEFT JOIN devices d ON h.device_id = d.id
+            WHERE h.status = 'offline'
+              AND h.changed_at >= ? AND h.changed_at <= ?
+            GROUP BY 1, 2, 3, 4, 5
+            """,
+            [tz_offset, tz_offset, start_time, end_time],
+        ).fetchall()
+
+        matrix = [[{"total": 0, "devices": []} for _ in range(24)] for _ in range(7)]
+        bucket_devices = {}
+        for dow, hr, dev_id, name, display_name, cnt in rows:
+            if dow is None or hr is None:
+                continue
+            d_idx, h_idx = int(dow) - 1, int(hr)
+            if 0 <= d_idx <= 6 and 0 <= h_idx <= 23:
+                c = int(cnt or 0)
+                matrix[d_idx][h_idx]["total"] += c
+                key = (d_idx, h_idx)
+                bucket_devices.setdefault(key, []).append(
+                    {"id": dev_id, "name": display_name or name or "Unknown", "value": c}
+                )
+        for (d_idx, h_idx), devs in bucket_devices.items():
+            devs.sort(key=lambda x: x["value"], reverse=True)
+            matrix[d_idx][h_idx]["devices"] = devs[:3]
+
+        days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        return [
+            {
+                "name": day,
+                "data": [
+                    {"x": f"{h:02d}:00", "y": matrix[i][h]["total"], "top": matrix[i][h]["devices"]}
+                    for h in range(24)
+                ],
+            }
+            for i, day in enumerate(days)
+        ]
+    finally:
+        conn.close()
+
+
+@router.get("/compare")
+def compare_devices(
+    device_ids: str = Query(..., description="Comma-separated device IDs (max 3)"),
+    metric: str = Query("traffic", pattern="^(traffic|dns)$"),
+    time_range: str = Query("24h", alias="range"),
+):
+    """Compare hourly traffic bytes or DNS query volume for up to 3 devices."""
+    ids = [d.strip() for d in device_ids.split(",") if d.strip()][:3]
+    if not ids:
+        return {"metric": metric, "range": time_range, "series": []}
+
+    start_time, end_time, _, trunc_arg = get_date_range(time_range)
+    conn_main = get_connection()
+    try:
+        placeholders = ",".join(["?"] * len(ids))
+        dev_rows = conn_main.execute(
+            f"SELECT id, name, display_name, ip FROM devices WHERE id IN ({placeholders})",
+            ids,
+        ).fetchall()
+        name_map = {r[0]: (r[2] or r[1] or r[3] or r[0]) for r in dev_rows}
+
+        if metric == "traffic":
+            rows = conn_main.execute(
+                f"""
+                {_TRAFFIC_UNION_CTE}
+                SELECT device_id,
+                       date_trunc('{trunc_arg}', timestamp) AS bucket,
+                       SUM(down_rate + up_rate) AS total
+                FROM traffic_all
+                WHERE device_id IN ({placeholders})
+                GROUP BY 1, 2
+                ORDER BY 2 ASC
+                """,
+                [start_time, end_time, start_time, end_time, *ids],
+            ).fetchall()
+            grouped = {d: [] for d in ids}
+            for dev_id, bucket, total_val in rows:
+                grouped.setdefault(dev_id, []).append(
+                    {"timestamp": bucket, "value": int(total_val or 0)}
+                )
+            return {
+                "metric": metric,
+                "range": time_range,
+                "series": [
+                    {"device_id": d, "name": name_map.get(d, d), "data": grouped.get(d, [])}
+                    for d in ids
+                ],
+            }
+    finally:
+        conn_main.close()
+
+    # metric == "dns"
+    conn_dns = get_dns_connection()
+    try:
+        placeholders = ",".join(["?"] * len(ids))
+        rows = conn_dns.execute(
+            f"""
+            WITH dns_all AS (
+                SELECT hour AS timestamp, device_id, total_queries
+                FROM dns_device_hourly
+                WHERE hour >= ? AND hour <= ? AND device_id IN ({placeholders})
+                UNION ALL
+                SELECT timestamp, device_id, 1 AS total_queries
+                FROM dns_logs
+                WHERE timestamp >= ? AND timestamp <= ? AND device_id IN ({placeholders})
+            )
+            SELECT device_id,
+                   date_trunc('{trunc_arg}', timestamp) AS bucket,
+                   SUM(total_queries) AS total
+            FROM dns_all
+            GROUP BY 1, 2
+            ORDER BY 2 ASC
+            """,
+            [start_time, end_time, *ids, start_time, end_time, *ids],
+        ).fetchall()
+        grouped = {d: [] for d in ids}
+        for dev_id, bucket, total_val in rows:
+            grouped.setdefault(dev_id, []).append(
+                {"timestamp": bucket, "value": int(total_val or 0)}
+            )
+        return {
+            "metric": metric,
+            "range": time_range,
+            "series": [
+                {"device_id": d, "name": name_map.get(d, d), "data": grouped.get(d, [])}
+                for d in ids
+            ],
+        }
+    finally:
+        conn_dns.close()
 
 # --- DNS Analytics ---
 
@@ -635,6 +803,32 @@ def get_date_range(range_str: str, now: Optional[datetime] = None):
         start = datetime(2020, 1, 1, tzinfo=timezone.utc) # Arbitrary old date
         bucket = "1 month"
         trunc = "month"
+    elif isinstance(range_str, str) and range_str.startswith("custom:"):
+        try:
+            raw = range_str[len("custom:"):]
+            s_str, e_str = raw.split(",", 1)
+            def _parse_bound(val: str, is_end: bool) -> datetime:
+                val = val.strip()
+                if len(val) == 10:  # YYYY-MM-DD
+                    dt = datetime.strptime(val, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                    return dt.replace(hour=23, minute=59, second=59, microsecond=999999) if is_end else dt
+                dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+                return dt.astimezone(timezone.utc) if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+
+            s_dt = _parse_bound(s_str, False)
+            e_dt = _parse_bound(e_str, True)
+            if s_dt > e_dt:
+                s_dt, e_dt = e_dt, s_dt
+            start, end = s_dt, e_dt
+            span_days = (end - start).total_seconds() / 86400.0
+            if span_days <= 3:
+                bucket, trunc = "1 hour", "hour"
+            elif span_days <= 90:
+                bucket, trunc = "1 day", "day"
+            else:
+                bucket, trunc = "1 month", "month"
+        except Exception:
+            pass
 
     return start, end, bucket, trunc
 

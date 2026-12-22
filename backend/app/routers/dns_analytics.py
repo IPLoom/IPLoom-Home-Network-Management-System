@@ -633,3 +633,124 @@ def get_dns_anomalies(range: str = "24h"):
 def refresh_dns_threat_feed():
     from app.services.dns_threat_feed import refresh_threat_feed
     return refresh_threat_feed()
+
+
+@router.get("/heatmap")
+def get_dns_heatmap(
+    time_range: str = Query("7d", alias="range"),
+    tz_offset: int = Query(0, ge=-840, le=840),
+    mode: str = Query("total", pattern="^(total|blocked|block_rate)$"),
+    include_baseline: bool = Query(True),
+):
+    """Day-of-week x hour-of-day DNS heatmap unioning dns_device_hourly + raw dns_logs."""
+    conn = get_dns_connection()
+    start_time, end_time, _, _ = get_date_range(time_range)
+    try:
+        rows = conn.execute(
+            """
+            WITH dns_all AS (
+                SELECT hour AS timestamp, device_id, total_queries, blocked_queries
+                FROM dns_device_hourly
+                WHERE hour >= ? AND hour <= ?
+                UNION ALL
+                SELECT timestamp,
+                       device_id,
+                       1 AS total_queries,
+                       CASE WHEN is_blocked = TRUE THEN 1 ELSE 0 END AS blocked_queries
+                FROM dns_logs
+                WHERE timestamp >= ? AND timestamp <= ?
+            )
+            SELECT
+                extract('isodow' FROM (timestamp + (CAST(? AS INTEGER) * INTERVAL '1 minute'))) AS dow,
+                extract('hour' FROM (timestamp + (CAST(? AS INTEGER) * INTERVAL '1 minute'))) AS h,
+                device_id,
+                SUM(total_queries) AS total,
+                SUM(blocked_queries) AS blocked
+            FROM dns_all
+            GROUP BY 1, 2, 3
+            """,
+            [start_time, end_time, start_time, end_time, tz_offset, tz_offset],
+        ).fetchall()
+
+        matrix = [
+            [{"total": 0, "blocked": 0, "devices": []} for _ in range(24)]
+            for _ in range(7)
+        ]
+        bucket_devices: Dict[tuple, List[Dict[str, Any]]] = {}
+        all_dev_ids: List[str] = []
+        for dow, hr, dev_id, total_q, blocked_q in rows:
+            if dow is None or hr is None:
+                continue
+            d_idx = int(dow) - 1
+            h_idx = int(hr)
+            if not (0 <= d_idx <= 6 and 0 <= h_idx <= 23):
+                continue
+            tq = int(total_q or 0)
+            bq = int(blocked_q or 0)
+            matrix[d_idx][h_idx]["total"] += tq
+            matrix[d_idx][h_idx]["blocked"] += bq
+            if dev_id:
+                all_dev_ids.append(dev_id)
+                key = (d_idx, h_idx)
+                bucket_devices.setdefault(key, []).append(
+                    {"id": dev_id, "total": tq, "blocked": bq}
+                )
+
+        dev_map = _resolve_device_map(all_dev_ids)
+        for (d_idx, h_idx), items in bucket_devices.items():
+            sort_key = "blocked" if mode == "blocked" else "total"
+            items.sort(key=lambda x: x[sort_key], reverse=True)
+            matrix[d_idx][h_idx]["devices"] = [
+                {
+                    "id": it["id"],
+                    "name": dev_map.get(it["id"], {}).get("name", "Unknown"),
+                    "value": it[sort_key],
+                }
+                for it in items[:3]
+            ]
+
+        def _cell_value(cell):
+            if mode == "blocked":
+                return cell["blocked"]
+            if mode == "block_rate":
+                return round((cell["blocked"] / cell["total"]) * 100, 1) if cell["total"] > 0 else 0.0
+            return cell["total"]
+
+        # Compute per-hour-of-day baseline across days with activity
+        hour_avg = [0.0] * 24
+        if include_baseline:
+            for h_idx in range(24):
+                vals = [_cell_value(matrix[d_idx][h_idx]) for d_idx in range(7)]
+                nonzero = [v for v in vals if v > 0]
+                hour_avg[h_idx] = (sum(nonzero) / len(nonzero)) if nonzero else 0.0
+
+        noise_floor = 5.0 if mode == "blocked" else (10.0 if mode == "total" else 25.0)
+        days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+        series = []
+        for i, day in enumerate(days):
+            data_points = []
+            for h in range(24):
+                cell = matrix[i][h]
+                val = _cell_value(cell)
+                avg = hour_avg[h]
+                is_anomaly = bool(
+                    include_baseline and avg > 0 and val >= noise_floor and val > 2.0 * avg
+                )
+                data_points.append({
+                    "x": f"{h:02d}:00",
+                    "y": val,
+                    "total": cell["total"],
+                    "blocked": cell["blocked"],
+                    "block_rate": round((cell["blocked"] / cell["total"]) * 100, 1) if cell["total"] > 0 else 0.0,
+                    "top": cell["devices"],
+                    "baseline": round(avg, 1) if include_baseline else None,
+                    "ratio": round(val / avg, 1) if (include_baseline and avg > 0) else None,
+                    "anomaly": is_anomaly,
+                })
+            series.append({"name": day, "data": data_points})
+        return series
+    except Exception as e:
+        logger.error(f"DNS Heatmap Error: {e}")
+        return []
+    finally:
+        conn.close()
