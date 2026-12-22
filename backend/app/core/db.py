@@ -13,9 +13,12 @@ logger = logging.getLogger(__name__)
 
 _shared_conn: duckdb.DuckDBPyConnection = None
 _db_lock = threading.RLock()
+_write_lock = threading.RLock()
 _cursor_cond = threading.Condition(_db_lock)
 _active_cursors = 0
 _closing = False
+
+_WRITE_PREFIXES = ("INSERT", "UPDATE", "DELETE", "REPLACE", "ALTER", "CREATE", "DROP", "VACUUM", "CHECKPOINT")
 
 
 _FATAL_MARKERS = ("database has been invalidated", "FATAL Error")
@@ -44,16 +47,25 @@ def _check_fatal(exc: Exception):
 class _ManagedCursor:
     """Thin cursor proxy that tracks active cursor count for safe shared-connection close."""
 
-    __slots__ = ("_cursor", "_on_close", "_closed")
+    __slots__ = ("_cursor", "_on_close", "_write_lock", "_closed")
 
-    def __init__(self, cursor: duckdb.DuckDBPyConnection, on_close):
+    def __init__(self, cursor: duckdb.DuckDBPyConnection, on_close, write_lock=None):
         self._cursor = cursor
         self._on_close = on_close
+        self._write_lock = write_lock
         self._closed = False
 
-    def execute(self, *args, **kwargs):
+    def execute(self, query, *args, **kwargs):
+        is_write = (
+            self._write_lock is not None
+            and isinstance(query, str)
+            and query.lstrip().upper().startswith(_WRITE_PREFIXES)
+        )
         try:
-            return self._cursor.execute(*args, **kwargs)
+            if is_write:
+                with self._write_lock:
+                    return self._cursor.execute(query, *args, **kwargs)
+            return self._cursor.execute(query, *args, **kwargs)
         except Exception as e:
             _check_fatal(e)
             raise
@@ -144,7 +156,7 @@ def get_connection() -> duckdb.DuckDBPyConnection:
         
         cursor = _shared_conn.cursor()
         _active_cursors += 1
-        return _ManagedCursor(cursor, _release_cursor)
+        return _ManagedCursor(cursor, _release_cursor, write_lock=_write_lock)
 
 def close_shared_connection(drain_timeout: float = 10.0):
     """Drains active cursors (up to drain_timeout) and closes the global shared connection."""

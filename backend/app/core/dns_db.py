@@ -10,6 +10,7 @@ logger = logging.getLogger(__name__)
 
 _shared_conn: duckdb.DuckDBPyConnection = None
 _db_lock = threading.RLock()
+_write_lock = threading.RLock()
 _cursor_cond = threading.Condition(_db_lock)
 _active_cursors = 0
 _closing = False
@@ -98,7 +99,7 @@ def get_dns_connection() -> duckdb.DuckDBPyConnection:
         
         cursor = _shared_conn.cursor()
         _active_cursors += 1
-        return _ManagedCursor(cursor, _release_dns_cursor)
+        return _ManagedCursor(cursor, _release_dns_cursor, write_lock=_write_lock)
 
 def _init_schema(conn: duckdb.DuckDBPyConnection):
     """Initializes the DNS database schema."""

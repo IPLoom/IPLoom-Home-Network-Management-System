@@ -556,7 +556,7 @@ class OpenWRTClient:
                         current_config["last_run"] = utc_now().isoformat()
                         conn_main.execute("UPDATE integrations SET config = ? WHERE name = 'openwrt'", [json.dumps(current_config)])
                         from app.core.db import commit
-                        commit()
+                        commit(conn_main)
                 finally:
                     conn_main.close()
             except Exception as e:

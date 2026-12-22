@@ -907,12 +907,16 @@ def recalculate_device_status(conn, device_id: str):
     
     final_last_seen = max_last_seen or now
     
-    missing_count_update = "missing_count = 0" if overall_status == 'online' else "missing_count = missing_count"
-    
-    conn.execute(
-        f"UPDATE devices SET status = ?, last_seen = ?, {missing_count_update} WHERE id = ?",
-        [overall_status, final_last_seen, device_id]
-    )
+    if overall_status == 'online':
+        conn.execute(
+            "UPDATE devices SET status = ?, last_seen = ?, missing_count = 0 WHERE id = ?",
+            [overall_status, final_last_seen, device_id]
+        )
+    else:
+        conn.execute(
+            "UPDATE devices SET status = ?, last_seen = ? WHERE id = ?",
+            [overall_status, final_last_seen, device_id]
+        )
     
     if old_status != overall_status:
         conn.execute(
