@@ -21,6 +21,10 @@ class WanConfigPayload(BaseModel):
     wan_target: str = Field(default="1.1.1.1", min_length=3, max_length=128)
     wan_port: int = Field(default=443, ge=1, le=65535)
     check_public_ip: bool = True
+    speedtest_enabled: bool = True
+    speedtest_interval_hours: int = Field(default=1, ge=1, le=168)
+    probe_retention_days: int = Field(default=30, ge=1, le=365)
+    speedtest_retention_days: int = Field(default=90, ge=1, le=730)
 
 
 @router.get("/config")

@@ -21,11 +21,16 @@ _DEFAULT_WAN_CONFIG = {
     "wan_target": "1.1.1.1",
     "wan_port": 443,
     "check_public_ip": True,
+    "speedtest_enabled": True,
+    "speedtest_interval_hours": 1,
+    "probe_retention_days": 30,
+    "speedtest_retention_days": 90,
 }
 
 _last_wan_reachable: Optional[bool] = None
 _last_public_ip: Optional[str] = None
 _last_public_ip_check: float = 0.0
+_last_speedtest_ts: Optional[float] = None
 
 
 def get_wan_config() -> Dict[str, Any]:
@@ -45,6 +50,10 @@ def get_wan_config() -> Dict[str, Any]:
 def save_wan_config(cfg: Dict[str, Any]) -> Dict[str, Any]:
     merged = {**_DEFAULT_WAN_CONFIG, **cfg}
     merged["interval_seconds"] = max(15, min(3600, int(merged.get("interval_seconds", 60))))
+    merged["speedtest_enabled"] = bool(merged.get("speedtest_enabled", False))
+    merged["speedtest_interval_hours"] = max(1, min(168, int(merged.get("speedtest_interval_hours", 1))))
+    merged["probe_retention_days"] = max(1, min(365, int(merged.get("probe_retention_days", 30))))
+    merged["speedtest_retention_days"] = max(1, min(730, int(merged.get("speedtest_retention_days", 90))))
     conn = get_connection()
     try:
         conn.execute(
@@ -184,8 +193,9 @@ async def run_wan_probe(force_public_ip: bool = False) -> Dict[str, Any]:
                     """,
                     [now_ts, gw_ip, gw_ok, gw_ms, gw_loss],
                 )
-            # Prune samples older than 30 days
-            conn.execute("DELETE FROM wan_health_history WHERE timestamp < ?", [now_ts - timedelta(days=30)])
+            # Prune probe history beyond configured retention window
+            probe_retention_days = max(1, int(cfg.get("probe_retention_days", 30)))
+            conn.execute("DELETE FROM wan_health_history WHERE timestamp < ?", [now_ts - timedelta(days=probe_retention_days)])
             commit(conn)
         finally:
             conn.close()
@@ -247,6 +257,8 @@ async def run_wan_speedtest(down_bytes: int = 10_000_000, up_bytes: int = 5_000_
 
         now_ts = utc_now()
         sid = str(uuid.uuid4())
+        cfg = await asyncio.to_thread(get_wan_config)
+        st_retention_days = max(1, int(cfg.get("speedtest_retention_days", 90)))
 
         def _save():
             conn = get_connection()
@@ -256,6 +268,8 @@ async def run_wan_speedtest(down_bytes: int = 10_000_000, up_bytes: int = 5_000_
                        VALUES (?, ?, ?, ?, ?, ?, ?)""",
                     [sid, now_ts, down_mbps, up_mbps, idle_ms, loaded_ms, jitter_ms],
                 )
+                # Prune speedtest history beyond configured retention window
+                conn.execute("DELETE FROM wan_speedtests WHERE timestamp < ?", [now_ts - timedelta(days=st_retention_days)])
                 commit(conn)
             finally:
                 conn.close()
@@ -272,8 +286,25 @@ async def run_wan_speedtest(down_bytes: int = 10_000_000, up_bytes: int = 5_000_
         }
 
 
+def _seconds_since_last_speedtest() -> Optional[float]:
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT MAX(timestamp) FROM wan_speedtests").fetchone()
+        if row and row[0]:
+            ts = row[0]
+            if getattr(ts, "tzinfo", None) is None:
+                return max(0.0, (utc_now().replace(tzinfo=None) - ts).total_seconds())
+            return max(0.0, (utc_now() - ts).total_seconds())
+    except Exception:
+        pass
+    finally:
+        conn.close()
+    return None
+
+
 async def wan_monitor_loop():
-    """Periodic background WAN & gateway health probe."""
+    """Periodic background WAN & gateway health probe + optional auto-speedtest."""
+    global _last_speedtest_ts
     await asyncio.sleep(5)
     while True:
         interval = 60
@@ -282,6 +313,17 @@ async def wan_monitor_loop():
             interval = max(15, int(cfg.get("interval_seconds", 60)))
             if cfg.get("enabled", True):
                 await run_wan_probe()
+            if cfg.get("speedtest_enabled", False):
+                st_interval_sec = max(1, int(cfg.get("speedtest_interval_hours", 1))) * 3600
+                if _last_speedtest_ts is None:
+                    elapsed_db = await asyncio.to_thread(_seconds_since_last_speedtest)
+                    _last_speedtest_ts = time.monotonic() - (st_interval_sec if elapsed_db is None else elapsed_db)
+                if time.monotonic() - _last_speedtest_ts >= st_interval_sec:
+                    _last_speedtest_ts = time.monotonic()
+                    try:
+                        await run_wan_speedtest()
+                    except Exception as st_err:
+                        logger.warning(f"Scheduled WAN speedtest failed: {st_err}")
         except asyncio.CancelledError:
             raise
         except Exception as e:

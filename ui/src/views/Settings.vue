@@ -140,6 +140,118 @@
             </div>
           </div>
 
+          <!-- WAN Monitoring & Auto Speedtest -->
+          <div class="card-base !p-0">
+            <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5">
+                <div class="p-1.5 bg-emerald-500/10 rounded-lg text-emerald-600 dark:text-emerald-400">
+                  <Globe class="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">WAN Monitoring &amp; Auto Speedtest</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">Automatic background uplink checks and scheduled speedtests</p>
+                </div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2 shrink-0">
+                <button @click="probeWanNow" :disabled="wanProbing"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors">
+                  {{ wanProbing ? 'Probing...' : 'Probe Now' }}
+                </button>
+                <button @click="runWanSpeedtestNow" :disabled="wanTestingSpeed"
+                  class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-40 transition-colors">
+                  {{ wanTestingSpeed ? 'Testing...' : 'Run Speedtest' }}
+                </button>
+                <router-link to="/analytics?tab=wan"
+                  aria-label="Open WAN Analytics"
+                  v-tooltip="'Open WAN Analytics'"
+                  class="h-8 w-8 rounded-lg text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors inline-flex items-center justify-center">
+                  <ExternalLink class="w-3.5 h-3.5" />
+                </router-link>
+                <button @click="saveWanConfig"
+                  :disabled="wanSaving === 'saving'"
+                  class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                  :class="wanSaving === 'saved'
+                    ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                    : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900 disabled:opacity-40 disabled:cursor-not-allowed'">
+                  <Loader2 v-if="wanSaving === 'saving'" class="w-3.5 h-3.5 animate-spin" />
+                  <Check v-else-if="wanSaving === 'saved'" class="w-3.5 h-3.5" />
+                  <Save v-else class="w-3.5 h-3.5" />
+                  <span>{{ wanSaving === 'saved' ? 'Saved' : 'Save' }}</span>
+                </button>
+              </div>
+            </div>
+            <div class="p-5 space-y-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
+                <div class="space-y-1.5">
+                  <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
+                    <input type="checkbox" v-model="wanConfig.enabled" class="rounded border-slate-300 dark:border-slate-600" />
+                    <span>Enable Background Probing</span>
+                  </label>
+                  <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer sm:ml-4">
+                    <input type="checkbox" v-model="wanConfig.check_public_ip" :disabled="!wanConfig.enabled" class="rounded border-slate-300 dark:border-slate-600 disabled:opacity-50" />
+                    <span>Track Public IP</span>
+                  </label>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                    TCP-probes WAN &amp; gateway for latency, loss, and outage alerts. Public IP checks every 30m via ipify.
+                  </p>
+                </div>
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Probe Interval</label>
+                  <select v-model.number="wanConfig.interval_seconds" :disabled="!wanConfig.enabled"
+                    class="box-input h-9 disabled:opacity-50">
+                    <option :value="15">Every 15 seconds</option>
+                    <option :value="30">Every 30 seconds</option>
+                    <option :value="60">Every 1 minute</option>
+                    <option :value="120">Every 2 minutes</option>
+                    <option :value="300">Every 5 minutes</option>
+                    <option :value="600">Every 10 minutes</option>
+                    <option :value="1800">Every 30 minutes</option>
+                    <option :value="3600">Every 1 hour</option>
+                  </select>
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-slate-100 dark:border-slate-700/60">
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">WAN Target Host / IP</label>
+                  <input type="text" v-model.trim="wanConfig.wan_target" :disabled="!wanConfig.enabled" placeholder="1.1.1.1" class="box-input h-9 font-mono disabled:opacity-50" />
+                </div>
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">WAN Target Port</label>
+                  <input type="number" min="1" max="65535" v-model.number="wanConfig.wan_port" :disabled="!wanConfig.enabled" class="box-input h-9 font-mono tabular-nums disabled:opacity-50" />
+                </div>
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Gateway IP (optional)</label>
+                  <input type="text" v-model.trim="wanConfig.gateway_ip" :disabled="!wanConfig.enabled" placeholder="Auto-detect" class="box-input h-9 font-mono disabled:opacity-50" />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end pt-3 border-t border-slate-100 dark:border-slate-700/60">
+                <div class="space-y-1.5">
+                  <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-200 cursor-pointer">
+                    <input type="checkbox" v-model="wanConfig.speedtest_enabled" class="rounded border-slate-300 dark:border-slate-600" />
+                    <span>Enable Automatic Speedtest</span>
+                  </label>
+                  <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                    Periodically measures download, upload, latency, and jitter and logs history on Analytics → WAN.
+                  </p>
+                </div>
+                <div class="space-y-1.5">
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400">Speedtest Interval</label>
+                  <select v-model.number="wanConfig.speedtest_interval_hours" :disabled="!wanConfig.speedtest_enabled"
+                    class="box-input h-9 disabled:opacity-50">
+                    <option :value="1">Every 1 hour</option>
+                    <option :value="3">Every 3 hours</option>
+                    <option :value="6">Every 6 hours</option>
+                    <option :value="12">Every 12 hours</option>
+                    <option :value="24">Every 24 hours</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Homelab Service & TLS Monitors -->
+          <ServiceMonitorsPanel config-mode />
+
           <!-- Device Lifecycle -->
           <div class="card-base !p-0">
             <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
@@ -794,12 +906,12 @@
                 </div>
               </div>
               <div class="flex items-center gap-2 shrink-0">
-                <button v-if="isDirty('retention')" @click="discardSection('retention')"
+                <button v-if="isDirty('retention') || wanRetentionDirty" @click="discardRetention"
                   class="h-8 px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">
                   Discard
                 </button>
-                <button @click="saveCoreSection('retention', 'Retention settings')"
-                  :disabled="savingSection.retention === 'saving' || (!isDirty('retention') && savingSection.retention === 'idle')"
+                <button @click="saveRetentionAll"
+                  :disabled="savingSection.retention === 'saving' || (!isDirty('retention') && !wanRetentionDirty && savingSection.retention === 'idle')"
                   class="h-8 px-3 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
                   :class="savingSection.retention === 'saved'
                     ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
@@ -813,7 +925,7 @@
             </div>
             <div class="p-5 space-y-4">
               <p v-if="validationErrors.retention" class="text-xs text-red-500 font-medium">{{ validationErrors.retention }}</p>
-              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+              <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
                 <div>
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Scan History (d)</label>
                   <input type="number" min="0" v-model.number="settings.retention_scans_days" class="box-input tabular-nums" />
@@ -833,6 +945,14 @@
                 <div>
                   <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Notifications (d)</label>
                   <input type="number" min="0" v-model.number="settings.retention_notifications_days" class="box-input tabular-nums" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1" v-tooltip="'WAN & gateway probe history (1–365d)'">WAN Probes (d)</label>
+                  <input type="number" min="1" max="365" v-model.number="wanConfig.probe_retention_days" class="box-input tabular-nums" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1" v-tooltip="'WAN speedtest history (1–730d)'">Speedtests (d)</label>
+                  <input type="number" min="1" max="730" v-model.number="wanConfig.speedtest_retention_days" class="box-input tabular-nums" />
                 </div>
               </div>
 
@@ -1255,6 +1375,7 @@ import AlertsTab from '@/components/settings/AlertsTab.vue'
 import OffsiteBackupCard from '@/components/settings/OffsiteBackupCard.vue'
 import IntegrationSetupGuide from '@/components/integrations/IntegrationSetupGuide.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
+import ServiceMonitorsPanel from '@/components/analytics/ServiceMonitorsPanel.vue'
 
 // PrimeVue components
 import Select from 'primevue/select'
@@ -2333,10 +2454,108 @@ const formatLastRun = (dateStr) => {
   return formatDate(dateStr)
 }
 
+const wanConfig = ref({
+  enabled: true,
+  interval_seconds: 60,
+  gateway_ip: '',
+  wan_target: '1.1.1.1',
+  wan_port: 443,
+  check_public_ip: true,
+  speedtest_enabled: true,
+  speedtest_interval_hours: 1,
+  probe_retention_days: 30,
+  speedtest_retention_days: 90,
+})
+const wanRetentionBaseline = ref({ probe_retention_days: 30, speedtest_retention_days: 90 })
+const wanRetentionDirty = computed(() =>
+  wanConfig.value.probe_retention_days !== wanRetentionBaseline.value.probe_retention_days ||
+  wanConfig.value.speedtest_retention_days !== wanRetentionBaseline.value.speedtest_retention_days
+)
+
+const discardRetention = () => {
+  discardSection('retention')
+  wanConfig.value.probe_retention_days = wanRetentionBaseline.value.probe_retention_days
+  wanConfig.value.speedtest_retention_days = wanRetentionBaseline.value.speedtest_retention_days
+}
+
+const saveRetentionAll = async () => {
+  if (isDirty('retention')) {
+    await saveCoreSection('retention', 'Retention settings')
+  }
+  if (wanRetentionDirty.value) {
+    await saveWanConfig()
+  }
+}
+
+const wanSaving = ref('idle')
+const wanProbing = ref(false)
+const wanTestingSpeed = ref(false)
+
+const probeWanNow = async () => {
+  wanProbing.value = true
+  try {
+    await api.post('/wan/probe')
+    notifySuccess('WAN probe completed')
+  } catch (e) {
+    notifyError('WAN probe failed')
+  } finally {
+    wanProbing.value = false
+  }
+}
+
+const runWanSpeedtestNow = async () => {
+  wanTestingSpeed.value = true
+  try {
+    const res = await api.post('/wan/speedtest')
+    const d = res.data
+    notifySuccess(d ? `Speedtest: ${d.down_mbps} ↓ / ${d.up_mbps} ↑ Mbps` : 'Speedtest completed')
+  } catch (e) {
+    notifyError(e.response?.data?.detail || 'Speedtest failed')
+  } finally {
+    wanTestingSpeed.value = false
+  }
+}
+
+const fetchWanConfig = async () => {
+  try {
+    const res = await api.get('/wan/config')
+    if (res.data) {
+      wanConfig.value = { ...wanConfig.value, ...res.data }
+      wanRetentionBaseline.value = {
+        probe_retention_days: wanConfig.value.probe_retention_days,
+        speedtest_retention_days: wanConfig.value.speedtest_retention_days,
+      }
+    }
+  } catch (e) {
+    console.error('Failed to fetch WAN config:', e)
+  }
+}
+
+const saveWanConfig = async () => {
+  wanSaving.value = 'saving'
+  try {
+    const res = await api.put('/wan/config', wanConfig.value)
+    if (res.data) {
+      wanConfig.value = { ...wanConfig.value, ...res.data }
+      wanRetentionBaseline.value = {
+        probe_retention_days: wanConfig.value.probe_retention_days,
+        speedtest_retention_days: wanConfig.value.speedtest_retention_days,
+      }
+    }
+    wanSaving.value = 'saved'
+    notifySuccess('WAN settings saved')
+    setTimeout(() => { if (wanSaving.value === 'saved') wanSaving.value = 'idle' }, 2000)
+  } catch (e) {
+    wanSaving.value = 'idle'
+    notifyError('Failed to save WAN settings')
+  }
+}
+
 onMounted(async () => {
   window.addEventListener('beforeunload', handleBeforeUnload)
   await Promise.all([
     fetchSettings(),
+    fetchWanConfig(),
     fetchStorageStats(),
     fetchGist(),
     fetchMqttStatus(),
