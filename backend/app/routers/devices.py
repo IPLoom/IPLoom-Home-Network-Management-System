@@ -693,6 +693,49 @@ async def get_ipam_overlay(subnet: Optional[str] = Query(default=None)):
     return await asyncio.to_thread(query)
 
 
+@router.get("/pending-offline")
+def list_pending_offline():
+    """Return live snapshot of devices currently buffered in the in-memory offline grace queue."""
+    from app.services.devices import get_offline_grace_minutes, get_pending_offline
+    from app.core.date_utils import now as utc_now
+
+    pending = get_pending_offline()
+    if not pending:
+        return {"grace_minutes": get_offline_grace_minutes(), "items": []}
+
+    conn = get_connection()
+    try:
+        grace_minutes = get_offline_grace_minutes(conn)
+        grace_seconds = grace_minutes * 60
+        now_dt = utc_now().replace(tzinfo=None)
+        device_ids = list(pending.keys())
+        placeholders = ",".join(["?"] * len(device_ids))
+        rows = conn.execute(
+            f"SELECT id, display_name, name, ip FROM devices WHERE id IN ({placeholders})",
+            device_ids,
+        ).fetchall()
+        meta = {r[0]: {"name": r[1] or r[2] or r[3] or r[0], "ip": r[3]} for r in rows}
+
+        items = []
+        for did, first_ts in pending.items():
+            if did not in meta:
+                continue
+            elapsed = max(0, int((now_dt - first_ts).total_seconds()))
+            items.append({
+                "device_id": did,
+                "name": meta[did]["name"],
+                "ip": meta[did]["ip"],
+                "first_seen_offline": first_ts.isoformat(),
+                "elapsed_seconds": elapsed,
+                "grace_seconds": grace_seconds,
+                "remaining_seconds": max(0, grace_seconds - elapsed),
+            })
+        items.sort(key=lambda x: x["remaining_seconds"])
+        return {"grace_minutes": grace_minutes, "items": items}
+    finally:
+        conn.close()
+
+
 @router.get("/{device_id}", response_model=DeviceRead)
 async def get_device(device_id: str):
     def query():

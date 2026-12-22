@@ -644,12 +644,12 @@ class DecoClient:
 
                     if new_ip and new_ip != current_ip:
                         conn.execute(
-                            "UPDATE devices SET attributes = ?, last_seen = ?, status = 'online', ip = ? WHERE id = ?",
+                            "UPDATE devices SET attributes = ?, last_seen = ?, ip = ? WHERE id = ?",
                             [json.dumps(db_attrs), utc_now(), new_ip, device_id],
                         )
                     else:
                         conn.execute(
-                            "UPDATE devices SET attributes = ?, last_seen = ?, status = 'online' WHERE id = ?",
+                            "UPDATE devices SET attributes = ?, last_seen = ? WHERE id = ?",
                             [json.dumps(db_attrs), utc_now(), device_id],
                         )
                     updated_count += 1

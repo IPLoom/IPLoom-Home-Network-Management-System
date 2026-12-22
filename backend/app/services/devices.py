@@ -4,6 +4,7 @@ import ipaddress
 import httpx
 import re
 import asyncio
+import threading
 from datetime import datetime, timezone, timedelta
 from app.core.date_utils import now as utc_now
 from uuid import uuid4
@@ -848,93 +849,132 @@ def set_device_upstream(
     return True
 
 
-def recalculate_device_status(conn, device_id: str):
+# ponytail: single-process in-memory anti-flap queue (uvicorn runs 1 worker on RPi/Docker).
+# Container restart resets in-flight grace timers; safe for 5m debounce.
+_pending_offline: Dict[str, Any] = {}
+_pending_offline_lock = threading.Lock()
+
+
+def get_offline_grace_minutes(conn=None) -> int:
+    """Return configured offline grace window in minutes (default 5, clamped 0..60)."""
+    close_conn = False
+    if conn is None:
+        conn = get_connection()
+        close_conn = True
+    try:
+        row = conn.execute("SELECT value FROM config WHERE key = 'offline_grace_minutes'").fetchone()
+        if row and row[0] is not None and str(row[0]).strip() != "":
+            return max(0, min(60, int(float(str(row[0]).strip()))))
+    except Exception:
+        pass
+    finally:
+        if close_conn:
+            conn.close()
+    return 5
+
+
+def enqueue_pending_offline(device_id: str, ts) -> Any:
+    """Record first timestamp a device was missed by ping_scan (preserves existing timestamp)."""
+    with _pending_offline_lock:
+        if device_id not in _pending_offline:
+            _pending_offline[device_id] = ts
+        return _pending_offline[device_id]
+
+
+def clear_pending_offline(device_id: str) -> None:
+    """Remove a device from the offline grace queue silently."""
+    with _pending_offline_lock:
+        _pending_offline.pop(device_id, None)
+
+
+def pop_pending_offline(device_id: str) -> Optional[Any]:
+    """Atomically pop and return queued first-seen-offline timestamp, if present."""
+    with _pending_offline_lock:
+        return _pending_offline.pop(device_id, None)
+
+
+def get_pending_offline() -> Dict[str, Any]:
+    """Return a shallow snapshot of {device_id: first_seen_offline_utc}."""
+    with _pending_offline_lock:
+        return dict(_pending_offline)
+
+
+def recalculate_device_status(conn, device_id: str, grace_minutes: Optional[int] = None) -> Optional[str]:
     """
-    Recalculates a device's overall status and last_seen based on its active discovery sources.
-    Overall last_seen: The maximum last_seen among all sources.
-    Overall status: 'online' if any source has status = 'online' and last_seen is within the TTL window.
-      TTL thresholds:
-      - ping_scan, arp: 15 minutes (since ping scans are rapid but devices can disconnect)
-      - openwrt, deco, adguard: 45 minutes (since DHCP leases / sync intervals might be longer)
-    If all sources are offline or exceed their TTLs, the overall status is set to 'offline'.
+    Recalculate a device's overall online/offline status using strict scan-only presence.
+
+    - Only `source == 'ping_scan'` (ARP + ping discovery) decides `online` vs `offline`.
+    - Enrichment integrations (`openwrt`, `deco`, `adguard`) still contribute to `last_seen`,
+      but never force or hold a device `online`.
+    - When `ping_scan` misses an `online` device and `offline_grace_minutes > 0`, it is
+      buffered in `_pending_offline` (in-memory) until the grace window elapses, then
+      confirmed `offline` with `device_status_history.changed_at = first_ts`.
+
+    Returns:
+        'online' | 'offline' if a confirmed status transition occurred,
+        'pending' if newly/currently queued in the grace window,
+        None if unchanged.
     """
     sources = conn.execute(
         "SELECT source, status, last_seen FROM device_discovery_sources WHERE device_id = ?",
         [device_id]
     ).fetchall()
-    
+
     if not sources:
-        return
-        
-    overall_status = "offline"
+        return None
+
+    ping_online = False
     max_last_seen = None
-    
+
     from app.core.date_utils import now as utc_now, parse_iso_utc
     now = utc_now().replace(tzinfo=None)
-    
+
     for src, status, last_seen in sources:
-        if not last_seen:
-            continue
-            
-        if isinstance(last_seen, str):
-            try:
-                dt = parse_iso_utc(last_seen).replace(tzinfo=None)
-            except:
-                dt = now
-        else:
-            dt = last_seen
-            if dt.tzinfo is not None:
-                dt = dt.replace(tzinfo=None)
-            
-        if max_last_seen is None or dt > max_last_seen:
-            max_last_seen = dt
-            
-        ttl_minutes = 45 if src in ('openwrt', 'deco', 'adguard') else 15
-        is_fresh = (now - dt) < timedelta(minutes=ttl_minutes)
-        
-        if status == 'online' and is_fresh:
-            overall_status = "online"
+        if last_seen:
+            if isinstance(last_seen, str):
+                try:
+                    dt = parse_iso_utc(last_seen).replace(tzinfo=None)
+                except Exception:
+                    dt = now
+            else:
+                dt = last_seen
+                if dt.tzinfo is not None:
+                    dt = dt.replace(tzinfo=None)
+
+            if max_last_seen is None or dt > max_last_seen:
+                max_last_seen = dt
+
+        if src == 'ping_scan' and status == 'online':
+            ping_online = True
 
     old_row = conn.execute(
         "SELECT status, last_seen, watch_uptime, display_name, name, ip, mac FROM devices WHERE id = ?",
         [device_id],
     ).fetchone()
-    old_status = old_row[0] if old_row else "unknown"
-    is_watched = bool(old_row[2]) if old_row and len(old_row) > 2 else False
-    dev_label = (old_row[3] or old_row[4] or old_row[5] or device_id) if old_row and len(old_row) > 5 else device_id
-    dev_ip = old_row[5] if old_row and len(old_row) > 5 else None
-    dev_mac = old_row[6] if old_row and len(old_row) > 6 else None
-    
-    final_last_seen = max_last_seen or now
-    
-    if overall_status == 'online':
+    if not old_row:
+        clear_pending_offline(device_id)
+        return None
+
+    old_status = old_row[0] or "unknown"
+    is_watched = bool(old_row[2]) if len(old_row) > 2 else False
+    dev_label = (old_row[3] or old_row[4] or old_row[5] or device_id) if len(old_row) > 5 else device_id
+    dev_ip = old_row[5] if len(old_row) > 5 else None
+    dev_mac = old_row[6] if len(old_row) > 6 else None
+    final_last_seen = max_last_seen or old_row[1] or now
+
+    if ping_online:
+        clear_pending_offline(device_id)
         conn.execute(
-            "UPDATE devices SET status = ?, last_seen = ?, missing_count = 0 WHERE id = ?",
-            [overall_status, final_last_seen, device_id]
+            "UPDATE devices SET status = 'online', last_seen = ?, missing_count = 0 WHERE id = ?",
+            [final_last_seen, device_id]
         )
-    else:
-        conn.execute(
-            "UPDATE devices SET status = ?, last_seen = ? WHERE id = ?",
-            [overall_status, final_last_seen, device_id]
-        )
-    
-    if old_status != overall_status:
-        conn.execute(
-            "INSERT INTO device_status_history (id, device_id, status, changed_at) VALUES (?, ?, ?, ?)",
-            [str(uuid4()), device_id, overall_status, now]
-        )
-        if is_watched:
-            from app.services.alerting import dispatch_alert_fire_and_forget
-            if overall_status == "offline" and old_status == "online":
-                dispatch_alert_fire_and_forget(
-                    event_type="device_offline",
-                    title=f"Watched device offline: {dev_label}",
-                    message=f"{dev_label} ({dev_ip or 'unknown IP'}) went offline.",
-                    target=device_id,
-                    severity="WARNING",
-                    details={"id": device_id, "name": dev_label, "ip": dev_ip, "mac": dev_mac, "status": "offline"},
-                )
-            elif overall_status == "online" and old_status == "offline":
+        if old_status != 'online':
+            conn.execute(
+                "INSERT INTO device_status_history (id, device_id, status, changed_at) VALUES (?, ?, 'online', ?)",
+                [str(uuid4()), device_id, now]
+            )
+            if is_watched and old_status == 'offline':
+                from app.services.alerting import dispatch_alert_fire_and_forget
                 dispatch_alert_fire_and_forget(
                     event_type="device_recovered",
                     title=f"Watched device online: {dev_label}",
@@ -943,6 +983,48 @@ def recalculate_device_status(conn, device_id: str):
                     severity="INFO",
                     details={"id": device_id, "name": dev_label, "ip": dev_ip, "mac": dev_mac, "status": "online"},
                 )
+            return 'online'
+        return None
+
+    # ping_scan is offline
+    if old_status != 'online':
+        clear_pending_offline(device_id)
+        conn.execute(
+            "UPDATE devices SET last_seen = ? WHERE id = ?",
+            [final_last_seen, device_id]
+        )
+        return None
+
+    grace = get_offline_grace_minutes(conn) if grace_minutes is None else max(0, int(grace_minutes))
+    if grace > 0:
+        first_ts = enqueue_pending_offline(device_id, now)
+        if (now - first_ts) < timedelta(minutes=grace):
+            # Stay online inside grace window — zero history/alert noise
+            return 'pending'
+        changed_at = pop_pending_offline(device_id) or first_ts
+    else:
+        clear_pending_offline(device_id)
+        changed_at = now
+
+    conn.execute(
+        "UPDATE devices SET status = 'offline', last_seen = ? WHERE id = ?",
+        [final_last_seen, device_id]
+    )
+    conn.execute(
+        "INSERT INTO device_status_history (id, device_id, status, changed_at) VALUES (?, ?, 'offline', ?)",
+        [str(uuid4()), device_id, changed_at]
+    )
+    if is_watched:
+        from app.services.alerting import dispatch_alert_fire_and_forget
+        dispatch_alert_fire_and_forget(
+            event_type="device_offline",
+            title=f"Watched device offline: {dev_label}",
+            message=f"{dev_label} ({dev_ip or 'unknown IP'}) went offline.",
+            target=device_id,
+            severity="WARNING",
+            details={"id": device_id, "name": dev_label, "ip": dev_ip, "mac": dev_mac, "status": "offline"},
+        )
+    return 'offline'
 
 
 def merge_devices(target_id: str, source_id: str) -> Dict[str, Any]:

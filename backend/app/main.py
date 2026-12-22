@@ -51,6 +51,7 @@ async def lifespan(_app: FastAPI):
 
     from app.services.workers.wan_monitor import wan_monitor_loop
     from app.services.workers.service_monitor import service_monitor_loop
+    from app.services.workers.offline_monitor import offline_monitor_loop
     _background_tasks.extend([
         asyncio.create_task(scheduler_loop()),
         asyncio.create_task(scan_runner_loop()),
@@ -58,6 +59,7 @@ async def lifespan(_app: FastAPI):
         asyncio.create_task(nightly_maintenance_loop()),
         asyncio.create_task(wan_monitor_loop()),
         asyncio.create_task(service_monitor_loop()),
+        asyncio.create_task(offline_monitor_loop()),
     ])
 
     # Run network discovery and cache results for onboarding ONLY if not configured

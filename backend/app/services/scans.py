@@ -478,38 +478,41 @@ async def run_scan_job(scan_id: str, target: str, scan_type: str = "arp", option
 
         # 6. Finalize (Offline status logic — only for subnet-wide scans, not single-host audits)
         def finalize_scan():
-            conn = get_connection()
-            try:
-                final_now = utc_now()
-                if "/" in (target or ""):
-                    # Update ping_scan source status to offline for devices not seen in this scan
-                    conn.execute(
-                        "UPDATE device_discovery_sources SET status = 'offline' WHERE source = 'ping_scan' AND last_seen < ?",
-                        [job_start]
-                    )
-                
-                # Fetch all devices that were online before
-                online_devs = conn.execute("SELECT id FROM devices WHERE status = 'online'").fetchall()
-                
-                # Recalculate status for all of them
-                from app.services.devices import recalculate_device_status
-                for (d_id,) in online_devs:
-                    recalculate_device_status(conn, d_id)
-                
-                # Retrieve devices that transitioned to offline
-                offline_devices = []
-                if online_devs:
-                    placeholders = ','.join(['?'] * len(online_devs))
-                    offline_devices = conn.execute(
-                        f"SELECT id, ip, mac, display_name, vendor, icon FROM devices WHERE id IN ({placeholders}) AND status = 'offline'",
-                        [d[0] for d in online_devs]
-                    ).fetchall()
-                
-                conn.execute("UPDATE scans SET status = 'done', finished_at = ? WHERE id = ?", [final_now, scan_id])
-                conn.commit()
-                return offline_devices
-            finally:
-                conn.close()
+            from app.core.db import commit, get_db_lock
+            from app.services.devices import recalculate_device_status
+            with get_db_lock():
+                conn = get_connection()
+                try:
+                    final_now = utc_now()
+                    if "/" in (target or ""):
+                        # Update ping_scan source status to offline for devices not seen in this scan
+                        conn.execute(
+                            "UPDATE device_discovery_sources SET status = 'offline' WHERE source = 'ping_scan' AND last_seen < ?",
+                            [job_start]
+                        )
+
+                    # Fetch all devices that were online before
+                    online_devs = conn.execute("SELECT id FROM devices WHERE status = 'online'").fetchall()
+
+                    confirmed_offline_ids = []
+                    for (d_id,) in online_devs:
+                        outcome = recalculate_device_status(conn, d_id)
+                        if outcome == 'offline':
+                            confirmed_offline_ids.append(d_id)
+
+                    offline_devices = []
+                    if confirmed_offline_ids:
+                        placeholders = ','.join(['?'] * len(confirmed_offline_ids))
+                        offline_devices = conn.execute(
+                            f"SELECT id, ip, mac, display_name, vendor, icon FROM devices WHERE id IN ({placeholders}) AND status = 'offline'",
+                            confirmed_offline_ids
+                        ).fetchall()
+
+                    conn.execute("UPDATE scans SET status = 'done', finished_at = ? WHERE id = ?", [final_now, scan_id])
+                    commit(conn)
+                    return offline_devices
+                finally:
+                    conn.close()
 
         offline_list = await asyncio.to_thread(finalize_scan)
         
