@@ -36,7 +36,7 @@
             {{ wanStatus.wan.latency_ms }}ms
           </span>
           <span v-if="wanStatus.uptime_24h_pct != null" class="hidden sm:inline font-mono text-[11px] text-emerald-600 dark:text-emerald-400">
-            Â· {{ wanStatus.uptime_24h_pct }}%
+            · {{ wanStatus.uptime_24h_pct }}%
           </span>
         </router-link>
         <Button
@@ -93,7 +93,7 @@
                 <span class="text-xs font-medium text-slate-400 tabular-nums">/ {{ globalStats.total }}</span>
               </div>
               <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 truncate">
-                {{ globalStats.unique_vendors || 0 }} brands Â· {{ globalStats.offline }} offline
+                {{ globalStats.unique_vendors || 0 }} brands · {{ globalStats.offline }} offline
               </p>
             </div>
             <!-- Mini Radial Ring -->
@@ -153,7 +153,7 @@
               <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Traffic (24h)</span>
             </div>
             <span class="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums truncate">
-              â†“{{ formatBytes(aggregateTotals.download, 1) }} Â· â†‘{{ formatBytes(aggregateTotals.upload, 1) }}
+              ↓{{ formatBytes(aggregateTotals.download, 1) }} · ↑{{ formatBytes(aggregateTotals.upload, 1) }}
             </span>
           </div>
 
@@ -236,7 +236,7 @@
               </div>
               <div>
                 <h2 class="text-sm font-semibold text-slate-900 dark:text-white leading-tight">Network Throughput &amp; DNS Pulse</h2>
-                <p class="text-[11px] text-slate-500">Traffic (left axis) overlaid with DNS queries (right axis) Â· 24h</p>
+                <p class="text-[11px] text-slate-500">Traffic (left axis) overlaid with DNS queries (right axis) · 24h</p>
               </div>
             </div>
             <div class="hidden sm:flex items-center gap-2">
@@ -392,7 +392,7 @@
                       {{ event.status }}
                     </span>
                     <span class="font-mono tabular-nums truncate">{{ event.ip }}</span>
-                    <span v-if="event.device_type" class="text-slate-300 dark:text-slate-600">Â·</span>
+                    <span v-if="event.device_type" class="text-slate-300 dark:text-slate-600">·</span>
                     <span v-if="event.device_type" class="truncate text-slate-500 dark:text-slate-400">{{ event.device_type }}</span>
                   </div>
                 </div>
@@ -901,7 +901,7 @@ const combinedChartOptions = computed(() => {
       y: {
         formatter: (val, { seriesIndex }) => {
           const s = meta[seriesIndex]
-          if (val == null) return 'â€”'
+          if (val == null) return '—'
           return s?.axis === 'dns' ? `${Math.round(val)} queries` : formatBytes(val)
         }
       }
