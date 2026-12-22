@@ -1390,7 +1390,7 @@ def get_security_health_score():
                 "label": f"{untrusted_online} untrusted online device(s)",
                 "penalty": pen,
                 "severity": "medium",
-                "route": "/analytics?tab=security",
+                "route": "/security",
             })
         if risky_ports > 0:
             pen = min(25, risky_ports * 6)
@@ -1400,7 +1400,7 @@ def get_security_health_score():
                 "label": f"{risky_ports} risky open port(s) exposed (Telnet/FTP/SMB/RDP)",
                 "penalty": pen,
                 "severity": "high",
-                "route": "/analytics?tab=security",
+                "route": "/security",
             })
         if port_drift_7d > 0:
             pen = min(20, port_drift_7d * 10)
