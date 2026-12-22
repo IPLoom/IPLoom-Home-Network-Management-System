@@ -267,6 +267,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
+import { copyToClipboard } from '@/utils/clipboard'
 import Select from 'primevue/select'
 import ToggleSwitch from 'primevue/toggleswitch'
 import { Terminal } from '@xterm/xterm'
@@ -640,10 +641,15 @@ const pasteClipboard = async () => {
   } catch { /* clipboard permission denied */ }
   term?.focus()
 }
-const copyText = () => {
+const copyText = async () => {
   if (!term) return
   term.selectAll(); const t = term.getSelection(); term.clearSelection()
-  if (t) { navigator.clipboard.writeText(t); copied.value = true; setTimeout(() => (copied.value = false), 2000) }
+  if (!t) return
+  try {
+    await copyToClipboard(t)
+    copied.value = true
+    setTimeout(() => (copied.value = false), 2000)
+  } catch { /* clipboard unavailable */ }
 }
 
 watch(() => props.active, async (a) => { if (a) { await nextTick(); doFit(); term?.focus() } })

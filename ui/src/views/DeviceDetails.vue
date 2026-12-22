@@ -1283,6 +1283,7 @@
 import Popover from 'primevue/popover'
 import InputText from 'primevue/inputtext'
 import { ref, onMounted, onUnmounted, reactive, computed, watch } from 'vue'
+import { copyToClipboard as writeClipboard } from '@/utils/clipboard'
 import {
   ArrowLeft, Loader2, ScanSearch, Save, Search, ChevronDown, Activity, Terminal, ExternalLink, ShieldAlert, ShieldCheck,
   Wifi, WifiOff, Pencil, Info, X, Fingerprint, Globe, Calendar, Cpu, Copy, Check, Ban, Radio, Network, Clock, RefreshCw,
@@ -2074,7 +2075,7 @@ const openSSH = (port) => {
 const copyToClipboard = async (text) => {
   if (!text) return
   try {
-    await navigator.clipboard.writeText(text)
+    await writeClipboard(text)
     notifySuccess('Copied to clipboard')
   } catch (e) {
     notifyError('Failed to copy')

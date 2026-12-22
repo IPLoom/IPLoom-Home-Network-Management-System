@@ -109,6 +109,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { copyToClipboard } from '@/utils/clipboard'
 import { BookOpen, ChevronDown, ExternalLink, Copy, Check } from 'lucide-vue-next'
 import { INTEGRATION_DOCS, getIntegrationDocUrl, getDocUrl } from '@/config/integrationDocs'
 
@@ -135,11 +136,11 @@ watch(() => props.integration, () => {
 
 const copySnippet = async (text) => {
   try {
-    await navigator.clipboard.writeText(text)
+    await copyToClipboard(text)
     copied.value = true
     setTimeout(() => { copied.value = false }, 2000)
   } catch {
-    // Clipboard API unavailable (non-HTTPS)
+    // Clipboard copy unavailable
   }
 }
 </script>

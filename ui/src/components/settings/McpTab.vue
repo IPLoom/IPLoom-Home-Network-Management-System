@@ -186,6 +186,7 @@ import ToggleSwitch from 'primevue/toggleswitch'
 import { Plug, Plus, Copy } from 'lucide-vue-next'
 import api from '@/utils/api'
 import { formatDate } from '@/utils/date'
+import { copyToClipboard } from '@/utils/clipboard'
 import { useNotifications } from '@/composables/useNotifications'
 
 const { notifySuccess, notifyError } = useNotifications()
@@ -229,7 +230,7 @@ const clientSnippet = computed(() => {
 
 const copyText = async (text, msg) => {
   try {
-    await navigator.clipboard.writeText(text)
+    await copyToClipboard(text)
     notifySuccess(msg)
   } catch {
     notifyError('Copy failed')

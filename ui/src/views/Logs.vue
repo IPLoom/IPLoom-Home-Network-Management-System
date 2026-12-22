@@ -538,6 +538,7 @@
 import { useRoute, useRouter } from 'vue-router'
 import { ref, onMounted, watch, computed, onUnmounted } from 'vue'
 import api from '@/utils/api'
+import { copyToClipboard } from '@/utils/clipboard'
 import { RefreshCw, Search, Activity, Trash2, Cog, ShieldCheck, Router, Network, Radar, X, Clock, Wifi, Radio } from 'lucide-vue-next'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import ScanHistoryTab from '@/components/ScanHistoryTab.vue'
@@ -727,7 +728,7 @@ const openLogModal = (log: LogRecord) => {
 const copySelectedLog = async () => {
     if (!selectedLog.value) return
     try {
-        await navigator.clipboard.writeText(JSON.stringify(selectedLog.value, null, 2))
+        await copyToClipboard(JSON.stringify(selectedLog.value, null, 2))
         notifySuccess('Log copied to clipboard')
     } catch {
         notifyError('Failed to copy log')
