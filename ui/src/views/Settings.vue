@@ -33,7 +33,7 @@
       <div class="min-w-0 space-y-4">
 
         <!-- ==================== GENERAL ==================== -->
-        <template v-if="activeSection === 'general'">
+        <template v-if="activeSection === 'monitoring'">
           <!-- Automated Discovery -->
           <div class="card-base !p-0">
             <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
@@ -261,7 +261,9 @@
 
           <!-- Homelab Service & TLS Monitors -->
           <ServiceMonitorsPanel config-mode />
+        </template>
 
+        <template v-if="activeSection === 'general'">
           <!-- Device Lifecycle -->
           <div class="card-base !p-0">
             <div class="px-5 py-3.5 border-b border-slate-200/80 dark:border-slate-700/80 flex items-center justify-between gap-3">
@@ -1242,13 +1244,13 @@ import { getIcon as getIconComponent } from '@/utils/icons'
 import {
   Save, RotateCcw, Trash2, AlertTriangle, Loader2, Plus, Fingerprint, Pencil, Trash, X, Check,
   Search, ShieldCheck, Tag, Layout, ChevronDown, Download, Upload, Database, Wifi, Cloud,
-  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff, Globe, ExternalLink
+  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff, Globe, ExternalLink, Radar
 } from 'lucide-vue-next'
 
 const route = useRoute()
 const router = useRouter()
 
-const validSections = ['general', 'integrations', 'alerts', 'lookup', 'assets', 'storage']
+const validSections = ['general', 'monitoring', 'integrations', 'alerts', 'lookup', 'assets', 'storage']
 const validProviders = ['mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale']
 
 const activeSection = ref(validSections.includes(route.query.tab) ? route.query.tab : 'general')
@@ -1272,6 +1274,7 @@ watch([activeSection, activeIntegration], ([sec, prov]) => {
 
 const settingsSections = [
   { id: 'general', label: 'General', icon: SlidersHorizontal },
+  { id: 'monitoring', label: 'Discovery & Monitoring', icon: Radar },
   { id: 'integrations', label: 'Integrations', icon: Blocks },
   { id: 'alerts', label: 'Alert Channels', icon: Radio },
   { id: 'lookup', label: 'Port Lookup', icon: Fingerprint },
@@ -1330,7 +1333,8 @@ const isDirty = (key) => {
 }
 
 const sectionHasDirty = (tabId) => {
-  if (tabId === 'general') return isDirty('discovery') || isDirty('lifecycle') || isDirty('timezone')
+  if (tabId === 'general') return isDirty('lifecycle') || isDirty('timezone')
+  if (tabId === 'monitoring') return isDirty('discovery')
   if (tabId === 'integrations') return ['mqtt', 'openwrt', 'adguard', 'pihole', 'deco', 'tailscale'].some(isDirty)
   if (tabId === 'storage') return isDirty('retention')
   return false
