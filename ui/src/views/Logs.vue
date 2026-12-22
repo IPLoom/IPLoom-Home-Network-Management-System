@@ -17,6 +17,10 @@
                 <button @click="currentTab = 'connectivity'" class="seg-tab" :class="{ 'seg-tab-active': currentTab === 'connectivity' }">
                     <Wifi class="w-3.5 h-3.5" />
                     <span>Connectivity</span>
+                    <span v-if="pendingOffline.length > 0"
+                        class="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 tabular-nums">
+                        {{ pendingOffline.length }}
+                    </span>
                 </button>
                 <button @click="currentTab = 'tasks'" class="seg-tab" :class="{ 'seg-tab-active': currentTab === 'tasks' }">
                     <Cog class="w-3.5 h-3.5" />
@@ -34,6 +38,34 @@
         </div>
 
         <template v-if="currentTab === 'connectivity'">
+            <div v-if="pendingOffline.length > 0"
+                class="card-base !p-4 shadow-sm border-amber-200/80 dark:border-amber-800/60 bg-amber-50/40 dark:bg-amber-950/20 space-y-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                        <h3 class="text-xs font-semibold text-slate-900 dark:text-white">Offline Grace Queue ({{ pendingOffline.length }})</h3>
+                        <span class="text-[11px] text-slate-500 dark:text-slate-400">· Monitoring via ARP/ping before confirming offline ({{ pendingGraceMinutes }}m grace)</span>
+                    </div>
+                </div>
+                <div class="divide-y divide-amber-200/60 dark:divide-amber-900/40 rounded-lg border border-amber-200/70 dark:border-amber-900/50 bg-white dark:bg-slate-900/60 overflow-hidden">
+                    <div v-for="item in pendingOffline" :key="item.device_id"
+                        class="px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <div class="flex items-center gap-2 min-w-0">
+                            <router-link :to="`/devices/${item.device_id}`"
+                                class="font-medium text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 truncate">
+                                {{ item.name }}
+                            </router-link>
+                            <span class="text-[11px] font-mono text-slate-400">{{ item.ip || '—' }}</span>
+                        </div>
+                        <div class="flex items-center gap-3 text-[11px] tabular-nums shrink-0">
+                            <span class="text-slate-500 dark:text-slate-400">Queued {{ formatDate(item.first_seen_offline) }}</span>
+                            <span class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold">
+                                {{ item.remaining_seconds > 0 ? `Confirming in ${formatCountdown(item.remaining_seconds)}` : 'Confirming...' }}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <ConnectivityEventsTab />
         </template>
         <template v-else-if="currentTab === 'scans'">
@@ -491,6 +523,28 @@ watch(lastNotification, (notif) => {
 })
 
 const scanTabRef = ref<any>(null)
+const pendingOffline = ref<any[]>([])
+const pendingGraceMinutes = ref(5)
+let pendingOfflineTimer: ReturnType<typeof setInterval> | null = null
+
+const fetchPendingOffline = async () => {
+    try {
+        const res = await api.get('/devices/pending-offline')
+        if (res.data) {
+            pendingOffline.value = Array.isArray(res.data.items) ? res.data.items : []
+            pendingGraceMinutes.value = res.data.grace_minutes ?? 5
+        }
+    } catch {
+        // non-fatal
+    }
+}
+
+const formatCountdown = (seconds: number) => {
+    const s = Math.max(0, Math.floor(seconds))
+    const m = Math.floor(s / 60)
+    const r = s % 60
+    return m > 0 ? `${m}m ${String(r).padStart(2, '0')}s` : `${r}s`
+}
 
 interface LogRecord {
     timestamp: string
@@ -921,6 +975,10 @@ watch(currentTab, (newTab, oldTab) => {
         autoRefresh.value = false
     }
 
+    if (newTab === 'connectivity') {
+        fetchPendingOffline()
+    }
+
     if (newTab === 'scans') return
 
     // Reset page and filters when switching tabs
@@ -935,5 +993,14 @@ watch(currentTab, (newTab, oldTab) => {
     }
 
     fetchLogs()
+})
+
+onMounted(() => {
+    fetchPendingOffline()
+    pendingOfflineTimer = setInterval(fetchPendingOffline, 10000)
+})
+
+onUnmounted(() => {
+    if (pendingOfflineTimer) clearInterval(pendingOfflineTimer)
 })
 </script>

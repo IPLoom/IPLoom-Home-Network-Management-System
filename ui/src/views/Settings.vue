@@ -129,6 +129,11 @@
                     />
                   </div>
                   <div>
+                    <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Offline Grace Period (min)</label>
+                    <input type="number" min="0" max="60" v-model.number="settings.offline_grace_minutes" class="box-input h-9 font-mono tabular-nums" />
+                    <p class="text-[11px] text-slate-400 mt-1">Devices missed by ARP/ping are queued before marking offline. Set <code class="font-mono">0</code> for immediate.</p>
+                  </div>
+                  <div>
                     <label class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">Last Discovery Run</label>
                     <div class="px-3 py-1.5 bg-slate-50 dark:bg-slate-900/60 rounded-lg border border-slate-200 dark:border-slate-700 text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2">
                       <div class="w-1.5 h-1.5 rounded-full bg-emerald-500"></div>
@@ -1288,7 +1293,7 @@ const validationErrors = reactive({
 })
 
 const sectionFields = {
-  discovery: ['scan_subnets', 'scan_interval'],
+  discovery: ['scan_subnets', 'scan_interval', 'offline_grace_minutes'],
   lifecycle: ['stale_device_days'],
   timezone: ['timezone'],
   mqtt: ['mqtt_broker', 'mqtt_port', 'mqtt_base_topic', 'mqtt_username', 'mqtt_password', 'mqtt_enabled'],
@@ -1417,6 +1422,7 @@ const openWrtIntervalOptions = [
 const settings = reactive({
   scan_subnets: '[]',
   scan_interval: '300',
+  offline_grace_minutes: 5,
   last_discovery_run_at: '',
   timezone: '',
   hide_offline: 'false',
@@ -1480,6 +1486,7 @@ const fetchSettings = async () => {
 
       settings.scan_subnets = mapping.scan_subnets || '[]'
       settings.scan_interval = String(mapping.scan_interval || 300)
+    settings.offline_grace_minutes = parseDays(mapping.offline_grace_minutes, 5)
       settings.timezone = mapping.timezone || ''
       settings.hide_offline = String(mapping.hide_offline || 'false')
       settings.mqtt_broker = mapping.mqtt_broker || ''
