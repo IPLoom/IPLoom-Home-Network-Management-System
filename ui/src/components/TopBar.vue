@@ -91,14 +91,21 @@
                                 @click="toggleSystemStatus($event)"
                                 aria-label="System & Integrations Status"
                                 class="flex items-center gap-1.5 px-2.5 h-8 rounded-lg border transition-colors cursor-pointer"
-                                :class="ws.connected.value
-                                    ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15'
-                                    : 'bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/15'"
+                                :class="!ws.connected.value || hasIntegrationError
+                                    ? 'bg-red-500/10 border-red-500/20 text-red-600 dark:text-red-400 hover:bg-red-500/15'
+                                    : hasIntegrationStale
+                                        ? 'bg-amber-500/10 border-amber-500/25 text-amber-700 dark:text-amber-400 hover:bg-amber-500/15'
+                                        : 'bg-emerald-500/10 border-emerald-500/20 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-500/15'"
+                                :title="unhealthySummaryTooltip"
                             >
-                                <span class="h-1.5 w-1.5 rounded-full" :class="ws.connected.value ? 'bg-emerald-500' : 'bg-red-500'"></span>
+                                <span class="h-1.5 w-1.5 rounded-full"
+                                    :class="!ws.connected.value || hasIntegrationError ? 'bg-red-500' : hasIntegrationStale ? 'bg-amber-500' : 'bg-emerald-500'"></span>
                                 <span class="text-[11px] font-semibold">{{ ws.connected.value ? 'Live' : 'Offline' }}</span>
                                 <span class="hidden sm:inline text-[10px] opacity-60">·</span>
                                 <span class="hidden sm:inline text-[11px] font-semibold tabular-nums">{{ activeIntegrationCount }}/{{ integrationList.length }}</span>
+                                <span v-if="integrationStore.unhealthyIntegrations.length > 0" class="hidden sm:inline text-[10px] font-bold">
+                                    · {{ integrationStore.unhealthyIntegrations.length }} stale
+                                </span>
                                 <ChevronDownIcon class="w-3 h-3 opacity-70" />
                             </button>
 
@@ -151,15 +158,18 @@
                                                         class="w-3.5 h-3.5 shrink-0"
                                                         :class="getIntegrationStatus(item.key) ? getIntegrationColor(item.key) : 'text-slate-400'"
                                                     />
-                                                    <span class="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">{{ item.label }}</span>
+                                                    <div class="min-w-0">
+                                                        <span class="block text-xs font-medium text-slate-700 dark:text-slate-200 truncate">{{ item.label }}</span>
+                                                        <span v-if="getIntegrationAge(item.key)" class="block text-[9px] text-slate-400 truncate tabular-nums">
+                                                            {{ getIntegrationAge(item.key) }}
+                                                        </span>
+                                                    </div>
                                                 </div>
                                                 <span
                                                     class="text-[10px] font-semibold px-1.5 py-0.5 rounded shrink-0"
-                                                    :class="getIntegrationStatus(item.key)
-                                                        ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                                        : 'bg-slate-100 dark:bg-slate-700 text-slate-400'"
+                                                    :class="getIntegrationHealthBadge(item.key).cls"
                                                 >
-                                                    {{ getIntegrationStatus(item.key) ? 'Active' : 'Offline' }}
+                                                    {{ getIntegrationHealthBadge(item.key).label }}
                                                 </span>
                                             </button>
                                         </div>
@@ -384,14 +394,37 @@ const getIntegrationIcon = (key) => {
     return ShieldCheckIcon
 }
 
-const getIntegrationStatus = (key) => {
-    if (key === 'mqtt') return integrationStore.mqttStatus.reachable
-    if (key === 'openwrt') return integrationStore.openwrtStatus.verified
-    if (key === 'adguard') return integrationStore.adguardStatus.verified
-    if (key === 'deco') return integrationStore.decoStatus.verified
-    if (key === 'tailscale') return integrationStore.tailscaleStatus.verified
-    return false
+const getIntegrationStatusObj = (key) => {
+    if (key === 'mqtt') return integrationStore.mqttStatus
+    if (key === 'openwrt') return integrationStore.openwrtStatus
+    if (key === 'adguard') return integrationStore.adguardStatus
+    if (key === 'deco') return integrationStore.decoStatus
+    if (key === 'tailscale') return integrationStore.tailscaleStatus
+    return null
 }
+
+const getIntegrationStatus = (key) => {
+    const obj = getIntegrationStatusObj(key)
+    if (!obj) return false
+    return key === 'mqtt' ? Boolean(obj.reachable) : Boolean(obj.verified)
+}
+
+const getIntegrationAge = (key) => getIntegrationStatusObj(key)?.health?.ageLabel || ''
+
+const getIntegrationHealthBadge = (key) => {
+    const st = getIntegrationStatusObj(key)?.health?.state
+    if (st === 'healthy') return { label: 'Active', cls: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400' }
+    if (st === 'stale') return { label: 'Stale', cls: 'bg-amber-500/15 text-amber-700 dark:text-amber-400' }
+    if (st === 'error') return { label: 'Error', cls: 'bg-red-500/15 text-red-600 dark:text-red-400' }
+    return { label: 'Off', cls: 'bg-slate-100 dark:bg-slate-700 text-slate-400' }
+}
+
+const hasIntegrationError = computed(() => integrationStore.unhealthyIntegrations.some(i => i.health?.state === 'error'))
+const hasIntegrationStale = computed(() => integrationStore.unhealthyIntegrations.some(i => i.health?.state === 'stale'))
+const unhealthySummaryTooltip = computed(() => {
+    if (!integrationStore.unhealthyIntegrations.length) return 'All enabled integrations healthy'
+    return integrationStore.unhealthyIntegrations.map(i => `${i.label}: ${i.health?.ageLabel || i.health?.state}`).join(' · ')
+})
 
 const getIntegrationColor = (key) => {
     if (key === 'mqtt') return 'text-emerald-500'

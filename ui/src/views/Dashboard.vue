@@ -1,6 +1,22 @@
 <template>
   <div class="space-y-3">
     <ErrorBanner :message="fetchError" @retry="fetchAllData" />
+    <!-- Integration Health Alert Banner -->
+    <div
+      v-if="integrationStore.unhealthyIntegrations.length > 0"
+      class="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5 rounded-lg border text-xs"
+      :class="integrationStore.unhealthyIntegrations.some(i => i.health?.state === 'error')
+        ? 'bg-red-500/10 border-red-500/25 text-red-700 dark:text-red-400'
+        : 'bg-amber-500/10 border-amber-500/25 text-amber-800 dark:text-amber-300'"
+    >
+      <div class="flex flex-wrap items-center gap-2 min-w-0">
+        <span class="font-semibold">Integration sync attention:</span>
+        <span v-for="i in integrationStore.unhealthyIntegrations" :key="i.key" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white/70 dark:bg-slate-900/40 font-medium text-[11px] tabular-nums">
+          {{ i.label }} ({{ i.health?.ageLabel }})
+        </span>
+      </div>
+      <router-link to="/integrations" class="text-[11px] font-semibold underline shrink-0">Inspect</router-link>
+    </div>
     <!-- Header -->
     <div class="page-header">
       <div>
@@ -10,7 +26,7 @@
       <div class="flex items-center gap-2">
         <router-link
           v-if="wanStatus && wanStatus.wan?.reachable != null"
-          to="/analytics?tab=traffic"
+          to="/analytics?tab=wan"
           class="h-8 px-2.5 inline-flex items-center gap-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700/50 transition-colors"
           :title="wanStatus.public_ip ? `Public IP: ${wanStatus.public_ip}` : 'WAN Health'"
         >
@@ -562,6 +578,7 @@ import {
 import { formatRelativeTime, parseUTC } from '@/utils/date'
 import { useWebSockets } from '@/composables/useWebSockets'
 import { useTheme } from '@/composables/useTheme'
+import { useIntegrationStore } from '@/stores/integrations'
 
 // PrimeVue components
 import Card from 'primevue/card'
@@ -581,6 +598,7 @@ watch(lastNotification, (notif) => {
 })
 
 const loading = ref(false)
+const integrationStore = useIntegrationStore()
 const statsLoaded = ref(false)
 const wanStatus = ref(null)
 const globalStats = ref({
