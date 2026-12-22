@@ -11,6 +11,12 @@ const routes = [
     meta: { public: true, title: 'Sign in' }
   },
   {
+    path: '/status',
+    name: 'StatusPage',
+    component: () => import('@/views/StatusPage.vue'),
+    meta: { public: true, title: 'Status' }
+  },
+  {
     path: '/onboarding',
     name: 'Onboarding',
     component: () => import('@/views/Onboarding.vue'),

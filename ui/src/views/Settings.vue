@@ -261,6 +261,32 @@
 
           <!-- Homelab Service & TLS Monitors -->
           <ServiceMonitorsPanel config-mode />
+
+          <!-- Public Status Page -->
+          <div class="card-base !p-0">
+            <div class="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <div class="p-1.5 bg-teal-500/10 rounded-lg text-teal-600 dark:text-teal-400">
+                  <Globe class="w-4 h-4" />
+                </div>
+                <div class="min-w-0">
+                  <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Public Status Page</h2>
+                  <p class="text-xs text-slate-500 dark:text-slate-400">
+                    Allow unauthenticated access to <code class="font-mono">/status</code> (internal targets stay hidden when signed out)
+                  </p>
+                </div>
+              </div>
+              <div class="flex items-center gap-3 shrink-0">
+                <ToggleSwitch v-model="statusPagePublic" :disabled="statusPageSaving" @update:modelValue="saveStatusPageConfig" />
+                <a href="/status" target="_blank" rel="noopener"
+                  aria-label="Open Status Page"
+                  v-tooltip="'Open /status'"
+                  class="h-8 w-8 rounded-lg text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white transition-colors inline-flex items-center justify-center">
+                  <ExternalLink class="w-3.5 h-3.5" />
+                </a>
+              </div>
+            </div>
+          </div>
         </template>
 
         <template v-if="activeSection === 'general'">
@@ -2572,11 +2598,38 @@ const saveWanConfig = async () => {
   }
 }
 
+const statusPagePublic = ref(false)
+const statusPageSaving = ref(false)
+
+const fetchStatusPageConfig = async () => {
+  try {
+    const res = await api.get('/status-page/config')
+    statusPagePublic.value = Boolean(res.data?.public)
+  } catch (e) {
+    console.error('Failed to fetch status page config:', e)
+  }
+}
+
+const saveStatusPageConfig = async (val) => {
+  statusPageSaving.value = true
+  try {
+    const res = await api.put('/status-page/config', { public: Boolean(val) })
+    statusPagePublic.value = Boolean(res.data?.public)
+    notifySuccess(statusPagePublic.value ? 'Public status page enabled' : 'Public status page disabled')
+  } catch (e) {
+    statusPagePublic.value = !val
+    notifyError('Failed to update status page setting')
+  } finally {
+    statusPageSaving.value = false
+  }
+}
+
 onMounted(async () => {
   window.addEventListener('beforeunload', handleBeforeUnload)
   await Promise.all([
     fetchSettings(),
     fetchWanConfig(),
+    fetchStatusPageConfig(),
     fetchStorageStats(),
     fetchGist(),
     fetchMqttStatus(),

@@ -311,8 +311,11 @@
       </Card>
     </div>
 
-    <!-- Bottom Row: Activity, Top Consumers & Top DNS Queries -->
-    <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
+    <!-- Service & WAN 30d Uptime Bars (Uptime-Kuma style) -->
+    <UptimeStripCard :status-data="statusSummary" />
+
+    <!-- Bottom Row: Activity, Top Consumers, Top DNS Queries & Top Apps -->
+    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
       <!-- Live Activity -->
       <Card
         :pt="{
@@ -559,12 +562,95 @@
           </div>
         </template>
       </Card>
+
+      <!-- Top Apps (DNS) -->
+      <Card
+        :pt="{
+          root: 'dashboard-card-lg overflow-hidden',
+          body: 'p-3',
+          content: 'p-0'
+        }"
+      >
+        <template #content>
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-sm font-semibold text-slate-900 dark:text-white">Top Apps <span
+                class="text-[10px] font-normal text-slate-400 ml-1">(24h)</span></h2>
+            <router-link to="/analytics?tab=dns"
+              class="text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline">
+              View all
+            </router-link>
+          </div>
+
+          <div class="divide-y divide-slate-100 dark:divide-slate-700/60 border border-slate-200/70 dark:border-slate-700/60 rounded-lg overflow-hidden">
+            <template v-if="loading && topApps.length === 0">
+              <div v-for="i in 5" :key="'skel-app-' + i" class="flex items-center gap-2.5 px-2.5 py-1.5">
+                <Skeleton width="1.5rem" height="1.5rem" borderRadius="6px" />
+                <div class="flex-1 space-y-1">
+                  <Skeleton width="55%" height="0.625rem" />
+                  <Skeleton width="35%" height="0.5rem" />
+                </div>
+                <Skeleton width="2.5rem" height="0.625rem" />
+              </div>
+            </template>
+            <template v-else>
+              <router-link
+                v-for="(app, idx) in topApps"
+                :key="app.app"
+                to="/analytics?tab=dns"
+                class="block px-2.5 py-1.5 bg-white dark:bg-slate-900/20 hover:bg-slate-50 dark:hover:bg-slate-700/40 transition-colors group"
+              >
+                <div class="flex items-center gap-2">
+                  <div class="w-6 h-6 p-1 bg-slate-100 dark:bg-slate-800 rounded-md shrink-0 flex items-center justify-center">
+                    <span class="w-2.5 h-2.5 rounded-full" :style="{ backgroundColor: appPalette[idx % appPalette.length] }"></span>
+                  </div>
+                  <div class="flex-1 min-w-0">
+                    <div class="flex items-center justify-between gap-2 leading-tight">
+                      <p class="text-xs font-medium text-slate-900 dark:text-white truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                        {{ app.app }}
+                      </p>
+                      <span class="text-xs font-semibold text-slate-900 dark:text-white tabular-nums shrink-0">
+                        {{ app.queries.toLocaleString() }}
+                      </span>
+                    </div>
+                    <div class="flex items-center justify-between gap-2 mt-0.5 text-[10px] text-slate-500 leading-tight min-w-0">
+                      <div class="flex items-center gap-1.5 min-w-0 truncate">
+                        <span class="px-1 py-0 rounded bg-slate-100 dark:bg-slate-700/80 text-slate-600 dark:text-slate-300 font-medium shrink-0">
+                          {{ app.category }}
+                        </span>
+                        <span class="tabular-nums truncate">~{{ formatAppMinutes(app.active_minutes_est) }}</span>
+                      </div>
+                      <span v-if="app.blocked > 0" class="text-red-600 dark:text-red-400 font-semibold tabular-nums shrink-0">
+                        {{ app.blocked }} blk
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <div v-if="maxAppQueries > 0" class="mt-1 ml-8">
+                  <div class="h-1 bg-slate-100 dark:bg-slate-700/80 rounded-full overflow-hidden">
+                    <div
+                      class="h-full rounded-full transition-all duration-500"
+                      :style="{
+                        width: Math.max(2, Math.round((app.queries / maxAppQueries) * 100)) + '%',
+                        backgroundColor: appPalette[idx % appPalette.length]
+                      }"
+                    ></div>
+                  </div>
+                </div>
+              </router-link>
+              <div v-if="topApps.length === 0" class="py-6 text-center text-slate-400 italic text-xs">
+                No recognized app traffic in the last 24h.
+              </div>
+            </template>
+          </div>
+        </template>
+      </Card>
     </div>
   </div>
 </template>
 
 <script setup>
 import ErrorBanner from '@/components/ErrorBanner.vue'
+import UptimeStripCard from '@/components/dashboard/UptimeStripCard.vue'
 import { useRouter } from 'vue-router'
 const router = useRouter()
 import { ref, onMounted, computed, onUnmounted, watch } from 'vue'
@@ -575,7 +661,7 @@ import {
   Wifi, WifiOff, ShieldAlert, Activity, RefreshCw,
   ArrowDown, ArrowUp, Zap, HelpCircle, ShieldCheck, Search, Globe
 } from 'lucide-vue-next'
-import { formatRelativeTime, parseUTC } from '@/utils/date'
+import { formatRelativeTime, parseUTC, DateTime } from '@/utils/date'
 import { useWebSockets } from '@/composables/useWebSockets'
 import { useTheme } from '@/composables/useTheme'
 import { useIntegrationStore } from '@/stores/integrations'
@@ -601,6 +687,7 @@ const loading = ref(false)
 const integrationStore = useIntegrationStore()
 const statsLoaded = ref(false)
 const wanStatus = ref(null)
+const statusSummary = ref(null)
 const globalStats = ref({
   total: 0,
   online: 0,
@@ -617,6 +704,15 @@ const distributionData = ref({ vendors: [], types: [] })
 const recentEvents = ref([])
 const topConsumers = ref([])
 const topDnsDomains = ref([])
+const topApps = ref([])
+const appPalette = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#ec4899', '#f43f5e', '#14b8a6']
+const maxAppQueries = computed(() => Math.max(0, ...topApps.value.map(a => a.queries || 0)))
+const formatAppMinutes = (mins) => {
+  if (!mins) return '0m'
+  const h = Math.floor(mins / 60)
+  const m = mins % 60
+  return h > 0 ? `${h}h ${m}m` : `${m}m`
+}
 const dnsHistory = ref([])
 const maxDnsQueries = computed(() => Math.max(0, ...topDnsDomains.value.map(d => d.total_queries || 0)))
 const summary = ref({
@@ -866,7 +962,9 @@ const fetchAllData = async () => {
       api.get('/analytics/dns/traffic?range=24h')
     ])
     api.get('/wan/status').then(r => { wanStatus.value = r.data }).catch(() => {})
+    api.get('/status-page').then(r => { statusSummary.value = r.data }).catch(() => {})
     api.get('/analytics/dns/root-domains?range=24h&limit=8').then(r => { topDnsDomains.value = Array.isArray(r.data) ? r.data : [] }).catch(() => {})
+    api.get('/analytics/dns/apps', { params: { range: '24h', limit: 8, tz_offset: Math.trunc(DateTime.now().offset) } }).then(r => { topApps.value = Array.isArray(r.data?.apps) ? r.data.apps : [] }).catch(() => {})
 
     if (devs.data.global_stats) globalStats.value = devs.data.global_stats
     trafficData.value = traffic.data.series

@@ -27,6 +27,7 @@ from app.routers.monitors import router as monitors_router
 from app.routers.system import router as system_router
 from app.routers.assets import router as assets_router
 from app.routers.api_keys import router as api_keys_router
+from app.routers.status_page import router as status_page_router
 from app.mcp.server import create_mcp_asgi_app
 
 
@@ -221,6 +222,7 @@ app.include_router(wan_router, prefix="/api/v1/wan", tags=["wan"], dependencies=
 app.include_router(groups_router, prefix="/api/v1/groups", tags=["groups"], dependencies=[Depends(get_current_user)])
 app.include_router(monitors_router, prefix="/api/v1/monitors", tags=["monitors"], dependencies=[Depends(get_current_user)])
 app.include_router(api_keys_router, prefix="/api/v1/api-keys", tags=["api-keys"], dependencies=[Depends(get_current_user)])
+app.include_router(status_page_router, prefix="/api/v1/status-page", tags=["status-page"])
 
 _mcp_asgi_app, _mcp_inner_app = create_mcp_asgi_app()
 app.mount("/mcp", _mcp_asgi_app)
