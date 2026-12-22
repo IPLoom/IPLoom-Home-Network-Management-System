@@ -139,15 +139,29 @@
 
       <!-- Terminal Pane -->
       <div v-show="effectiveLayout !== 'files'"
-        class="min-w-0 min-h-0 flex flex-col bg-slate-950 relative"
+        class="min-w-0 min-h-0 flex flex-col bg-white dark:bg-slate-950 relative"
         :class="effectiveLayout === 'bottom' ? 'order-3' : 'order-1'"
         :style="terminalPaneStyle"
         @contextmenu.prevent="openCtxMenu">
         <!-- Terminal Pane Header Bar (matches Target/Local headers) -->
-        <div class="px-2.5 py-1.5 border-b border-slate-800 bg-slate-900/90 flex items-center justify-between gap-2 shrink-0">
-          <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-200 text-[10px] font-bold uppercase tracking-wider">
-            Terminal
-          </span>
+        <div class="px-2.5 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90 flex items-center justify-between gap-2 shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-[10px] font-bold uppercase tracking-wider">
+              Terminal
+            </span>
+            <span v-if="connected && elapsedLabel" class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 tabular-nums" :title="connectedAtTitle">
+              ● {{ elapsedLabel }}
+            </span>
+            <button
+              v-else-if="terminalActive && !connected && !connecting && form.username"
+              type="button"
+              @click="connect"
+              class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-400 border border-amber-500/30 transition-colors"
+            >
+              <RefreshCw class="w-3 h-3" />
+              Reconnect
+            </button>
+          </div>
           <div class="flex items-center gap-0.5">
             <button type="button" @click="adjustFont(-1)" aria-label="Decrease terminal font size" v-tooltip="'Zoom out'"
               class="term-op-btn px-1.5 text-[10px] font-mono font-bold">A-</button>
@@ -155,7 +169,7 @@
               class="term-op-btn px-1.5 text-[10px] font-mono font-bold">A+</button>
             <button type="button" @click="copyText" aria-label="Copy screen text" v-tooltip="'Copy screen text'"
               class="term-op-btn">
-              <component :is="copied ? Check : Copy" class="w-3.5 h-3.5" :class="{ 'text-emerald-400': copied }" />
+              <component :is="copied ? Check : Copy" class="w-3.5 h-3.5" :class="{ 'text-emerald-600 dark:text-emerald-400': copied }" />
             </button>
             <button type="button" @click="clearTerm" aria-label="Clear terminal" v-tooltip="'Clear terminal'"
               class="term-op-btn">
@@ -263,6 +277,7 @@ import {
   Terminal as TerminalIcon, Columns2, Rows2, FolderKanban
 } from 'lucide-vue-next'
 import api from '@/utils/api'
+import { useTheme } from '@/composables/useTheme'
 import SshRemotePane from '@/components/SshRemotePane.vue'
 import SshLocalPane from '@/components/SshLocalPane.vue'
 import SshTerminalContextMenu from '@/components/SshTerminalContextMenu.vue'
@@ -410,13 +425,78 @@ const adjustFont = (delta) => {
   }
 }
 
+const { isDark } = useTheme()
+
+const TERM_THEMES = {
+  light: {
+    background: '#ffffff',
+    foreground: '#0f172a',
+    cursor: '#0f172a',
+    cursorAccent: '#ffffff',
+    selectionBackground: 'rgba(15, 23, 42, 0.16)',
+    black: '#0f172a',
+    red: '#dc2626',
+    green: '#15803d',
+    yellow: '#a16207',
+    blue: '#1d4ed8',
+    magenta: '#7e22ce',
+    cyan: '#0e7490',
+    white: '#475569',
+    brightBlack: '#64748b',
+    brightRed: '#ef4444',
+    brightGreen: '#16a34a',
+    brightYellow: '#ca8a04',
+    brightBlue: '#2563eb',
+    brightMagenta: '#9333ea',
+    brightCyan: '#0891b2',
+    brightWhite: '#1e293b',
+  },
+  dark: {
+    background: '#020617',
+    foreground: '#e2e8f0',
+    cursor: '#f8fafc',
+    cursorAccent: '#020617',
+    selectionBackground: 'rgba(248, 250, 252, 0.25)',
+  },
+}
+
+const connectedAt = ref(null)
+const elapsedSec = ref(0)
+let elapsedTimer = null
+
+const startElapsedTimer = () => {
+  stopElapsedTimer()
+  connectedAt.value = Date.now()
+  elapsedSec.value = 0
+  elapsedTimer = setInterval(() => {
+    if (connectedAt.value) elapsedSec.value = Math.floor((Date.now() - connectedAt.value) / 1000)
+  }, 1000)
+}
+const stopElapsedTimer = () => {
+  if (elapsedTimer) { clearInterval(elapsedTimer); elapsedTimer = null }
+}
+const elapsedLabel = computed(() => {
+  if (!connected.value || !connectedAt.value) return ''
+  const s = elapsedSec.value
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = s % 60
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+  return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+})
+const connectedAtTitle = computed(() => connectedAt.value ? `Connected at ${new Date(connectedAt.value).toLocaleTimeString()}` : '')
+
+watch(isDark, (dark) => {
+  if (term) term.options.theme = dark ? TERM_THEMES.dark : TERM_THEMES.light
+})
+
 const initTerm = () => {
   if (term) return
   term = new Terminal({
     cursorBlink: true,
     fontSize: fontSize.value,
     fontFamily: 'Fira Code, JetBrains Mono, Menlo, Monaco, "Courier New", monospace',
-    theme: { background: '#020617', foreground: '#e2e8f0', cursor: '#f8fafc', cursorAccent: '#020617', selectionBackground: 'rgba(248,250,252,0.25)' },
+    theme: isDark.value ? TERM_THEMES.dark : TERM_THEMES.light,
     allowProposedApi: true
   })
   fit = new FitAddon()
@@ -450,7 +530,9 @@ const connect = async () => {
     payload.key_id = form.key_id
   }
 
-  if (form.save) {
+  const unchangedSavedPassword =
+    form.auth === 'password' && !form.password && profile?.auth_type === 'password' && profile?.username === form.username
+  if (form.save && !unchangedSavedPassword) {
     try {
       await api.put('/ssh/profiles', {
         ip: props.host.ip, port: props.host.port, username: form.username, auth_type: form.auth,
@@ -489,10 +571,14 @@ const connect = async () => {
     }
     if (text.includes('*** Connected to')) {
       hostKeyPrompt.value = null; connected.value = true; connecting.value = false
+      startElapsedTimer()
       lastSize = ''
       nextTick(() => doFit())
     }
-    else if (text.includes('*** Connection Failed ***')) { hostKeyPrompt.value = null; connected.value = false; connecting.value = false }
+    else if (text.includes('*** Connection Failed ***')) {
+      hostKeyPrompt.value = null; connected.value = false; connecting.value = false
+      stopElapsedTimer()
+    }
     if (ev.data instanceof Blob) {
       const r = new FileReader()
       r.onload = () => term.write(new Uint8Array(r.result))
@@ -501,6 +587,7 @@ const connect = async () => {
   }
   ws.onclose = (e) => {
     term?.write(`\r\n\x1b[31m*** Connection Closed (${e.code}) ***\x1b[0m\r\n`)
+    stopElapsedTimer()
     hostKeyPrompt.value = null; connected.value = false; connecting.value = false; sessionId.value = ''
   }
   ws.onerror = () => { term?.write('\r\n\x1b[31m*** WebSocket Error ***\x1b[0m\r\n'); connecting.value = false }
@@ -517,6 +604,9 @@ const resetToForm = () => {
     ws.close()
     ws = null
   }
+  stopElapsedTimer()
+  connectedAt.value = null
+  elapsedSec.value = 0
   hostKeyPrompt.value = null
   terminalActive.value = false
   connected.value = false
@@ -565,6 +655,7 @@ onMounted(() => {
   }
 })
 onBeforeUnmount(() => {
+  stopElapsedTimer()
   window.removeEventListener('resize', doFit)
   resizeObs?.disconnect()
   ws?.close()
@@ -574,9 +665,11 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .term-op-btn {
-  @apply p-1 rounded text-slate-400 hover:text-white hover:bg-slate-800 transition-colors;
+  @apply p-1 rounded text-slate-500 hover:text-slate-900 hover:bg-slate-200/70 dark:text-slate-400 dark:hover:text-white dark:hover:bg-slate-800 transition-colors;
 }
 .custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar { width: 8px; height: 8px; }
-.custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar-track { background: #020617; }
-.custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+.custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar-track { background: #f8fafc; }
+.custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+:global(.dark) .custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar-track { background: #020617; }
+:global(.dark) .custom-terminal :deep(.xterm-viewport)::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
 </style>
