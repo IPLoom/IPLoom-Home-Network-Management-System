@@ -68,6 +68,12 @@ const routes = [
         meta: { title: 'Analytics', breadcrumbs: [{ label: 'Analytics' }] }
       },
       {
+        path: 'security',
+        name: 'Security',
+        component: () => import('@/views/Security.vue'),
+        meta: { title: 'Security', breadcrumbs: [{ label: 'Security' }] }
+      },
+      {
         path: 'logs',
         name: 'Logs',
         component: () => import('@/views/Logs.vue'),

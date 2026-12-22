@@ -140,7 +140,8 @@ import {
   Terminal,
   ScrollText,
   Share2,
-  Blocks
+  Blocks,
+  ShieldAlert
 } from 'lucide-vue-next'
 
 const sidebarCollapsed = ref(localStorage.getItem('sidebarCollapsed') !== 'false')
@@ -159,6 +160,7 @@ const navItems = computed(() => [
   { name: 'Topology', path: '/topology', icon: Share2 },
   { name: 'Integrations', path: '/integrations', icon: Blocks },
   { name: 'Analytics', path: '/analytics', icon: BarChart3 },
+  { name: 'Security', path: '/security', icon: ShieldAlert },
   { name: 'IP Occupancy', path: '/occupancy', icon: Grid3x3 },
   { name: 'Logs & Activity', path: '/logs', icon: ScrollText },
   { name: 'SSH', path: '/ssh', icon: Terminal },
