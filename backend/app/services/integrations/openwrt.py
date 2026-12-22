@@ -705,6 +705,21 @@ class OpenWRTClient:
         
         return res
 
+    def _get_uci_firewall_sections(self, section_type: str):
+        """Return raw list of OpenWrt UCI firewall sections of `section_type` ('redirect' or 'rule')."""
+        res = self._call("uci", "get", {"config": "firewall", "type": section_type}, optional=True)
+        if isinstance(res, dict) and isinstance(res.get("values"), dict):
+            return list(res["values"].values())
+        return []
+
+    def get_port_forwards(self):
+        """Fetch configured WAN→LAN DNAT port forwards (`uci firewall redirect`)."""
+        return self._get_uci_firewall_sections("redirect")
+
+    def get_firewall_rules(self):
+        """Fetch configured firewall rules (`uci firewall rule`)."""
+        return self._get_uci_firewall_sections("rule")
+
     def get_static_leases(self):
         """Get configured static leases from UCI dhcp config"""
         res = self._call("file", "exec", {
@@ -868,26 +883,5 @@ class OpenWRTClient:
             "dns_servers": res.get("dns-server") or [],
         }
 
-    def get_port_forwards(self) -> list:
-        """Fetch UCI firewall port-forward (redirect) rules for Security Center visibility."""
-        res = self._call("uci", "get", {"config": "firewall"}, optional=True)
-        forwards = []
-        values = res.get("values") if isinstance(res, dict) else None
-        if isinstance(values, dict):
-            for sec_id, sec in values.items():
-                if not isinstance(sec, dict) or sec.get(".type") != "redirect":
-                    continue
-                if str(sec.get("enabled", "1")) == "0":
-                    continue
-                forwards.append({
-                    "id": sec_id,
-                    "name": sec.get("name") or sec_id,
-                    "proto": sec.get("proto") or "tcp/udp",
-                    "src": sec.get("src") or "wan",
-                    "src_dport": sec.get("src_dport"),
-                    "dest_ip": sec.get("dest_ip"),
-                    "dest_port": sec.get("dest_port") or sec.get("src_dport"),
-                })
-        return forwards
 
 

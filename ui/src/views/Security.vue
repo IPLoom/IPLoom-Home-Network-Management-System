@@ -299,6 +299,8 @@
       </div>
     </div>
 
+    <OpenWrtExposureCard />
+
     <ConfirmationModal
       :isOpen="showApproveModal"
       title="Approve Device"
@@ -324,6 +326,7 @@ import { parseUTC } from '@/utils/date'
 import { getIcon } from '@/utils/icons'
 import { useNotifications } from '@/composables/useNotifications'
 import SecurityHealthScoreCard from '@/components/analytics/SecurityHealthScoreCard.vue'
+import OpenWrtExposureCard from '@/components/security/OpenWrtExposureCard.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 
 const { notify } = useNotifications()

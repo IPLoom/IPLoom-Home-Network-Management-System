@@ -1338,6 +1338,13 @@ def get_security_risky_ports(page: int = Query(1, ge=1), limit: int = Query(10, 
         conn.close()
 
 
+@router.get("/security/exposures")
+def get_security_exposures_endpoint():
+    """Return live OpenWrt WAN→LAN port forwards and firewall rules correlated with LAN devices."""
+    from app.services.exposure import get_security_exposures
+    return get_security_exposures()
+
+
 @router.get("/security/score")
 def get_security_health_score():
     """Compute a deterministic 0–100 Network Health Score with prioritized remediation items."""
