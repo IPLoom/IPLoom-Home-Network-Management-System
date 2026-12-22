@@ -1,8 +1,8 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from paho.mqtt import client as mqtt
 from typing import Optional
 from pydantic import BaseModel
-from app.services.mqtt import MQTTManager
+from app.services.mqtt import MQTTManager, clear_mqtt_messages, get_recent_mqtt_messages
 
 router = APIRouter()
 
@@ -43,3 +43,16 @@ def test_mqtt_connection(payload: MQTTTestRequest):
         "success": success,
         "message": message
     }
+
+
+@router.get("/messages")
+def list_mqtt_messages(limit: int = Query(100, ge=1, le=200), search: Optional[str] = Query(None)):
+    """Return recent broadcasted MQTT messages from the in-memory ring buffer (newest first)."""
+    items = get_recent_mqtt_messages(limit=limit, search=search)
+    return {"items": items, "total": len(items)}
+
+
+@router.delete("/messages")
+def clear_recent_mqtt_messages():
+    clear_mqtt_messages()
+    return {"cleared": True}

@@ -6,7 +6,28 @@ import threading
 from typing import Any, Optional
 from app.core.config import get_settings
 from app.core.db import get_connection, commit
-from app.core.date_utils import format_iso, parse_iso_utc
+from collections import deque
+from app.core.date_utils import format_iso, now as utc_now, parse_iso_utc
+
+# ponytail: in-memory ring buffer of last 200 published MQTT messages (single uvicorn worker, zero DuckDB churn)
+_mqtt_messages: deque = deque(maxlen=200)
+_mqtt_messages_lock = threading.Lock()
+
+
+def get_recent_mqtt_messages(limit: int = 100, search: Optional[str] = None):
+    safe_limit = max(1, min(200, int(limit)))
+    q = (search or "").strip().lower()
+    with _mqtt_messages_lock:
+        items = list(_mqtt_messages)
+    items.reverse()
+    if q:
+        items = [m for m in items if q in m["topic"].lower() or q in m["payload"].lower()]
+    return items[:safe_limit]
+
+
+def clear_mqtt_messages():
+    with _mqtt_messages_lock:
+        _mqtt_messages.clear()
 
 logger = logging.getLogger(__name__)
 
@@ -293,6 +314,14 @@ class MQTTManager:
             # Quality of Service 1 ensures delivery, but we don't wait_for_publish
             # to avoid blocking the caller's thread indefinitely
             self._client.publish(topic, msg, retain=retain, qos=1)
+            with _mqtt_messages_lock:
+                _mqtt_messages.append({
+                    "timestamp": utc_now().isoformat(),
+                    "topic": topic,
+                    "payload": msg,
+                    "retain": bool(retain),
+                    "qos": 1,
+                })
             logger.debug(f"Queued publish to {topic}")
         except Exception as e:
             logger.error(f"Failed to publish to {topic}: {e}")

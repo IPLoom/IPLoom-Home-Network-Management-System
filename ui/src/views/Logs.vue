@@ -34,6 +34,10 @@
                     <Radar class="w-3.5 h-3.5" />
                     <span>Scans</span>
                 </button>
+                <button @click="currentTab = 'mqtt'" class="seg-tab" :class="{ 'seg-tab-active': currentTab === 'mqtt' }">
+                    <Radio class="w-3.5 h-3.5" />
+                    <span>MQTT</span>
+                </button>
             </div>
         </div>
 
@@ -91,18 +95,60 @@
             </div>
             <ScanHistoryTab ref="scanTabRef" />
         </template>
+        <template v-else-if="currentTab === 'mqtt'">
+            <div class="glass-panel !p-2.5 flex flex-col sm:flex-row gap-2 items-center justify-between">
+                <div class="relative flex-1 w-full">
+                    <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none z-10" />
+                    <InputText v-model="mqttSearch" @input="debounceMqttFetch" type="text" placeholder="Search topic or payload..."
+                        class="w-full !pl-8 h-7 border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-800 rounded-md text-xs outline-none" />
+                </div>
+                <div class="flex items-center gap-2 shrink-0">
+                    <span class="text-[11px] text-slate-400 tabular-nums">{{ mqttMessages.length }} buffered (last 200)</span>
+                    <button aria-label="Clear MQTT buffer" @click="clearMqttMessages" class="btn-action h-7 w-7 hover:!text-red-500" v-tooltip="'Clear Buffer'">
+                        <Trash2 class="w-3.5 h-3.5" />
+                    </button>
+                    <button aria-label="Refresh MQTT messages" @click="fetchMqttMessages" class="btn-action h-7 w-7" v-tooltip="'Refresh'">
+                        <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': mqttLoading }" />
+                    </button>
+                </div>
+            </div>
+            <div class="card-base !p-0 overflow-hidden shadow-sm">
+                <div v-if="mqttMessages.length === 0" class="py-12 text-center text-xs text-slate-400 italic">
+                    No broadcasted MQTT messages captured since server start.
+                </div>
+                <div v-else class="overflow-x-auto">
+                    <table class="w-full text-xs">
+                        <thead class="bg-slate-50 dark:bg-slate-900/40 text-[10px] uppercase tracking-wider text-slate-400">
+                            <tr>
+                                <th class="px-3 py-2 text-left whitespace-nowrap">Time</th>
+                                <th class="px-3 py-2 text-left">Topic</th>
+                                <th class="px-3 py-2 text-center">Retain</th>
+                                <th class="px-3 py-2 text-left">Payload</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100 dark:divide-slate-700/60">
+                            <tr v-for="(m, idx) in mqttMessages" :key="idx" class="hover:bg-slate-50 dark:hover:bg-slate-800/40 align-top">
+                                <td class="px-3 py-2 font-mono text-[11px] text-slate-500 whitespace-nowrap tabular-nums">{{ formatDate(m.timestamp) }}</td>
+                                <td class="px-3 py-2 font-mono text-[11px] text-slate-900 dark:text-white break-all max-w-[320px]">{{ m.topic }}</td>
+                                <td class="px-3 py-2 text-center">
+                                    <span v-if="m.retain" class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-semibold">Yes</span>
+                                    <span v-else class="text-[10px] text-slate-400">—</span>
+                                </td>
+                                <td class="px-3 py-2 font-mono text-[11px] text-slate-600 dark:text-slate-300 break-all">{{ m.payload }}</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </template>
         <template v-else>
             <!-- Filters & Search Toolbar (Compact) -->
             <div class="glass-panel !p-2.5 flex flex-col gap-2">
                 <div class="flex flex-col md:flex-row gap-2 items-center">
                     <div class="relative flex-1 w-full">
-                        <IconField>
-                            <InputIcon class="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400">
-                                <Search class="h-3.5 w-3.5" />
-                            </InputIcon>
-                            <InputText v-model="search" @input="debounceSearch" type="text" :placeholder="currentTab === 'dns' ? 'Search domains...' : 'Search logs...'"
-                                class="w-full !pl-8 h-7 border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-800 rounded-md text-xs focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-white/20 focus:border-slate-400 dark:focus:border-slate-300 outline-none" />
-                        </IconField>
+                        <Search class="absolute left-2.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 text-slate-400 pointer-events-none z-10" />
+                        <InputText v-model="search" @input="debounceSearch" type="text" :placeholder="currentTab === 'dns' ? 'Search domains...' : 'Search logs...'"
+                            class="w-full !pl-8 h-7 border border-slate-200 dark:border-slate-700/60 bg-white dark:bg-slate-800 rounded-md text-xs focus:ring-2 focus:ring-slate-900/10 dark:focus:ring-white/20 focus:border-slate-400 dark:focus:border-slate-300 outline-none" />
                     </div>
                     <div class="flex flex-col sm:flex-row items-center gap-1.5 w-full md:w-auto">
                         <!-- Task Type Filter -->
@@ -492,19 +538,17 @@
 import { useRoute, useRouter } from 'vue-router'
 import { ref, onMounted, watch, computed, onUnmounted } from 'vue'
 import api from '@/utils/api'
-import { RefreshCw, Search, Activity, Trash2, Cog, ShieldCheck, Router, Network, Radar, X, Clock, Wifi } from 'lucide-vue-next'
+import { RefreshCw, Search, Activity, Trash2, Cog, ShieldCheck, Router, Network, Radar, X, Clock, Wifi, Radio } from 'lucide-vue-next'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import ScanHistoryTab from '@/components/ScanHistoryTab.vue'
 import ConnectivityEventsTab from '@/components/ConnectivityEventsTab.vue'
 import { useNotifications } from '@/composables/useNotifications'
 import { useWebSockets } from '@/composables/useWebSockets'
-import { formatDate } from '@/utils/date'
+import { formatDate, parseUTC } from '@/utils/date'
 
 // PrimeVue components
 import Select from 'primevue/select'
 import InputText from 'primevue/inputtext'
-import IconField from 'primevue/iconfield'
-import InputIcon from 'primevue/inputicon'
 import ToggleSwitch from 'primevue/toggleswitch'
 import Dialog from 'primevue/dialog'
 
@@ -526,6 +570,40 @@ const scanTabRef = ref<any>(null)
 const pendingOffline = ref<any[]>([])
 const pendingGraceMinutes = ref(5)
 let pendingOfflineTimer: ReturnType<typeof setInterval> | null = null
+
+const mqttMessages = ref<any[]>([])
+const mqttSearch = ref('')
+const mqttLoading = ref(false)
+let mqttDebounce: ReturnType<typeof setTimeout> | null = null
+
+const fetchMqttMessages = async () => {
+    mqttLoading.value = true
+    try {
+        const params: any = { limit: 150 }
+        if (mqttSearch.value.trim()) params.search = mqttSearch.value.trim()
+        const res = await api.get('/mqtt/messages', { params })
+        mqttMessages.value = Array.isArray(res.data?.items) ? res.data.items : []
+    } catch {
+        // non-fatal
+    } finally {
+        mqttLoading.value = false
+    }
+}
+
+const debounceMqttFetch = () => {
+    if (mqttDebounce) clearTimeout(mqttDebounce)
+    mqttDebounce = setTimeout(fetchMqttMessages, 250)
+}
+
+const clearMqttMessages = async () => {
+    try {
+        await api.delete('/mqtt/messages')
+        mqttMessages.value = []
+        notifySuccess('MQTT message buffer cleared')
+    } catch {
+        notifyError('Failed to clear MQTT messages')
+    }
+}
 
 const fetchPendingOffline = async () => {
     try {
@@ -714,6 +792,29 @@ const changePage = (newPage: number) => {
     window.scrollTo({ top: 0, behavior: 'smooth' })
 }
 
+const dnsTrafficBuckets = ref<{ label: string; a: number; b: number; c: number }[]>([])
+
+const fetchDnsTraffic = async () => {
+    try {
+        const res = await api.get('/analytics/dns/traffic', { params: { range: '24h' } })
+        const items = Array.isArray(res.data?.series) ? res.data.series : (Array.isArray(res.data) ? res.data : [])
+        dnsTrafficBuckets.value = items.map((row: any) => {
+            const dt = parseUTC(row.timestamp)
+            const blocked = Number(row.blocked || 0)
+            const totalCnt = Number(row.total ?? (Number(row.allowed || 0) + blocked))
+            const allowed = row.allowed != null ? Number(row.allowed) : Math.max(0, totalCnt - blocked)
+            return {
+                label: dt.isValid ? dt.toLocal().toFormat('dd/MM HH:mm') : String(row.timestamp || '').slice(5, 16),
+                a: blocked,
+                b: 0,
+                c: allowed,
+            }
+        })
+    } catch {
+        dnsTrafficBuckets.value = []
+    }
+}
+
 const fetchLogs = async () => {
     if (currentTab.value === 'scans' || currentTab.value === 'connectivity') return
     loading.value = true
@@ -741,6 +842,9 @@ const fetchLogs = async () => {
             if (dnsBlockedFilter.value !== null) params.is_blocked = dnsBlockedFilter.value
         }
 
+        if (currentTab.value === 'dns') {
+            fetchDnsTraffic()
+        }
         const res = await api.get(endpoint, { params })
 
         logs.value = res.data.items
@@ -855,15 +959,30 @@ watch(groupLogs, () => {
     if (currentTab.value === 'all') fetchLogs()
 })
 
-// Compact log volume / severity histogram derived from loaded rows
+// Compact log volume / severity histogram (24h real series for DNS, adaptive UTC-safe buckets for other tabs)
 const logChartBuckets = computed(() => {
+    if (currentTab.value === 'dns' && dnsTrafficBuckets.value.length > 0) {
+        return dnsTrafficBuckets.value
+    }
+    const parsed = logs.value
+        .map(log => ({ log, dt: parseUTC(log.timestamp) }))
+        .filter(x => x.dt.isValid)
+        .sort((x, y) => x.dt.toMillis() - y.dt.toMillis())
+
+    if (!parsed.length) return []
+
+    const spanMs = parsed[parsed.length - 1].dt.toMillis() - parsed[0].dt.toMillis()
+    const bucketKey = (dt: any) => {
+        const local = dt.toLocal()
+        if (spanMs <= 2 * 60 * 1000) return local.toFormat('dd/MM HH:mm:ss')
+        if (spanMs <= 3 * 60 * 60 * 1000) return local.toFormat('dd/MM HH:mm')
+        if (spanMs <= 48 * 60 * 60 * 1000) return local.toFormat('dd/MM HH:00')
+        return local.toFormat('dd/MM')
+    }
+
     const buckets = new Map<string, { label: string; a: number; b: number; c: number }>()
-    const ordered = [...logs.value].reverse()
-    for (const log of ordered) {
-        const dt = new Date(log.timestamp)
-        const label = Number.isNaN(dt.getTime())
-            ? String(log.timestamp).slice(11, 16)
-            : `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`
+    for (const { log, dt } of parsed) {
+        const label = bucketKey(dt)
         let bucket = buckets.get(label)
         if (!bucket) {
             bucket = { label, a: 0, b: 0, c: 0 }
@@ -977,6 +1096,10 @@ watch(currentTab, (newTab, oldTab) => {
 
     if (newTab === 'connectivity') {
         fetchPendingOffline()
+    }
+    if (newTab === 'mqtt') {
+        fetchMqttMessages()
+        return
     }
 
     if (newTab === 'scans') return
