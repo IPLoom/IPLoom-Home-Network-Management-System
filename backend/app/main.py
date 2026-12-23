@@ -124,7 +124,7 @@ def cleanup_stale_scans():
             "UPDATE scans SET status = 'interrupted', finished_at = ?, error_message = 'Interrupted by server restart' WHERE status IN ('running', 'queued')",
             [utc_now()]
         )
-        conn.commit()
+        commit(conn)
     except Exception as e:
         logger.error(f"Error during startup cleanup: {e}")
     finally:

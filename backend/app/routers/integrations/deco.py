@@ -74,7 +74,7 @@ def save_config(config: DecoConfig):
             ["true" if verified else "false"],
         )
 
-        conn.commit()
+        commit(conn)
 
         # Broadcast update
         from app.core.notifications import manager
@@ -110,7 +110,7 @@ def verify_connection(creds: DecoVerifyRequest):
             conn.execute(
                 "INSERT OR REPLACE INTO config (key, value) VALUES ('deco_verified', 'true')"
             )
-            conn.commit()
+            commit(conn)
 
             # Broadcast update
             from app.core.notifications import manager
@@ -130,7 +130,7 @@ def verify_connection(creds: DecoVerifyRequest):
             conn.execute(
                 "INSERT OR REPLACE INTO config (key, value) VALUES ('deco_verified', 'false')"
             )
-            conn.commit()
+            commit(conn)
 
             from app.core.notifications import manager
             manager.broadcast_sync({

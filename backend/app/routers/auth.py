@@ -3,7 +3,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from app.core.auth import verify_password, get_password_hash, create_access_token, get_current_user
-from app.core.db import get_connection
+from app.core.db import get_connection, commit
 from app.models.auth import User, UserCreate, Token, SetupStatus
 import uuid
 import asyncio
@@ -129,7 +129,7 @@ async def register(user_in: UserCreate):
                 "INSERT INTO users (id, username, hashed_password, full_name, region) VALUES (?, ?, ?, ?, ?)",
                 [user_id, user_in.username, hashed_pw, user_in.full_name, user_in.region]
             )
-            conn.commit()
+            commit(conn)
             return {
                 "id": user_id,
                 "username": user_in.username,
@@ -174,7 +174,7 @@ async def complete_onboarding(current_user: dict = Depends(get_current_user)):
             conn.execute(
                 "INSERT OR REPLACE INTO config (key, value, updated_at) VALUES ('onboarding_completed', 'true', now())"
             )
-            conn.commit()
+            commit(conn)
         finally:
             conn.close()
             

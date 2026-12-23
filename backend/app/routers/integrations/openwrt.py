@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException, BackgroundTasks
 from pydantic import BaseModel
 from typing import Optional
 from app.services.integrations.openwrt import OpenWRTClient
-from app.core.db import get_connection
+from app.core.db import get_connection, commit
 import json
 import logging
 
@@ -79,7 +79,7 @@ def save_config(config: OpenWRTConfig):
         # Save verified status to config table
         conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('openwrt_verified', ?)", ["true" if verified else "false"])
         
-        conn.commit()
+        commit(conn)
         return {"status": "saved", "verified": verified}
     finally:
         conn.close()
@@ -103,7 +103,7 @@ def verify_connection(creds: VerifyRequest):
         conn = get_connection()
         try:
             conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('openwrt_verified', 'true')")
-            conn.commit()
+            commit(conn)
             
             # Broadcast update
             from app.core.notifications import manager
@@ -121,7 +121,7 @@ def verify_connection(creds: VerifyRequest):
         conn = get_connection()
         try:
             conn.execute("INSERT OR REPLACE INTO config (key, value) VALUES ('openwrt_verified', 'false')")
-            conn.commit()
+            commit(conn)
             
             # Broadcast update
             from app.core.notifications import manager
@@ -279,7 +279,7 @@ def reserve_device_ip(mac: str, req: ReserveIPRequest):
             "UPDATE devices SET ip = ?, ip_type = 'reserved' WHERE id = ?",
             [req.ip, device_id]
         )
-        conn.commit()
+        commit(conn)
         
         return {"status": "success", "message": f"IP {req.ip} reserved for {mac} successfully."}
     except HTTPException:
@@ -316,7 +316,7 @@ def unreserve_device_ip(mac: str):
             "UPDATE devices SET ip_type = 'dynamic' WHERE id = ?",
             [device_id]
         )
-        conn.commit()
+        commit(conn)
         
         return {"status": "success", "message": f"IP reservation removed for {mac} successfully."}
     except HTTPException:

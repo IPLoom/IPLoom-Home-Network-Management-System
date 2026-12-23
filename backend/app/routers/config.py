@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Request, status
-from app.core.db import get_connection
+from app.core.db import get_connection, commit
 from app.core.auth import verify_ws_token
 from app.models.config import ConfigItem, ConfigUpdate
 import asyncio
@@ -100,7 +100,7 @@ async def upsert_config_item(key: str, payload: ConfigUpdate):
                 """,
                 [key, value_to_save],
             )
-            conn.commit()
+            commit(conn)
             logged_val = MASKED_SECRET if _is_sensitive_key(key) else value_to_save
             logger.info(f"Updated config {key} to {logged_val}")
         finally:
@@ -146,7 +146,7 @@ async def bulk_update_config(payload: dict[str, Any]):
                     [key, val_str],
                 )
                 results.append(ConfigItem(key=key, value=_mask_if_sensitive(key, val_str)))
-            conn.commit()
+            commit(conn)
             logger.info(f"Bulk updated {len(payload)} config items")
             return results, mqtt_changed
         finally:

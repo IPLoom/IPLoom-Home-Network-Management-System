@@ -1,5 +1,5 @@
 from fastapi import APIRouter, HTTPException, Query
-from app.core.db import get_connection
+from app.core.db import get_connection, commit
 from app.models.scans import ScanCreate, ScanRead, ScanResultRead, PaginatedScansResponse
 from datetime import datetime, timezone
 from app.core.date_utils import now as utc_now
@@ -87,7 +87,7 @@ async def create_scan(payload: ScanCreate):
                 "INSERT INTO scans (id, target, scan_type, options, status, created_at) VALUES (?, ?, ?, ?, 'queued', ?)",
                 [scan_id, payload.target, payload.scan_type, options_json, now],
             )
-            conn.commit()
+            commit(conn)
             return scan_id, now
         finally:
             conn.close()
@@ -221,7 +221,7 @@ async def clear_scan_queue():
                 "UPDATE scans SET status = 'interrupted', finished_at = ?, error_message = 'Batch canceled' WHERE status = 'queued'",
                 [utc_now()]
             )
-            conn.commit()
+            commit(conn)
         finally:
             conn.close()
     await asyncio.to_thread(sync_cancel_all)
@@ -244,7 +244,7 @@ async def cancel_scan(scan_id: str):
                     "UPDATE scans SET status = 'interrupted', finished_at = ?, error_message = 'Canceled by user' WHERE id = ?", 
                     [utc_now(), scan_id]
                 )
-                conn.commit()
+                commit(conn)
                 return {"status": "success", "message": "Scan marked as cancelled"}
             else:
                 raise HTTPException(status_code=400, detail="Finished scans cannot be modified")
@@ -259,7 +259,7 @@ async def clear_all_history():
         try:
             conn.execute("DELETE FROM scan_results")
             conn.execute("DELETE FROM scans")
-            conn.commit()
+            commit(conn)
         finally:
             conn.close()
     await asyncio.to_thread(sync_delete)
