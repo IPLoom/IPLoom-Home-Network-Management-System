@@ -418,10 +418,12 @@ async def batch_upsert_devices(devices_data: List[Dict[str, Any]]) -> List[str]:
     def sync_batch_upsert():
         import random
         import time
+        from app.core.db import get_db_lock
         max_retries = 5
         for attempt in range(max_retries):
             try:
-                return _sync_batch_upsert_inner()
+                with get_db_lock():
+                    return _sync_batch_upsert_inner()
             except Exception as e:
                 err_str = str(e).lower()
                 if (

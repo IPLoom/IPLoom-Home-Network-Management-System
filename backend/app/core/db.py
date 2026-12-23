@@ -13,7 +13,7 @@ logger = logging.getLogger(__name__)
 
 _shared_conn: duckdb.DuckDBPyConnection = None
 _db_lock = threading.RLock()
-_write_lock = threading.RLock()
+_write_lock = _db_lock  # single lock prevents AB-BA deadlock with _cursor_cond/_release_cursor
 _cursor_cond = threading.Condition(_db_lock)
 _active_cursors = 0
 _closing = False
