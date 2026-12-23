@@ -207,6 +207,11 @@ def init_db() -> None:
             conn.execute("""
                 DROP TABLE IF EXISTS custom_assets;
                 DROP TABLE IF EXISTS notifications;
+                DROP TABLE IF EXISTS wifi_survey_samples;
+                DROP TABLE IF EXISTS wifi_survey_sessions;
+                DROP TABLE IF EXISTS wifi_device_pins;
+                DROP TABLE IF EXISTS wifi_known_aps;
+                DROP TABLE IF EXISTS wifi_floors;
                 DROP TABLE IF EXISTS wifi_signal_hourly;
                 DROP TABLE IF EXISTS device_traffic_hourly;
                 DROP TABLE IF EXISTS wifi_signal_history;
@@ -436,6 +441,83 @@ def migrate_db(conn: duckdb.DuckDBPyConnection) -> None:
     try:
         conn.execute("CREATE INDEX IF NOT EXISTS idx_wifi_signal_device_id ON wifi_signal_history(device_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_wifi_signal_timestamp ON wifi_signal_history(timestamp)")
+    except Exception:
+        pass
+
+    # Ensure Wi-Fi Signal Mapping tables exist (single default floor for v1, multi-floor ready)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS wifi_floors (
+            id                    TEXT PRIMARY KEY,
+            name                  TEXT NOT NULL DEFAULT 'Main Floor',
+            floor_index           INTEGER NOT NULL DEFAULT 0,
+            image_path            TEXT,
+            width_px              INTEGER,
+            height_px             INTEGER,
+            scale_meters_per_unit DOUBLE,
+            updated_at            TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("""
+        INSERT OR IGNORE INTO wifi_floors (id, name, floor_index)
+        VALUES ('default', 'Main Floor', 0)
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS wifi_known_aps (
+            id          TEXT PRIMARY KEY,
+            floor_id    TEXT NOT NULL DEFAULT 'default',
+            device_id   TEXT,
+            name        TEXT NOT NULL,
+            bssids      TEXT NOT NULL DEFAULT '[]',
+            ssids       TEXT NOT NULL DEFAULT '[]',
+            x           DOUBLE,
+            y           DOUBLE,
+            confirmed   BOOLEAN NOT NULL DEFAULT TRUE,
+            created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS wifi_device_pins (
+            device_id   TEXT NOT NULL,
+            floor_id    TEXT NOT NULL DEFAULT 'default',
+            x           DOUBLE NOT NULL,
+            y           DOUBLE NOT NULL,
+            PRIMARY KEY (device_id, floor_id)
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS wifi_survey_sessions (
+            id            TEXT PRIMARY KEY,
+            floor_id      TEXT NOT NULL DEFAULT 'default',
+            label         TEXT NOT NULL,
+            notes         TEXT,
+            device_model  TEXT,
+            created_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS wifi_survey_samples (
+            id               TEXT PRIMARY KEY,
+            session_id       TEXT NOT NULL,
+            x                DOUBLE NOT NULL,
+            y                DOUBLE NOT NULL,
+            bssid            TEXT,
+            ap_id            TEXT,
+            ssid             TEXT,
+            band             TEXT,
+            frequency_mhz    INTEGER,
+            rssi_avg         DOUBLE,
+            rssi_min         INTEGER,
+            rssi_max         INTEGER,
+            link_speed_mbps  INTEGER,
+            latency_ms       DOUBLE,
+            jitter_ms        DOUBLE,
+            packet_loss_pct  DOUBLE,
+            is_known_ap      BOOLEAN NOT NULL DEFAULT FALSE,
+            sampled_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    try:
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_wifi_samples_session ON wifi_survey_samples(session_id)")
     except Exception:
         pass
 

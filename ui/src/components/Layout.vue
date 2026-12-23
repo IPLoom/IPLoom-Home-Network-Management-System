@@ -141,7 +141,8 @@ import {
   ScrollText,
   Share2,
   Blocks,
-  ShieldAlert
+  ShieldAlert,
+  Wifi
 } from 'lucide-vue-next'
 
 const sidebarCollapsed = ref(localStorage.getItem('sidebarCollapsed') !== 'false')
@@ -158,6 +159,7 @@ const navItems = computed(() => [
   { name: 'Dashboard', path: '/', icon: Home },
   { name: 'Devices', path: '/devices', icon: Monitor, badge: deviceStore.stats.new_24h > 0 ? deviceStore.stats.new_24h : null },
   { name: 'Topology', path: '/topology', icon: Share2 },
+  { name: 'Wi-Fi Map', path: '/wifi-map', icon: Wifi },
   { name: 'Integrations', path: '/integrations', icon: Blocks },
   { name: 'Analytics', path: '/analytics', icon: BarChart3 },
   { name: 'Security', path: '/security', icon: ShieldAlert },

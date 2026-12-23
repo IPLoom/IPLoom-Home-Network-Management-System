@@ -194,6 +194,7 @@ assets_path = Path(settings.assets_dir)
 assets_path.mkdir(parents=True, exist_ok=True)
 (assets_path / "brand_icons").mkdir(parents=True, exist_ok=True)
 (assets_path / "device_icons").mkdir(parents=True, exist_ok=True)
+(assets_path / "wifi_maps").mkdir(parents=True, exist_ok=True)
 
 app.mount("/static", StaticFiles(directory=settings.assets_dir), name="static")
 
@@ -239,6 +240,8 @@ app.include_router(assets_router, prefix="/api/v1/assets", tags=["assets"], depe
 app.include_router(topology_router, prefix="/api/v1/topology", tags=["topology"], dependencies=[Depends(get_current_user)])
 from app.routers.notifications import router as notifications_router
 app.include_router(notifications_router, prefix="/api/v1/notifications", tags=["notifications"])
+from app.routers.wifi_map import router as wifi_map_router
+app.include_router(wifi_map_router, prefix="/api/v1/wifi-map", tags=["wifi-map"], dependencies=[Depends(get_current_user)])
 
 
 

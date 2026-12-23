@@ -92,6 +92,12 @@ const routes = [
         meta: { title: 'Topology', breadcrumbs: [{ label: 'Topology' }] }
       },
       {
+        path: 'wifi-map',
+        name: 'WifiMap',
+        component: () => import('@/views/WifiMap.vue'),
+        meta: { title: 'Wi-Fi Signal Map', breadcrumbs: [{ label: 'Wi-Fi Signal Map' }] }
+      },
+      {
         path: 'ssh',
         name: 'SSH',
         component: () => import('@/views/SshWorkspace.vue'),
