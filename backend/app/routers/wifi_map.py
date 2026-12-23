@@ -132,7 +132,7 @@ def _fetch_samples(conn, session_id: str) -> List[Dict[str, Any]]:
         """
         SELECT id, session_id, x, y, bssid, ap_id, ssid, band, frequency_mhz,
                rssi_avg, rssi_min, rssi_max, link_speed_mbps,
-               latency_ms, jitter_ms, packet_loss_pct, is_known_ap, sampled_at
+               latency_ms, jitter_ms, packet_loss_pct, is_known_ap, scan_results, sampled_at
         FROM wifi_survey_samples
         WHERE session_id = ?
         ORDER BY sampled_at ASC
@@ -141,6 +141,15 @@ def _fetch_samples(conn, session_id: str) -> List[Dict[str, Any]]:
     ).fetchall()
     samples = []
     for r in rows:
+        raw_scans = r[17]
+        scans = []
+        if raw_scans:
+            try:
+                parsed = json.loads(raw_scans) if isinstance(raw_scans, str) else raw_scans
+                if isinstance(parsed, list):
+                    scans = parsed
+            except Exception:
+                scans = []
         samples.append({
             "id": r[0],
             "session_id": r[1],
@@ -159,7 +168,8 @@ def _fetch_samples(conn, session_id: str) -> List[Dict[str, Any]]:
             "jitter_ms": r[14],
             "packet_loss_pct": r[15],
             "is_known_ap": bool(r[16]),
-            "sampled_at": r[17].isoformat() if hasattr(r[17], "isoformat") else r[17],
+            "scan_results": scans,
+            "sampled_at": r[18].isoformat() if hasattr(r[18], "isoformat") else r[18],
         })
     return samples
 
@@ -217,6 +227,7 @@ class SampleCreate(BaseModel):
     latency_ms: Optional[float] = None
     jitter_ms: Optional[float] = None
     packet_loss_pct: Optional[float] = None
+    scan_results: List[Dict[str, Any]] = Field(default_factory=list)
 
 
 # --- Floorplan Endpoints ---
@@ -670,8 +681,8 @@ async def add_sample(session_id: str, payload: SampleCreate):
                 INSERT INTO wifi_survey_samples (
                     id, session_id, x, y, bssid, ap_id, ssid, band, frequency_mhz,
                     rssi_avg, rssi_min, rssi_max, link_speed_mbps,
-                    latency_ms, jitter_ms, packet_loss_pct, is_known_ap
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    latency_ms, jitter_ms, packet_loss_pct, is_known_ap, scan_results
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 [
                     sample_id,
@@ -691,6 +702,7 @@ async def add_sample(session_id: str, payload: SampleCreate):
                     payload.jitter_ms,
                     payload.packet_loss_pct,
                     is_known,
+                    json.dumps(payload.scan_results),
                 ],
             )
             commit(conn)
@@ -712,6 +724,7 @@ async def add_sample(session_id: str, payload: SampleCreate):
                 "jitter_ms": payload.jitter_ms,
                 "packet_loss_pct": payload.packet_loss_pct,
                 "is_known_ap": is_known,
+                "scan_results": payload.scan_results,
                 "match_type": match_type,
             }
         finally:

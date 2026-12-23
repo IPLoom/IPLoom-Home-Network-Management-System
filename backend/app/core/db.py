@@ -513,10 +513,14 @@ def migrate_db(conn: duckdb.DuckDBPyConnection) -> None:
             jitter_ms        DOUBLE,
             packet_loss_pct  DOUBLE,
             is_known_ap      BOOLEAN NOT NULL DEFAULT FALSE,
+            scan_results     TEXT DEFAULT '[]',
             sampled_at       TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
     try:
+        ws_cols = [c[1] for c in conn.execute("PRAGMA table_info('wifi_survey_samples')").fetchall()]
+        if "scan_results" not in ws_cols:
+            conn.execute("ALTER TABLE wifi_survey_samples ADD COLUMN scan_results TEXT DEFAULT '[]'")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_wifi_samples_session ON wifi_survey_samples(session_id)")
     except Exception:
         pass
