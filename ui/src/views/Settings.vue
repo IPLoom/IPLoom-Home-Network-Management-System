@@ -540,6 +540,11 @@
                   {{ openWrtStatus === 'online' ? 'Connected' : (openWrtStatus === 'error' ? 'Error' : 'Not Verified') }}
                 </span>
                 <ToggleSwitch v-model="settings.openwrt_enabled" />
+                <button type="button" @click="openWrtWizardOpen = true"
+                  class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 transition-colors">
+                  <Wand2 class="w-3.5 h-3.5" />
+                  <span>Setup Wizard</span>
+                </button>
                 <button @click="syncOpenWRT" :disabled="syncOpenWrtLoading"
                   class="h-8 px-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-medium text-slate-600 dark:text-slate-300 flex items-center gap-1.5 transition-colors">
                   <RefreshCw class="w-3.5 h-3.5" :class="{ 'animate-spin': syncOpenWrtLoading }" />
@@ -607,6 +612,14 @@
               </div>
             </div>
           </div>
+          <OpenWrtSetupWizard
+            v-if="activeIntegration === 'openwrt'"
+            v-model="openWrtWizardOpen"
+            :routerUrl="settings.openwrt_url"
+            :rpcUsername="settings.openwrt_username"
+            :rpcPassword="settings.openwrt_password"
+            @verified="openWrtStatus = 'online'"
+          />
 
           <!-- AdGuard Home -->
           <div v-if="activeIntegration === 'adguard'" class="card-base !p-0">
@@ -1273,7 +1286,7 @@ import { getIcon as getIconComponent } from '@/utils/icons'
 import {
   Save, RotateCcw, Trash2, AlertTriangle, Loader2, Plus, Fingerprint, Pencil, Trash, X, Check,
   Search, ShieldCheck, Tag, Layout, ChevronDown, Download, Upload, Database, Wifi, Cloud,
-  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff, Globe, ExternalLink, Radar, Plug
+  Clock, Radio, Router, Zap, RefreshCw, SlidersHorizontal, Blocks, HardDrive, Eye, EyeOff, Globe, ExternalLink, Radar, Plug, Wand2
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -1419,6 +1432,7 @@ import AlertsTab from '@/components/settings/AlertsTab.vue'
 import McpTab from '@/components/settings/McpTab.vue'
 import OffsiteBackupCard from '@/components/settings/OffsiteBackupCard.vue'
 import IntegrationSetupGuide from '@/components/integrations/IntegrationSetupGuide.vue'
+import OpenWrtSetupWizard from '@/components/integrations/OpenWrtSetupWizard.vue'
 import ConfirmationModal from '@/components/ConfirmationModal.vue'
 import ServiceMonitorsPanel from '@/components/analytics/ServiceMonitorsPanel.vue'
 
@@ -1634,6 +1648,7 @@ const fetchSettings = async () => {
 
 const testOpenWrtLoading = ref(false)
 const syncOpenWrtLoading = ref(false)
+const openWrtWizardOpen = ref(false)
 
 const subnetList = ref([])
 const newSubnet = ref('')
