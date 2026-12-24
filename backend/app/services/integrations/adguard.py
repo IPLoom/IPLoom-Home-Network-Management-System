@@ -196,7 +196,8 @@ class AdguardClient:
                 pass
             
             # Cache for domain IDs to avoid DB hammered lookups
-            domain_cache = {} 
+            domain_cache = {}
+            ip_domain_updates = {}  # ip -> (domain, ts) for dns_ip_cache
             
             processed_device_stats = {} # device_id -> {queries: 0, blocked: 0}
 
@@ -307,6 +308,24 @@ class AdguardClient:
                         )
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, [ts, device_id, d_id, status, query_type, client_ip, elapsed, is_blocked, rcode, cached, upstream, client_proto, filter_rule])
+
+                    # Cache resolved public A/AAAA answer IPs -> domain for conntrack byte attribution
+                    if not is_blocked:
+                        raw_answers = item.get("answer") or []
+                        if isinstance(raw_answers, list):
+                            for ans in raw_answers:
+                                if not isinstance(ans, dict):
+                                    continue
+                                a_type = str(ans.get("type", "")).upper()
+                                a_val = str(ans.get("value", "")).strip()
+                                if a_type in ("A", "AAAA") and a_val:
+                                    try:
+                                        import ipaddress as _ipaddr
+                                        parsed_ip = _ipaddr.ip_address(a_val)
+                                        if parsed_ip.is_global:
+                                            ip_domain_updates[str(parsed_ip)] = (domain, ts)
+                                    except ValueError:
+                                        pass
                     
                     processed_count += 1
                     total_queries += 1 # Increment total queries
@@ -322,6 +341,24 @@ class AdguardClient:
                 commit_dns(conn_dns)
                 dns_write_ok = True
                 logger.info(f"Adguard Sync: {processed_count} new entries.")
+
+                # Update dns_ip_cache outside the main dns_logs transaction so a cache
+                # error can never abort or roll back the DNS query batch.
+                if ip_domain_updates:
+                    try:
+                        conn_dns.executemany(
+                            """
+                            INSERT INTO dns_ip_cache (ip, domain, last_seen)
+                            VALUES (?, ?, ?)
+                            ON CONFLICT (ip) DO UPDATE SET
+                                domain = excluded.domain,
+                                last_seen = excluded.last_seen
+                            """,
+                            [(ip_k, dom_v, ts_v) for ip_k, (dom_v, ts_v) in ip_domain_updates.items()],
+                        )
+                        commit_dns(conn_dns)
+                    except Exception as ip_err:
+                        logger.debug(f"Adguard Sync: failed to update dns_ip_cache: {ip_err}")
                 
                 # Update discovery sources for active devices in this sync batch
                 for dev_id, d_stats in processed_device_stats.items():

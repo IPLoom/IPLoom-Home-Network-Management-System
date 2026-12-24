@@ -777,3 +777,23 @@ def get_dns_heatmap(
         return []
     finally:
         conn.close()
+
+
+@router.get("/app-bytes")
+def get_dns_app_bytes(
+    range: str = "24h",
+    device_id: Optional[str] = None,
+    group_id: Optional[str] = None,
+    limit: int = Query(12, ge=1, le=30),
+):
+    """Per-app / per-website real byte totals from OpenWrt conntrack + DNS-answer IP cache."""
+    from app.services.conntrack_usage import get_app_byte_usage
+
+    start_time, end_time, _, _ = get_date_range(range)
+    return get_app_byte_usage(
+        start_dt=start_time,
+        end_dt=end_time,
+        device_id=device_id,
+        group_id=group_id,
+        limit=limit,
+    )

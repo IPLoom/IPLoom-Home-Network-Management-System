@@ -225,6 +225,20 @@ class OpenWRTClient:
         traffic_data = self._calculate_deltas(stats)
         return traffic_data
 
+    def get_conntrack_flows(self):
+        """Fetch active conntrack flows with byte counters via ubus (optional, never breaks sync)."""
+        from app.services.conntrack_usage import parse_conntrack_output
+        res = self._call("file", "exec", {
+            "command": "/usr/sbin/conntrack",
+            "params": ["-L"]
+        }, optional=True)
+        if isinstance(res, dict) and res.get("stdout"):
+            try:
+                return parse_conntrack_output(res["stdout"])
+            except Exception as e:
+                logger.debug(f"Failed to parse conntrack output: {e}")
+        return []
+
     def get_arp_table(self):
         """Retrieve local ARP table from the OpenWRT router using getHostHints."""
         logger.info("OpenWRT: Fetching ARP table via getHostHints...")
@@ -321,6 +335,17 @@ class OpenWRTClient:
             traffic_data = self.get_traffic_stats()
             traffic_deltas = traffic_data["deltas"]
             traffic_totals = traffic_data["totals"]
+            try:
+                from app.services.conntrack_usage import record_conntrack_flows
+                ct_flows = self.get_conntrack_flows()
+                if ct_flows:
+                    ct_stats = record_conntrack_flows(ct_flows)
+                    logger.debug(
+                        f"OpenWRT conntrack: {ct_stats['flows']} flows, "
+                        f"{ct_stats['mapped_bytes']} mapped bytes, {ct_stats['unmapped_bytes']} unmapped bytes"
+                    )
+            except Exception as ct_err:
+                logger.debug(f"OpenWRT conntrack sync skipped: {ct_err}")
             arp_map = self.get_arp_table()
             
             with get_db_lock():

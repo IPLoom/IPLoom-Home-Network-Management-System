@@ -260,6 +260,24 @@ def rollup_and_prune_dns(
         )
         if hourly_deleted > 0 and on_progress is not None:
             on_progress("dns_device_hourly", hourly_deleted)
+        try:
+            flow_deleted = _delete_count(
+                conn_dns, "DELETE FROM app_flow_usage WHERE hour < ?", [hourly_cutoff]
+            )
+            if flow_deleted > 0:
+                hourly_deleted += flow_deleted
+                if on_progress is not None:
+                    on_progress("app_flow_usage", flow_deleted)
+        except Exception:
+            pass
+        try:
+            cache_deleted = _delete_count(
+                conn_dns, "DELETE FROM dns_ip_cache WHERE last_seen < ?", [raw_cutoff]
+            )
+            if cache_deleted > 0 and on_progress is not None:
+                on_progress("dns_ip_cache", cache_deleted)
+        except Exception:
+            pass
         orphan_domains = 0
         if raw_deleted > 0:
             orphan_domains = _delete_count(

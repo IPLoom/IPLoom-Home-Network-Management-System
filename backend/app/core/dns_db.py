@@ -157,6 +157,24 @@ def _init_schema(conn: duckdb.DuckDBPyConnection):
                 PRIMARY KEY (device_id, hour)
             );
             CREATE INDEX IF NOT EXISTS idx_dns_hourly_hour ON dns_device_hourly(hour);
+
+            CREATE TABLE IF NOT EXISTS dns_ip_cache (
+                ip        TEXT PRIMARY KEY,
+                domain    TEXT NOT NULL,
+                last_seen TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_dns_ip_cache_seen ON dns_ip_cache(last_seen);
+
+            CREATE TABLE IF NOT EXISTS app_flow_usage (
+                hour      TIMESTAMP NOT NULL,
+                device_id TEXT NOT NULL,
+                domain    TEXT NOT NULL,
+                rx_bytes  BIGINT NOT NULL DEFAULT 0,
+                tx_bytes  BIGINT NOT NULL DEFAULT 0,
+                PRIMARY KEY (hour, device_id, domain)
+            );
+            CREATE INDEX IF NOT EXISTS idx_app_flow_hour ON app_flow_usage(hour);
+            CREATE INDEX IF NOT EXISTS idx_app_flow_device ON app_flow_usage(device_id);
         """)
         
         # Migrations for existing DBs
