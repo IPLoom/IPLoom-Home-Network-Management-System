@@ -230,6 +230,11 @@ class SampleCreate(BaseModel):
     scan_results: List[Dict[str, Any]] = Field(default_factory=list)
 
 
+class SamplePatch(BaseModel):
+    x: float
+    y: float
+
+
 # --- Floorplan Endpoints ---
 
 @router.get("/floor")
@@ -727,6 +732,25 @@ async def add_sample(session_id: str, payload: SampleCreate):
                 "scan_results": payload.scan_results,
                 "match_type": match_type,
             }
+        finally:
+            conn.close()
+
+    return await asyncio.to_thread(_run)
+
+
+@router.patch("/sessions/{session_id}/samples/{sample_id}")
+async def update_sample_position(session_id: str, sample_id: str, payload: SamplePatch):
+    def _run():
+        conn = get_connection()
+        try:
+            x = max(0.0, min(1.0, float(payload.x)))
+            y = max(0.0, min(1.0, float(payload.y)))
+            conn.execute(
+                "UPDATE wifi_survey_samples SET x = ?, y = ? WHERE id = ? AND session_id = ?",
+                [x, y, sample_id, session_id],
+            )
+            commit(conn)
+            return {"updated": True, "id": sample_id, "x": x, "y": y}
         finally:
             conn.close()
 
