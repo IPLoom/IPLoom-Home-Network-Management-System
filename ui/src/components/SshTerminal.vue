@@ -180,6 +180,10 @@
 
         <div class="flex-1 min-h-0 p-3 relative">
           <div ref="termEl" class="h-full w-full custom-terminal"></div>
+          <div v-if="clipboardNotice" role="status" aria-live="polite"
+            class="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 px-3 py-1.5 rounded-lg bg-slate-900/90 text-white dark:bg-white/95 dark:text-slate-900 text-xs font-medium shadow-lg pointer-events-none whitespace-nowrap">
+            {{ clipboardNotice }}
+          </div>
         </div>
 
         <!-- Terminal Right-Click Context Menu (with Quick Commands fan-out) -->
@@ -327,6 +331,13 @@ const terminalActive = ref(false)
 const sessionId = ref('')
 const error = ref('')
 const copied = ref(false)
+const clipboardNotice = ref('')
+let clipboardNoticeTimer = null
+const showClipboardNotice = (msg) => {
+  clipboardNotice.value = msg
+  if (clipboardNoticeTimer) clearTimeout(clipboardNoticeTimer)
+  clipboardNoticeTimer = setTimeout(() => { clipboardNotice.value = '' }, 2600)
+}
 const hostKeyPrompt = ref(null)
 const termEl = ref(null)
 const workspaceEl = ref(null)
@@ -504,6 +515,22 @@ const initTerm = () => {
   term.loadAddon(fit)
   term.open(termEl.value)
   fit.fit()
+  term.attachCustomKeyEventHandler((ev) => {
+    if (ev.type !== 'keydown') return true
+    const key = ev.key.toLowerCase()
+    const mod = ev.ctrlKey || ev.metaKey
+    // Ctrl+C / Cmd+C (with selection) or Ctrl+Shift+C: copy instead of sending SIGINT
+    if (mod && !ev.altKey && key === 'c' && term.hasSelection()) {
+      ev.preventDefault()
+      copySelection()
+      return false
+    }
+    // Ctrl+V / Cmd+V: let the browser fire the native paste event (works over HTTP)
+    if (mod && !ev.altKey && key === 'v') {
+      return false
+    }
+    return true
+  })
   term.onData(d => {
     if (ws && ws.readyState === WebSocket.OPEN && connected.value && !hostKeyPrompt.value) ws.send(d)
   })
@@ -627,19 +654,34 @@ const insertSnippet = (cmd) => {
 const ctxMenuRef = ref(null)
 const openCtxMenu = (ev) => ctxMenuRef.value?.show(ev, term?.getSelection() || '')
 
-const copySelection = () => {
+const copySelection = async () => {
   const sel = term?.getSelection()
-  if (sel) navigator.clipboard?.writeText(sel)
+  if (sel) {
+    try {
+      await copyToClipboard(sel)
+      copied.value = true
+      setTimeout(() => (copied.value = false), 1500)
+    } catch {
+      showClipboardNotice('Copy failed — browser blocked clipboard access')
+    }
+  }
   term?.focus()
 }
 
 const pasteClipboard = async () => {
   if (!ws || ws.readyState !== WebSocket.OPEN || !connected.value) return
-  try {
-    const text = await navigator.clipboard.readText()
-    if (text) ws.send(text)
-  } catch { /* clipboard permission denied */ }
   term?.focus()
+  if (navigator.clipboard?.readText && window.isSecureContext) {
+    try {
+      const text = await navigator.clipboard.readText()
+      if (text) term?.paste(text)
+      return
+    } catch {
+      // Fall through to hint below
+    }
+  }
+  const isMac = /mac/i.test(navigator.platform || '')
+  showClipboardNotice(`Press ${isMac ? '⌘V' : 'Ctrl+V'} to paste (HTTPS required for menu paste)`)
 }
 const copyText = async () => {
   if (!term) return
@@ -662,6 +704,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   stopElapsedTimer()
+  if (clipboardNoticeTimer) clearTimeout(clipboardNoticeTimer)
   window.removeEventListener('resize', doFit)
   resizeObs?.disconnect()
   ws?.close()

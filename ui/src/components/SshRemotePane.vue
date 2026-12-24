@@ -295,6 +295,7 @@ import {
   ArrowUpDown, ChevronUp, ChevronDown
 } from 'lucide-vue-next'
 import api from '@/utils/api'
+import { copyToClipboard } from '@/utils/clipboard'
 import { formatBytes } from '@/utils/format'
 import { getSavedRemoteDir, setSavedRemoteDir } from '@/utils/sshFolderStore'
 
@@ -663,7 +664,7 @@ const confirmDelete = async () => {
   }
 }
 
-const copyPath = (p) => navigator.clipboard?.writeText(p)
+const copyPath = (p) => copyToClipboard(p).catch(() => {})
 
 watch(() => props.sessionId, async (sid) => {
   if (!sid) {
