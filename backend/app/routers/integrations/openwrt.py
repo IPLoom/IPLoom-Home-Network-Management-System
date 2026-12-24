@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException, BackgroundTasks
 from pydantic import BaseModel
-from typing import Optional
+from typing import Literal, Optional
 from app.services.integrations.openwrt import OpenWRTClient
+from app.services.integrations.openwrt_provision import provision_openwrt_router
 from app.core.db import get_connection, commit
 import json
 import logging
@@ -430,4 +431,42 @@ def get_openwrt_router_health():
         raise HTTPException(status_code=502, detail=f"OpenWrt router unreachable: {e}")
     finally:
         conn.close()
+
+
+class ProvisionRequest(BaseModel):
+    host: str
+    port: int = 22
+    username: Optional[str] = "root"
+    password: Optional[str] = None
+    profile_id: Optional[str] = None
+    key_id: Optional[str] = None
+    trust_fingerprint: Optional[str] = None
+    mode: Literal["dry_run", "apply"] = "dry_run"
+    include_luci_app: bool = False
+
+
+@router.post("/provision")
+def provision_router(req: ProvisionRequest):
+    """Dry-run inspect or idempotently provision an OpenWrt router over SSH."""
+    try:
+        return provision_openwrt_router(
+            host=req.host,
+            port=req.port,
+            username=req.username,
+            password=req.password,
+            profile_id=req.profile_id,
+            key_id=req.key_id,
+            trust_fingerprint=req.trust_fingerprint,
+            mode=req.mode,
+            include_luci_app=req.include_luci_app,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except PermissionError as e:
+        raise HTTPException(status_code=401, detail=str(e))
+    except ConnectionError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    except Exception as e:
+        logger.error(f"OpenWrt provisioning error: {e}")
+        raise HTTPException(status_code=500, detail=f"Provisioning failed: {e}")
 
