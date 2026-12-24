@@ -26,21 +26,21 @@ export const INTEGRATION_DOCS = {
   openwrt: {
     slug: 'integrations/openwrt',
     title: 'OpenWrt Router Setup',
-    summary: 'Sync DHCP leases, per-device bandwidth via nlbwmon, and instant firewall blocking over JSON-RPC.',
+    summary: 'Sync DHCP leases, per-device bandwidth (nlbwmon), per-app data usage (conntrack), and instant firewall blocking over JSON-RPC.',
     prerequisites: [
-      'OpenWrt router reachable over HTTP/HTTPS with LuCI JSON-RPC (ubus/rpcd).',
-      'nlbwmon and rpcd-mod-file installed on the router for traffic stats and blocking.',
-      'Exec ACL entries added to /usr/share/rpcd/acl.d/luci-base.json and rpcd restarted.'
+      'OpenWrt router reachable over HTTP/HTTPS (LuCI JSON-RPC) and SSH (for the Setup Wizard).',
+      'nlbwmon, rpcd-mod-file, and conntrack installed with net.netfilter.nf_conntrack_acct=1 enabled.',
+      'RPCD exec ACL permissions configured (handled automatically via drop-in /usr/share/rpcd/acl.d/iploom.json by the Setup Wizard).'
     ],
     steps: [
-      'SSH into your OpenWrt router and install the required packages (see snippet below).',
-      'Add exec permissions for nlbw, uci, sh, firewall, and conntrack in /usr/share/rpcd/acl.d/luci-base.json, then run /etc/init.d/rpcd restart.',
-      'Enter Router URL (e.g. http://192.168.1.1), RPC Username (root), and Password above.',
-      'Click Test to verify RPC auth, then Save and Sync.'
+      'Recommended: click Setup Wizard above, enter your router SSH credentials (password may be blank on default OpenWrt), and run Dry-Run Check.',
+      'Review the planned changes (packages, nlbwmon, conntrack accounting, and validated drop-in ACL), then click Apply Changes.',
+      'Or manually run the SSH snippet below, create /usr/share/rpcd/acl.d/iploom.json with exec permissions, and restart rpcd.',
+      'Enter Router URL (e.g. http://192.168.1.1), RPC Username (root), and Password above, then click Test, Save, and Sync.'
     ],
     snippet: {
-      label: 'Router packages (SSH)',
-      code: 'opkg update && opkg install nlbwmon luci-app-nlbwmon rpcd-mod-file && /etc/init.d/nlbwmon enable && /etc/init.d/nlbwmon start'
+      label: 'Manual router setup (SSH)',
+      code: 'opkg update && opkg install nlbwmon rpcd-mod-file conntrack && /etc/init.d/nlbwmon enable && /etc/init.d/nlbwmon start && echo "net.netfilter.nf_conntrack_acct=1" > /etc/sysctl.d/99-iploom.conf && sysctl -w net.netfilter.nf_conntrack_acct=1'
     },
     extraLinks: [
       { label: 'Internet Access Scheduling', slug: 'features/access-scheduling' },

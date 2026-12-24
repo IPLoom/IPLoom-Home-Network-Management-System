@@ -527,7 +527,8 @@
                     </div>
                 </div>
 
-
+                <!-- Data by App & Website (Bytes from conntrack + DNS cache) -->
+                <AppDataUsagePanel :time-range="timeRange" />
 
             </div>
 
@@ -576,6 +577,7 @@ import DnsHealthPanel from '@/components/analytics/DnsHealthPanel.vue'
 import DnsAnomaliesPanel from '@/components/analytics/DnsAnomaliesPanel.vue'
 import DnsRootDomainsTable from '@/components/analytics/DnsRootDomainsTable.vue'
 import DnsAppUsagePanel from '@/components/analytics/DnsAppUsagePanel.vue'
+import AppDataUsagePanel from '@/components/analytics/AppDataUsagePanel.vue'
 import WanHealthPanel from '@/components/analytics/WanHealthPanel.vue'
 import ServiceMonitorsPanel from '@/components/analytics/ServiceMonitorsPanel.vue'
 import HeatmapsTab from '@/components/analytics/HeatmapsTab.vue'
