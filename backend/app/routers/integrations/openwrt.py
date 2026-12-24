@@ -463,7 +463,9 @@ def provision_router(req: ProvisionRequest):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except PermissionError as e:
-        raise HTTPException(status_code=401, detail=str(e))
+        # Use 400 (not 401) so the UI axios interceptor doesn't treat a router SSH
+        # credential failure as an expired IPLoom session and redirect to /login.
+        raise HTTPException(status_code=400, detail=str(e))
     except ConnectionError as e:
         raise HTTPException(status_code=502, detail=str(e))
     except Exception as e:

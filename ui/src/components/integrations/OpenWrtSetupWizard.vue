@@ -137,9 +137,9 @@
             <input id="ow-wiz-user" v-model="form.username" type="text" placeholder="root" autocomplete="off" class="box-input h-9 font-mono text-xs" />
           </div>
           <div>
-            <label for="ow-wiz-pw" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password (not stored)</label>
+            <label for="ow-wiz-pw" class="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1">Password (optional, not stored)</label>
             <div class="relative">
-              <input id="ow-wiz-pw" v-model="form.password" :type="showPw ? 'text' : 'password'" placeholder="••••••••" autocomplete="off"
+              <input id="ow-wiz-pw" v-model="form.password" :type="showPw ? 'text' : 'password'" placeholder="Leave blank if no password" autocomplete="off"
                 class="box-input h-9 !pr-9 font-mono text-xs" />
               <button type="button" @click="showPw = !showPw" :aria-label="showPw ? 'Hide password' : 'Show password'"
                 class="absolute inset-y-0 right-0 px-2.5 flex items-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
@@ -449,7 +449,7 @@ watch(open, (val) => {
 
 const canConnect = computed(() => {
   if (!form.host.trim()) return false
-  if (form.authMode === 'password') return !!form.username.trim() && !!form.password
+  if (form.authMode === 'password') return !!form.username.trim()
   if (form.authMode === 'key') return !!form.username.trim() && !!form.key_id
   return !!form.profile_id
 })

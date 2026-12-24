@@ -134,6 +134,19 @@ def _connect_ssh(
             look_for_keys=False,
         )
         return client
+    except paramiko.AuthenticationException:
+        # Fresh/default OpenWrt Dropbear installs with no root password often
+        # expect SSH "none" auth rather than password="".
+        transport = client.get_transport()
+        if pkey is None and password == "" and username and transport and transport.is_active():
+            try:
+                transport.auth_none(username)
+                if transport.is_authenticated():
+                    return client
+            except paramiko.SSHException:
+                pass
+        client.close()
+        raise
     except paramiko.BadHostKeyException as e:
         client.close()
         raise _HostKeyVerificationRequired(
@@ -515,8 +528,8 @@ def provision_openwrt_router(
     )
     if not creds.get("username"):
         raise ValueError("SSH username is required.")
-    if not creds.get("password") and not creds.get("pkey"):
-        raise ValueError("SSH password or saved SSH key/profile is required.")
+    if creds.get("password") is None and not creds.get("pkey"):
+        raise ValueError("SSH password (may be empty) or saved SSH key/profile is required.")
 
     client: Optional[paramiko.SSHClient] = None
     try:
