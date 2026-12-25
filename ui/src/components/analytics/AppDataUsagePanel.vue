@@ -56,7 +56,16 @@
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
           <div class="px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-700/60">
             <div class="text-[10px] font-medium uppercase tracking-wide text-slate-400">Tracked Flow Data</div>
-            <div class="text-lg font-semibold text-slate-900 dark:text-white tabular-nums mt-0.5">{{ formatBytes(byteData.total_bytes) }}</div>
+            <div class="text-lg font-semibold text-slate-900 dark:text-white tabular-nums mt-0.5">
+              {{ formatBytes(byteData.total_bytes) }}
+              <span
+                v-if="byteData.nlbw_total_bytes > 0"
+                class="text-[11px] font-medium text-slate-400"
+                :title="`nlbwmon total: ${formatBytes(byteData.nlbw_total_bytes)}`"
+              >
+                / {{ formatBytes(byteData.nlbw_total_bytes) }} ({{ byteData.nlbw_parity_pct }}%)
+              </span>
+            </div>
           </div>
           <div class="px-3 py-2.5 rounded-lg bg-slate-50 dark:bg-slate-900/50 border border-slate-200/70 dark:border-slate-700/60">
             <div class="text-[10px] font-medium uppercase tracking-wide text-slate-400">Mapped to Apps</div>
@@ -169,7 +178,10 @@ const groupOptions = computed(() => [
 
 const maxBytes = computed(() => (byteData.value.apps.length ? Math.max(...byteData.value.apps.map(a => a.total_bytes || 0)) : 1))
 const donutTop = computed(() => byteData.value.apps.slice(0, 5))
-const donutOther = computed(() => byteData.value.apps.slice(5).reduce((acc, a) => acc + (a.total_bytes || 0), 0))
+const donutOther = computed(() => {
+  const topSum = donutTop.value.reduce((acc, a) => acc + (a.total_bytes || 0), 0)
+  return Math.max(0, (byteData.value.mapped_bytes || 0) - topSum)
+})
 
 const donutSeries = computed(() => {
   const s = donutTop.value.map(a => a.total_bytes)

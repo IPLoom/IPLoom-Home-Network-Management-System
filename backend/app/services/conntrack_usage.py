@@ -16,6 +16,7 @@ from app.core.app_classifier import classify_app
 from app.core.config import get_settings
 from app.core.db import get_connection
 from app.core.dns_db import commit_dns, get_dns_connection
+from app.services.dns_analysis import extract_etld1
 
 logger = logging.getLogger(__name__)
 
@@ -112,8 +113,11 @@ def parse_conntrack_output(stdout: str) -> List[Dict[str, Any]]:
             "tx_bytes": tx_bytes,
             "rx_bytes": rx_bytes,
         })
-        if len(flows) >= MAX_TRACKED_FLOWS:
-            break
+
+    if len(flows) > MAX_TRACKED_FLOWS:
+        # Keep highest-byte flows so heavy streams are never dropped in hash-bucket order
+        flows.sort(key=lambda x: x["rx_bytes"] + x["tx_bytes"], reverse=True)
+        flows = flows[:MAX_TRACKED_FLOWS]
 
     return flows
 
@@ -140,45 +144,44 @@ def _save_state(state: Dict[str, List[int]]) -> None:
         logger.debug(f"Failed to save conntrack delta state: {e}")
 
 
-def record_conntrack_flows(flows: List[Dict[str, Any]], now_utc: Optional[datetime] = None) -> Dict[str, int]:
-    """Compute per-flow byte deltas, map remote IPs via dns_ip_cache, and upsert hourly app_flow_usage."""
-    if not flows:
-        return {"flows": 0, "mapped_bytes": 0, "unmapped_bytes": 0}
+def parse_drained_flows(stdout: str) -> List[Tuple[str, str, int, int]]:
+    """Parse aggregated output from ``/usr/bin/iploom-flow-drain``.
+
+    Each line format: ``<client_ip> <remote_ip> <tx_bytes> <rx_bytes>``.
+    Returns list of ``(client_ip, remote_ip, rx_bytes, tx_bytes)`` tuples.
+    """
+    results: List[Tuple[str, str, int, int]] = []
+    if not stdout:
+        return results
+    for raw_line in stdout.splitlines():
+        parts = raw_line.strip().split()
+        if len(parts) < 4:
+            continue
+        client_ip, remote_ip = parts[0], parts[1]
+        if not _is_private_lan_ip(client_ip) or not _is_public_ip(remote_ip):
+            continue
+        try:
+            tx_b = int(float(parts[2]))
+            rx_b = int(float(parts[3]))
+        except ValueError:
+            continue
+        if tx_b > 0 or rx_b > 0:
+            results.append((client_ip, remote_ip, rx_b, tx_b))
+    return results
+
+
+def _upsert_flow_deltas(
+    deltas: List[Tuple[str, str, int, int]],
+    now_utc: Optional[datetime] = None,
+) -> Dict[str, int]:
+    """Map ``(client_ip, remote_ip, rx_delta, tx_delta)`` to devices/domains and upsert hourly."""
+    if not deltas:
+        return {"mapped_bytes": 0, "unmapped_bytes": 0}
 
     now = now_utc or datetime.now(timezone.utc)
     hour_bucket = now.replace(minute=0, second=0, microsecond=0, tzinfo=None)
 
-    prev_state = _load_state()
-    new_state: Dict[str, List[int]] = {}
-    deltas: List[Tuple[str, str, int, int]] = []  # (client_ip, remote_ip, rx_delta, tx_delta)
-
-    for f in flows:
-        key = f["key"]
-        tx = int(f["tx_bytes"])
-        rx = int(f["rx_bytes"])
-        new_state[key] = [tx, rx]
-
-        prev = prev_state.get(key)
-        if prev and len(prev) == 2:
-            prev_tx, prev_rx = int(prev[0]), int(prev[1])
-            tx_delta = tx - prev_tx if tx >= prev_tx else tx
-            rx_delta = rx - prev_rx if rx >= prev_rx else rx
-        else:
-            # First time seeing this flow: skip initial baseline on very first run
-            if not prev_state:
-                continue
-            tx_delta = tx
-            rx_delta = rx
-
-        if tx_delta > 0 or rx_delta > 0:
-            deltas.append((f["client_ip"], f["remote_ip"], rx_delta, tx_delta))
-
-    _save_state(new_state)
-
-    if not deltas:
-        return {"flows": len(flows), "mapped_bytes": 0, "unmapped_bytes": 0}
-
-    # Resolve client_ip -> device_id from main DB
+    # Resolve client_ip -> device_id from main DB (including linked VPN node IPs)
     ip_to_device: Dict[str, str] = {}
     conn_main = get_connection()
     try:
@@ -186,6 +189,15 @@ def record_conntrack_flows(flows: List[Dict[str, Any]], now_utc: Optional[dateti
         for dev_id, ip in rows:
             if ip:
                 ip_to_device[str(ip).strip()] = dev_id
+        try:
+            vpn_rows = conn_main.execute(
+                "SELECT ip, device_id FROM vpn_nodes WHERE device_id IS NOT NULL AND ip IS NOT NULL"
+            ).fetchall()
+            for vpn_ip, dev_id in vpn_rows:
+                if vpn_ip:
+                    ip_to_device[str(vpn_ip).strip()] = dev_id
+        except Exception:
+            pass
     finally:
         conn_main.close()
 
@@ -229,12 +241,57 @@ def record_conntrack_flows(flows: List[Dict[str, Any]], now_utc: Optional[dateti
             [(hour_bucket, dev_id, dom, vals[0], vals[1]) for (dev_id, dom), vals in agg.items()],
         )
         commit_dns(conn_dns)
-        return {"flows": len(flows), "mapped_bytes": mapped_bytes, "unmapped_bytes": unmapped_bytes}
+        return {"mapped_bytes": mapped_bytes, "unmapped_bytes": unmapped_bytes}
     except Exception as e:
         logger.warning(f"Failed to record conntrack app flow usage: {e}")
-        return {"flows": len(flows), "mapped_bytes": 0, "unmapped_bytes": 0}
+        return {"mapped_bytes": 0, "unmapped_bytes": 0}
     finally:
         conn_dns.close()
+
+
+def record_drained_flows(
+    deltas: List[Tuple[str, str, int, int]],
+    now_utc: Optional[datetime] = None,
+) -> Dict[str, int]:
+    """Record closed-flow aggregates from ``iploom-flow-drain`` (nlbwmon-parity DESTROY stream)."""
+    stats = _upsert_flow_deltas(deltas, now_utc=now_utc)
+    return {"flows": len(deltas), **stats}
+
+
+def record_conntrack_flows(flows: List[Dict[str, Any]], now_utc: Optional[datetime] = None) -> Dict[str, int]:
+    """Compute per-flow byte deltas, map remote IPs via dns_ip_cache, and upsert hourly app_flow_usage."""
+    if not flows:
+        return {"flows": 0, "mapped_bytes": 0, "unmapped_bytes": 0}
+
+    prev_state = _load_state()
+    new_state: Dict[str, List[int]] = {}
+    deltas: List[Tuple[str, str, int, int]] = []  # (client_ip, remote_ip, rx_delta, tx_delta)
+
+    for f in flows:
+        key = f["key"]
+        tx = int(f["tx_bytes"])
+        rx = int(f["rx_bytes"])
+        new_state[key] = [tx, rx]
+
+        prev = prev_state.get(key)
+        if prev and len(prev) == 2:
+            prev_tx, prev_rx = int(prev[0]), int(prev[1])
+            tx_delta = tx - prev_tx if tx >= prev_tx else tx
+            rx_delta = rx - prev_rx if rx >= prev_rx else rx
+        else:
+            # First time seeing this flow: skip initial baseline on very first run
+            if not prev_state:
+                continue
+            tx_delta = tx
+            rx_delta = rx
+
+        if tx_delta > 0 or rx_delta > 0:
+            deltas.append((f["client_ip"], f["remote_ip"], rx_delta, tx_delta))
+
+    _save_state(new_state)
+
+    stats = _upsert_flow_deltas(deltas, now_utc=now_utc)
+    return {"flows": len(flows), **stats}
 
 
 def get_app_byte_usage(
@@ -246,8 +303,20 @@ def get_app_byte_usage(
 ) -> Dict[str, Any]:
     """Aggregate app_flow_usage into friendly app buckets with real rx/tx byte totals."""
     safe_limit = max(1, min(30, int(limit)))
+    # app_flow_usage.hour is stored as naive UTC TIMESTAMP; strip tzinfo after converting
+    # so DuckDB does not shift aware bounds to local session TimeZone.
+    start_naive = (
+        start_dt.astimezone(timezone.utc).replace(tzinfo=None)
+        if start_dt.tzinfo is not None
+        else start_dt
+    )
+    end_naive = (
+        end_dt.astimezone(timezone.utc).replace(tzinfo=None)
+        if end_dt.tzinfo is not None
+        else end_dt
+    )
     clauses = ["hour >= ?", "hour <= ?"]
-    params: List[Any] = [start_dt, end_dt]
+    params: List[Any] = [start_naive, end_naive]
 
     if device_id:
         clauses.append("device_id = ?")
@@ -260,7 +329,7 @@ def get_app_byte_usage(
         finally:
             conn_main.close()
         if not g_ids:
-            return {"apps": [], "mapped_bytes": 0, "unmapped_bytes": 0, "total_bytes": 0, "coverage_pct": 0.0, "has_data": False}
+            return {"apps": [], "mapped_bytes": 0, "unmapped_bytes": 0, "total_bytes": 0, "coverage_pct": 0.0, "nlbw_total_bytes": 0, "nlbw_parity_pct": None, "has_data": False}
         ph = ",".join(["?"] * len(g_ids))
         clauses.append(f"device_id IN ({ph})")
         params.extend(g_ids)
@@ -284,7 +353,7 @@ def get_app_byte_usage(
         conn_dns.close()
 
     if not rows:
-        return {"apps": [], "mapped_bytes": 0, "unmapped_bytes": 0, "total_bytes": 0, "coverage_pct": 0.0, "has_data": False}
+        return {"apps": [], "mapped_bytes": 0, "unmapped_bytes": 0, "total_bytes": 0, "coverage_pct": 0.0, "nlbw_total_bytes": 0, "nlbw_parity_pct": None, "has_data": False}
 
     dev_ids = list({r[0] for r in rows if r[0]})
     dev_names: Dict[str, str] = {}
@@ -322,7 +391,7 @@ def get_app_byte_usage(
             app_name = app_info.get("app") or app_info.get("name") or domain
             category = app_info.get("category") or "Web"
         else:
-            app_name = domain
+            app_name = extract_etld1(domain) or domain
             category = "Web"
 
         bucket = app_buckets.get(app_name)
@@ -364,11 +433,59 @@ def get_app_byte_usage(
 
     total_bytes = mapped_bytes + unmapped_bytes
     coverage_pct = round((mapped_bytes / total_bytes) * 100, 1) if total_bytes > 0 else 0.0
+
+    # Compare against nlbwmon traffic totals in main DB for honest parity visibility
+    nlbw_total_bytes = 0
+    try:
+        conn_main = get_connection()
+        try:
+            t_clauses = []
+            t_params: List[Any] = [start_naive, end_naive, start_naive, end_naive]
+            if device_id:
+                t_clauses.append("device_id = ?")
+                t_params.extend([device_id])
+            elif group_id:
+                g_rows = conn_main.execute("SELECT id FROM devices WHERE group_id = ?", [group_id]).fetchall()
+                g_ids = [r[0] for r in g_rows]
+                if g_ids:
+                    ph = ",".join(["?"] * len(g_ids))
+                    t_clauses.append(f"device_id IN ({ph})")
+                    t_params.extend(g_ids)
+                else:
+                    t_clauses.append("1=0")
+            t_where = f"WHERE {' AND '.join(t_clauses)}" if t_clauses else ""
+            row = conn_main.execute(
+                f"""
+                WITH t AS (
+                    SELECT device_id, down_rate, up_rate
+                    FROM device_traffic_hourly
+                    WHERE hour >= ? AND hour <= ?
+                    UNION ALL
+                    SELECT device_id, down_rate, up_rate
+                    FROM device_traffic_history
+                    WHERE timestamp >= ? AND timestamp <= ?
+                )
+                SELECT COALESCE(SUM(down_rate + up_rate), 0) FROM t {t_where}
+                """,
+                t_params,
+            ).fetchone()
+            nlbw_total_bytes = int(row[0] or 0) if row else 0
+        finally:
+            conn_main.close()
+    except Exception:
+        nlbw_total_bytes = 0
+
+    nlbw_parity_pct = (
+        round((total_bytes / nlbw_total_bytes) * 100, 1) if nlbw_total_bytes > 0 else None
+    )
+
     return {
         "apps": apps_out,
         "mapped_bytes": mapped_bytes,
         "unmapped_bytes": unmapped_bytes,
         "total_bytes": total_bytes,
         "coverage_pct": coverage_pct,
+        "nlbw_total_bytes": nlbw_total_bytes,
+        "nlbw_parity_pct": nlbw_parity_pct,
         "has_data": total_bytes > 0,
     }
