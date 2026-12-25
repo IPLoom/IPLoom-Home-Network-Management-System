@@ -90,7 +90,10 @@
         <div class="space-y-0.5">
           <p class="text-xs font-semibold text-slate-900 dark:text-white">Local Files</p>
           <p class="text-[11px] text-slate-500 dark:text-slate-400 max-w-[240px]">
-            Open a local folder to browse & upload files, or drop files here to send to Target.
+            Open a local folder to browse &amp; upload files, or drop files here to send to Target.
+          </p>
+          <p v-if="!fsApiSupported" class="text-[10px] text-amber-600 dark:text-amber-400 max-w-[260px]">
+            On HTTP, the browser picker says “Upload” — files stay local in this pane until you click Upload.
           </p>
         </div>
         <div class="flex flex-wrap items-center justify-center gap-2">

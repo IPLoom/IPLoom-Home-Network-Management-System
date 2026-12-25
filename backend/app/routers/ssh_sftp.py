@@ -3,6 +3,8 @@ import errno
 import posixpath
 import re
 import stat
+import tempfile
+import zipfile
 from typing import Any, Dict
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
@@ -16,6 +18,7 @@ router = APIRouter()
 
 CHUNK_BYTES = 64 * 1024
 MAX_UPLOAD_BYTES = 100 * 1024 * 1024  # 100 MB cap for RPi safety
+MAX_ZIP_BYTES = 100 * 1024 * 1024  # 100 MB uncompressed cap for folder zip download
 
 
 class MkdirIn(BaseModel):
@@ -151,6 +154,95 @@ async def sftp_download(
         "Content-Length": str(size),
     }
     return StreamingResponse(_stream(), media_type="application/octet-stream", headers=headers)
+
+
+@router.get("/sftp/{session_id}/download-zip")
+async def sftp_download_zip(
+    session_id: str,
+    path: str = Query(..., min_length=1),
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    """Stream a remote directory as a zip archive (bounded for RPi, skips symlinks)."""
+    session = _require_session(session_id, current_user)
+
+    def _build_zip():
+        tmp = tempfile.SpooledTemporaryFile(max_size=4 * 1024 * 1024)
+        total = 0
+        try:
+            with session.sftp_lock:
+                sftp = session.get_sftp()
+                root = sftp.normalize(path)
+                st = sftp.stat(root)
+                if not stat.S_ISDIR(st.st_mode or 0):
+                    raise HTTPException(status_code=400, detail="Path is not a directory.")
+
+                base_name = posixpath.basename(root.rstrip("/")) or "archive"
+
+                def _walk(zf: zipfile.ZipFile, remote_dir: str, arc_prefix: str):
+                    nonlocal total
+                    for a in sftp.listdir_attr(remote_dir):
+                        mode = a.st_mode or 0
+                        if stat.S_ISLNK(mode):
+                            continue
+                        r_path = posixpath.join(remote_dir, a.filename)
+                        arc_path = f"{arc_prefix}/{a.filename}" if arc_prefix else a.filename
+                        if stat.S_ISDIR(mode):
+                            zf.writestr(arc_path + "/", b"")
+                            _walk(zf, r_path, arc_path)
+                        elif stat.S_ISREG(mode):
+                            f_size = int(a.st_size or 0)
+                            if total + f_size > MAX_ZIP_BYTES:
+                                raise HTTPException(
+                                    status_code=413,
+                                    detail="Folder exceeds 100 MB download limit.",
+                                )
+                            with sftp.open(r_path, "rb") as rf:
+                                with zf.open(arc_path, "w") as zout:
+                                    while True:
+                                        chunk = rf.read(CHUNK_BYTES)
+                                        if not chunk:
+                                            break
+                                        total += len(chunk)
+                                        if total > MAX_ZIP_BYTES:
+                                            raise HTTPException(
+                                                status_code=413,
+                                                detail="Folder exceeds 100 MB download limit.",
+                                            )
+                                        zout.write(chunk)
+
+                with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                    _walk(zf, root, base_name)
+
+            tmp.seek(0)
+            size = tmp.seek(0, 2)
+            tmp.seek(0)
+            return f"{_safe_filename(base_name)}.zip", size, tmp
+        except Exception:
+            tmp.close()
+            raise
+
+    try:
+        zip_name, zip_size, tmp_file = await asyncio.to_thread(_build_zip)
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise _sftp_error(e)
+
+    def _stream_zip():
+        try:
+            while True:
+                chunk = tmp_file.read(CHUNK_BYTES)
+                if not chunk:
+                    break
+                yield chunk
+        finally:
+            tmp_file.close()
+
+    headers = {
+        "Content-Disposition": f'attachment; filename="{zip_name}"',
+        "Content-Length": str(zip_size),
+    }
+    return StreamingResponse(_stream_zip(), media_type="application/zip", headers=headers)
 
 
 @router.post("/sftp/{session_id}/upload")

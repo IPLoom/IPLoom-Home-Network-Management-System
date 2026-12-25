@@ -177,7 +177,8 @@
                 <button v-if="!e.is_dir" type="button" @click="editingFile = e" :aria-label="`Edit ${e.name}`" v-tooltip="'Edit file'" class="op-btn">
                   <FileCode class="w-3 h-3" />
                 </button>
-                <button v-if="!e.is_dir" type="button" @click="downloadEntry(e)" :aria-label="`Download ${e.name}`" v-tooltip="'Download'" class="op-btn">
+                <button type="button" @click="downloadEntry(e)" :aria-label="`Download ${e.name}`"
+                  v-tooltip="e.is_dir ? 'Download as ZIP' : 'Download'" class="op-btn">
                   <Download class="w-3 h-3" />
                 </button>
                 <button type="button" @click="startPrompt('chmod', e)" :aria-label="`Permissions ${e.name}`" v-tooltip="'Permissions (chmod)'" class="op-btn">
@@ -221,9 +222,14 @@
       role="menu"
       class="fixed z-50 w-48 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl py-1 text-xs">
       <template v-if="ctx.entry">
-        <button v-if="ctx.entry.is_dir" type="button" role="menuitem" @click="navigate(ctx.entry.path); closeCtx()" class="ctx-item">
-          <Folder class="w-3.5 h-3.5 text-amber-500" /> <span>Open Folder</span>
-        </button>
+        <template v-if="ctx.entry.is_dir">
+          <button type="button" role="menuitem" @click="navigate(ctx.entry.path); closeCtx()" class="ctx-item">
+            <Folder class="w-3.5 h-3.5 text-amber-500" /> <span>Open Folder</span>
+          </button>
+          <button type="button" role="menuitem" @click="downloadEntry(ctx.entry); closeCtx()" class="ctx-item">
+            <Download class="w-3.5 h-3.5 text-slate-400" /> <span>Download as ZIP</span>
+          </button>
+        </template>
         <template v-else>
           <button type="button" role="menuitem" @click="editingFile = ctx.entry; closeCtx()" class="ctx-item">
             <FileCode class="w-3.5 h-3.5 text-slate-400" /> <span>Edit File</span>
@@ -572,18 +578,21 @@ const onDrop = async (ev) => {
 const downloadEntry = async (entry) => {
   if (!props.sessionId) return
   error.value = ''
-  transfer.value = { label: `Downloading ${entry.name}…`, pct: null }
+  const isDir = !!entry.is_dir
+  const outName = isDir ? `${entry.name}.zip` : entry.name
+  const endpoint = isDir ? 'download-zip' : 'download'
+  transfer.value = { label: isDir ? `Zipping & downloading ${entry.name}…` : `Downloading ${entry.name}…`, pct: null }
   try {
-    const res = await api.get(`/ssh/sftp/${props.sessionId}/download`, {
+    const res = await api.get(`/ssh/sftp/${props.sessionId}/${endpoint}`, {
       params: { path: entry.path },
       responseType: 'blob'
     })
-    const savedDirectly = props.saveToLocal ? await props.saveToLocal(entry.name, res.data) : false
+    const savedDirectly = props.saveToLocal ? await props.saveToLocal(outName, res.data) : false
     if (!savedDirectly) {
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a')
       a.href = url
-      a.download = entry.name
+      a.download = outName
       a.click()
       URL.revokeObjectURL(url)
     }
