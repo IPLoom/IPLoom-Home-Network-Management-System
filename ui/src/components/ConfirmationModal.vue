@@ -40,9 +40,10 @@
                 :label="confirmText" 
                 :severity="type === 'danger' ? 'danger' : 'primary'" 
                 :loading="loading" 
+                :disabled="confirmDisabled"
                 @click="confirm"
                 :pt="{ 
-                    root: 'px-4 py-2 rounded-lg text-sm font-semibold shadow-sm flex items-center gap-2 border-none ' + 
+                    root: 'px-4 py-2 rounded-lg text-sm font-semibold shadow-sm flex items-center gap-2 border-none disabled:opacity-50 disabled:cursor-not-allowed ' + 
                     (type === 'danger' ? 'bg-red-600 hover:bg-red-700 text-white' : 'bg-slate-900 hover:bg-slate-800 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-900')
                 }"
             />
@@ -76,6 +77,10 @@ const props = defineProps({
         validator: (value) => ['primary', 'danger'].includes(value)
     },
     loading: {
+        type: Boolean,
+        default: false
+    },
+    confirmDisabled: {
         type: Boolean,
         default: false
     }

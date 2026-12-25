@@ -400,6 +400,16 @@
                           <span>Configure Router Reservation</span>
                         </button>
                       </div>
+                      <div v-else-if="form.ip_type === 'reserved'" class="mt-2 flex items-center justify-end gap-3">
+                        <button type="button" @click="selectIpType('reserved')"
+                          class="text-[10px] text-blue-500 hover:text-blue-600 bg-transparent border-none cursor-pointer font-bold uppercase tracking-wider">
+                          Change IP
+                        </button>
+                        <button type="button" @click="undoStaticReservation" :disabled="unreservingIp"
+                          class="text-[10px] text-red-500 hover:text-red-600 bg-transparent border-none cursor-pointer font-bold uppercase tracking-wider disabled:opacity-50">
+                          {{ unreservingIp ? 'Removing…' : 'Remove Lease' }}
+                        </button>
+                      </div>
                     </div>
 
                     <div class="space-y-1.5">
@@ -1238,20 +1248,59 @@
     confirmText="Remove Override" type="danger" :loading="processingOverride" @close="isUndoOverrideModalOpen = false"
     @confirm="undoManualOverride" />
 
-  <ConfirmationModal :isOpen="showReserveConfirmModal" title="OpenWrt IP Reservation Preview"
+  <ConfirmationModal :isOpen="showReserveConfirmModal" title="OpenWrt IP Reservation"
     message=""
-    confirmText="Confirm Reservation" :loading="isSaving" @close="cancelReservation"
+    confirmText="Confirm Reservation"
+    :confirmDisabled="checkingReserveIp || !reserveIpCheck?.available"
+    :loading="isSaving" @close="cancelReservation"
     @confirm="confirmReservation">
     <div class="space-y-4 my-2">
       <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">
-        Review the static DHCP lease configuration that will be written to the OpenWrt router:
+        Reserve the current IP or choose a different LAN IPv4 address on OpenWrt:
       </p>
 
       <div class="bg-slate-50 dark:bg-slate-900/50 rounded-lg p-4 border border-slate-100 dark:border-slate-800/80 space-y-3">
-        <!-- IP Address Row -->
-        <div class="flex items-center justify-between text-xs">
-          <span class="font-semibold text-slate-400 uppercase tracking-wider text-[10px]">IP Address</span>
-          <span class="font-mono font-bold text-blue-600 dark:text-blue-400 bg-blue-500/10 px-2.5 py-1 rounded-lg">{{ device?.ip }}</span>
+        <!-- Editable IP Address Row -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between text-xs">
+            <label for="reserve-ip-input" class="font-semibold text-slate-400 uppercase tracking-wider text-[10px]">IP Address to Reserve</label>
+            <button type="button" @click="runReserveIpCheck" :disabled="checkingReserveIp || !reserveIpDraft.trim()"
+              class="text-[10px] font-bold uppercase tracking-wider text-blue-500 hover:text-blue-600 bg-transparent border-none cursor-pointer disabled:opacity-40">
+              {{ checkingReserveIp ? 'Checking…' : 'Re-check' }}
+            </button>
+          </div>
+          <input id="reserve-ip-input" v-model="reserveIpDraft" type="text" @input="scheduleReserveIpCheck"
+            placeholder="e.g. 192.168.0.50"
+            class="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-xs font-semibold text-slate-900 dark:text-white outline-none focus:border-blue-500" />
+          <div v-if="reserveIpError" class="text-[11px] font-medium text-red-600 dark:text-red-400">
+            {{ reserveIpError }}
+          </div>
+          <div v-else-if="checkingReserveIp" class="text-[11px] text-slate-400">
+            Checking OpenWrt static leases, active DHCP leases, and devices…
+          </div>
+          <div v-else-if="reserveIpCheck && !reserveIpCheck.available"
+            class="p-2.5 rounded-lg bg-red-500/10 border border-red-500/25 text-[11px] text-red-600 dark:text-red-400 space-y-1">
+            <div class="font-bold">IP address is in use</div>
+            <div v-for="(c, i) in reserveIpCheck.conflicts" :key="i">{{ c.message }}</div>
+            <div class="text-[10px] opacity-80 pt-0.5">Unplug or release the other device, then click <strong>Re-check</strong>.</div>
+          </div>
+          <div v-else-if="reserveIpCheck?.status === 'warning'"
+            class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-700 dark:text-amber-300 space-y-0.5">
+            <div class="font-bold">Available (offline device match)</div>
+            <div v-for="(w, i) in reserveIpCheck.warnings" :key="i">{{ w.message }}</div>
+          </div>
+          <div v-else-if="reserveIpCheck?.available"
+            class="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+            Available to reserve for this device.
+          </div>
+          <div v-if="reserveIpCheck?.warnings?.length && reserveIpCheck.available && reserveIpCheck.status !== 'warning'"
+            class="p-2.5 rounded-lg bg-amber-500/10 border border-amber-500/25 text-[11px] text-amber-700 dark:text-amber-300 space-y-0.5">
+            <div v-for="(w, i) in reserveIpCheck.warnings" :key="i">{{ w.message }}</div>
+          </div>
+          <div v-if="reserveIpDraft && device?.ip && reserveIpDraft.trim() !== device.ip"
+            class="text-[10px] text-slate-400">
+            Device keeps <span class="font-mono">{{ device.ip }}</span> until it renews DHCP or reconnects.
+          </div>
         </div>
 
         <!-- MAC Address Row -->
@@ -1372,6 +1421,13 @@ const unlinkVpnNode = async (node) => {
 const isLookingUpVendor = ref(false)
 const showVendorConfirmModal = ref(false)
 const showReserveConfirmModal = ref(false)
+const reserveIpDraft = ref('')
+const reserveIpCheck = ref(null)
+const checkingReserveIp = ref(false)
+const reserveIpError = ref('')
+const unreservingIp = ref(false)
+let reserveCheckTimer = null
+let reserveCheckSeq = 0
 const pendingVendorName = ref('')
 const signalHistory = ref([])
 const isManualOverrideModalOpen = ref(false)
@@ -1524,13 +1580,47 @@ const previewSanitizedHostname = computed(() => {
   return sanitizeHostname(nameToSanitize)
 })
 
+const runReserveIpCheck = async () => {
+  const ip = reserveIpDraft.value.trim()
+  const seq = ++reserveCheckSeq
+  if (!ip || !route.params.id) {
+    reserveIpCheck.value = null
+    reserveIpError.value = ''
+    checkingReserveIp.value = false
+    return
+  }
+  checkingReserveIp.value = true
+  reserveIpError.value = ''
+  try {
+    const res = await api.get(`/devices/${route.params.id}/check-ip`, { params: { ip } })
+    if (seq !== reserveCheckSeq) return
+    reserveIpCheck.value = res.data
+  } catch (e) {
+    if (seq !== reserveCheckSeq) return
+    reserveIpCheck.value = null
+    reserveIpError.value = e.response?.data?.detail || 'Could not check IP availability'
+  } finally {
+    if (seq === reserveCheckSeq) checkingReserveIp.value = false
+  }
+}
+
+const scheduleReserveIpCheck = () => {
+  reserveIpCheck.value = null
+  if (reserveCheckTimer) clearTimeout(reserveCheckTimer)
+  reserveCheckTimer = setTimeout(runReserveIpCheck, 350)
+}
+
 const selectIpType = (type) => {
   if (type === 'reserved') {
     if (!device.value?.mac || device.value.mac === 'unknown' || device.value.mac === 'N/A') {
       notifyError('Cannot reserve IP for a device without a valid MAC address')
       return
     }
+    reserveIpDraft.value = device.value.ip || ''
+    reserveIpCheck.value = null
+    reserveIpError.value = ''
     showReserveConfirmModal.value = true
+    runReserveIpCheck()
   } else {
     form.ip_type = type
   }
@@ -1538,15 +1628,41 @@ const selectIpType = (type) => {
 }
 
 const cancelReservation = () => {
+  if (reserveCheckTimer) clearTimeout(reserveCheckTimer)
+  reserveCheckSeq++
   showReserveConfirmModal.value = false
 }
 
 const confirmReservation = async () => {
-  form.ip_type = 'reserved'
+  const ip = reserveIpDraft.value.trim()
+  if (!ip || !reserveIpCheck.value?.available) return
+  isSaving.value = true
   try {
-    await saveChanges()
-  } finally {
+    await api.post(`/devices/${route.params.id}/reserve-ip`, { ip })
+    await fetchDevice()
+    notifySuccess(`Reserved ${ip} on OpenWrt`)
     showReserveConfirmModal.value = false
+  } catch (e) {
+    const errMsg = e.response?.data?.detail || 'Failed to reserve IP'
+    if (e.response?.status === 409) await runReserveIpCheck()
+    reserveIpError.value = errMsg
+    notifyError(errMsg)
+  } finally {
+    isSaving.value = false
+  }
+}
+
+const undoStaticReservation = async () => {
+  if (unreservingIp.value || !route.params.id) return
+  unreservingIp.value = true
+  try {
+    await api.post(`/devices/${route.params.id}/unreserve-ip`)
+    await fetchDevice()
+    notifySuccess('Static DHCP lease removed from OpenWrt')
+  } catch (e) {
+    notifyError(e.response?.data?.detail || 'Failed to remove static lease')
+  } finally {
+    unreservingIp.value = false
   }
 }
 

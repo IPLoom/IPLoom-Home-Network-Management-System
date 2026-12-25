@@ -1,7 +1,8 @@
 from fastapi import APIRouter, Query, HTTPException, Depends
 from typing import List, Annotated, Optional, Dict, Any
 from datetime import datetime, timezone, timedelta
-from app.core.db import get_connection
+from pydantic import BaseModel, Field
+from app.core.db import commit, get_connection, get_db_lock
 from app.core.date_utils import now as utc_now
 from app.models.devices import DeviceRead, DeviceUpdate, PaginatedDevicesResponse, DeviceAccessStatus, DeviceMergeRequest
 from app.services.devices import update_device_fields
@@ -840,6 +841,271 @@ async def get_device(device_id: str):
     try:
         return await asyncio.to_thread(query)
     except HTTPException as e: raise e
+
+class ReserveIpIn(BaseModel):
+    ip: str = Field(..., min_length=7, max_length=45)
+    leasetime: Optional[str] = Field(default=None, max_length=16)
+
+
+def _get_openwrt_client_if_ready():
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT config FROM integrations WHERE name = 'openwrt'").fetchone()
+        v_row = conn.execute("SELECT value FROM config WHERE key = 'openwrt_verified'").fetchone()
+        is_verified = (v_row[0] == "true") if v_row else False
+        cfg = json.loads(row[0]) if row else None
+    finally:
+        conn.close()
+    if not cfg or not cfg.get("enabled", True) or not is_verified:
+        raise HTTPException(status_code=400, detail="OpenWrt integration is not enabled or verified.")
+    from app.services.integrations.openwrt import OpenWRTClient
+    return OpenWRTClient(cfg["url"], cfg["username"], cfg.get("password"))
+
+
+def _check_ip_conflicts(device_id: str, mac_clean: str, target_ip: str, client) -> Dict[str, Any]:
+    import ipaddress
+    try:
+        parsed = ipaddress.ip_address(target_ip.strip())
+        if parsed.version != 4 or parsed.is_unspecified or parsed.is_multicast or parsed.is_loopback:
+            raise ValueError("Invalid LAN IPv4 address.")
+        ip_str = str(parsed)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"Invalid IPv4 address: {e}")
+
+    mac_clean = mac_clean.lower()
+    conflicts: List[Dict[str, Any]] = []
+    warnings: List[Dict[str, Any]] = []
+
+    # 0. Validate against router's LAN subnet & gateway IP (when available)
+    lan_info = {}
+    try:
+        lan_info = client.get_lan_network() or {}
+    except Exception:
+        lan_info = {}
+    router_ip = lan_info.get("ip")
+    if not router_ip:
+        try:
+            from urllib.parse import urlparse
+            host_part = urlparse(getattr(client, "base_url", "") or "").hostname
+            if host_part:
+                router_ip = str(ipaddress.ip_address(host_part))
+        except Exception:
+            router_ip = None
+    if router_ip and ip_str == router_ip:
+        conflicts.append({
+            "source": "router_gateway",
+            "message": f"{ip_str} is the OpenWrt router/gateway IP and cannot be reserved for another device.",
+            "owner_name": "OpenWrt Router",
+            "owner_mac": None,
+        })
+    if lan_info.get("cidr"):
+        try:
+            lan_net = ipaddress.ip_network(lan_info["cidr"], strict=False)
+            if parsed not in lan_net:
+                conflicts.append({
+                    "source": "out_of_subnet",
+                    "message": f"{ip_str} is outside the router LAN subnet ({lan_net}).",
+                    "owner_name": None,
+                    "owner_mac": None,
+                })
+            elif parsed == lan_net.network_address or parsed == lan_net.broadcast_address:
+                conflicts.append({
+                    "source": "reserved_subnet_addr",
+                    "message": f"{ip_str} is the network/broadcast address of {lan_net}.",
+                    "owner_name": None,
+                    "owner_mac": None,
+                })
+        except ValueError:
+            pass
+
+    if _is_randomized_mac(mac_clean):
+        warnings.append({
+            "source": "randomized_mac",
+            "message": "This MAC appears randomized (locally administered). Disable Private Wi-Fi Address on the device so this reservation sticks.",
+            "owner_name": None,
+            "owner_mac": mac_clean,
+        })
+
+    # 1. Check OpenWrt static reservations & active DHCP leases
+    static_leases = client.get_static_leases() or {}
+    dhcp_leases = client.get_dhcp_leases() or []
+
+    conn = get_connection()
+    try:
+        rows = conn.execute(
+            "SELECT id, COALESCE(display_name, name, ip, id), LOWER(mac), ip, status, ip_type FROM devices"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    by_mac = {r[2]: {"id": r[0], "name": r[1], "ip": r[3], "status": r[4], "ip_type": r[5]} for r in rows if r[2]}
+
+    for l_mac, lease in static_leases.items():
+        l_mac_low = (l_mac or "").lower()
+        if l_mac_low != mac_clean and lease.get("ip") == ip_str:
+            owner = by_mac.get(l_mac_low)
+            owner_label = owner["name"] if owner else (lease.get("hostname") or l_mac_low)
+            conflicts.append({
+                "source": "static_lease",
+                "message": f"Already reserved on OpenWrt for {owner_label} ({l_mac_low}).",
+                "owner_name": owner_label,
+                "owner_mac": l_mac_low,
+            })
+
+    for lease in dhcp_leases:
+        l_mac_low = (lease.get("mac") or "").lower()
+        if l_mac_low and l_mac_low != mac_clean and lease.get("ip") == ip_str:
+            owner = by_mac.get(l_mac_low)
+            owner_label = owner["name"] if owner else (lease.get("hostname") or l_mac_low)
+            conflicts.append({
+                "source": "active_lease",
+                "message": f"Currently leased via DHCP to {owner_label} ({l_mac_low}).",
+                "owner_name": owner_label,
+                "owner_mac": l_mac_low,
+            })
+
+    for r_id, r_name, r_mac, r_ip, r_status, _r_ip_type in rows:
+        if r_id == device_id or (r_mac and r_mac == mac_clean):
+            continue
+        if r_ip == ip_str:
+            if r_status == "online":
+                if not any(c.get("owner_mac") == r_mac for c in conflicts):
+                    conflicts.append({
+                        "source": "online_device",
+                        "message": f"Currently in use by online device {r_name} ({r_mac or 'no MAC'}).",
+                        "owner_name": r_name,
+                        "owner_mac": r_mac,
+                    })
+            else:
+                warnings.append({
+                    "source": "offline_device",
+                    "message": f"Previously used by offline device {r_name} ({r_mac or 'no MAC'}).",
+                    "owner_name": r_name,
+                    "owner_mac": r_mac,
+                })
+
+    current_reservation = static_leases.get(mac_clean, {}).get("ip")
+    status = "conflict" if conflicts else ("warning" if warnings else "free")
+    return {
+        "ip": ip_str,
+        "available": len(conflicts) == 0,
+        "status": status,
+        "current_reservation": current_reservation,
+        "conflicts": conflicts,
+        "warnings": warnings,
+    }
+
+
+@router.get("/{device_id}/check-ip")
+async def check_device_ip_availability(device_id: str, ip: str = Query(..., min_length=7)):
+    """Check whether an IPv4 address is free to reserve for this device on OpenWrt."""
+    def _load_dev():
+        conn = get_connection()
+        try:
+            return conn.execute("SELECT id, mac, ip FROM devices WHERE id = ?", [device_id]).fetchone()
+        finally:
+            conn.close()
+
+    dev = await asyncio.to_thread(_load_dev)
+    if not dev:
+        raise HTTPException(status_code=404, detail="Device not found")
+    from app.services.devices import format_mac
+    mac_clean = format_mac(dev[1]) if dev[1] else ""
+    if not mac_clean:
+        raise HTTPException(status_code=400, detail="Device does not have a valid MAC address.")
+
+    client = await asyncio.to_thread(_get_openwrt_client_if_ready)
+    return await asyncio.to_thread(_check_ip_conflicts, device_id, mac_clean, ip, client)
+
+
+@router.post("/{device_id}/reserve-ip")
+async def reserve_device_ip(device_id: str, body: ReserveIpIn):
+    """Reserve a specific (current or custom) IPv4 for a device on OpenWrt after live conflict checks."""
+    def _load_dev():
+        conn = get_connection()
+        try:
+            return conn.execute(
+                "SELECT id, mac, ip, display_name, name FROM devices WHERE id = ?", [device_id]
+            ).fetchone()
+        finally:
+            conn.close()
+
+    dev = await asyncio.to_thread(_load_dev)
+    if not dev:
+        raise HTTPException(status_code=404, detail="Device not found")
+    from app.services.devices import format_mac
+    mac_clean = format_mac(dev[1]) if dev[1] else ""
+    if not mac_clean:
+        raise HTTPException(status_code=400, detail="Device does not have a valid MAC address.")
+
+    client = await asyncio.to_thread(_get_openwrt_client_if_ready)
+    check = await asyncio.to_thread(_check_ip_conflicts, device_id, mac_clean, body.ip, client)
+    if not check["available"]:
+        msg = " ".join(c["message"] for c in check["conflicts"])
+        raise HTTPException(status_code=409, detail=msg or f"IP {check['ip']} is not available.")
+
+    hostname = dev[3] or dev[4] or None
+    try:
+        await asyncio.to_thread(client.reserve_ip, mac_clean, check["ip"], hostname, True, body.leasetime)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"OpenWrt reservation failed: {e}")
+
+    def _mark_reserved():
+        with get_db_lock():
+            conn = get_connection()
+            try:
+                conn.execute("UPDATE devices SET ip_type = 'reserved' WHERE id = ?", [device_id])
+                commit(conn)
+            finally:
+                conn.close()
+
+    await asyncio.to_thread(_mark_reserved)
+    return {
+        "status": "success",
+        "reserved_ip": check["ip"],
+        "replaced_ip": check["current_reservation"],
+        "device": await get_device(device_id),
+    }
+
+
+@router.post("/{device_id}/unreserve-ip")
+async def unreserve_device_ip(device_id: str):
+    """Remove any static DHCP lease for this device's MAC on OpenWrt and mark it dynamic."""
+    def _load_dev():
+        conn = get_connection()
+        try:
+            return conn.execute("SELECT id, mac FROM devices WHERE id = ?", [device_id]).fetchone()
+        finally:
+            conn.close()
+
+    dev = await asyncio.to_thread(_load_dev)
+    if not dev:
+        raise HTTPException(status_code=404, detail="Device not found")
+    from app.services.devices import format_mac
+    mac_clean = format_mac(dev[1]) if dev[1] else ""
+    if not mac_clean:
+        raise HTTPException(status_code=400, detail="Device does not have a valid MAC address.")
+
+    client = await asyncio.to_thread(_get_openwrt_client_if_ready)
+    try:
+        await asyncio.to_thread(client.unreserve_ip, mac_clean)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"OpenWrt unreserve failed: {e}")
+
+    def _mark_dynamic():
+        with get_db_lock():
+            conn = get_connection()
+            try:
+                conn.execute("UPDATE devices SET ip_type = 'dynamic' WHERE id = ?", [device_id])
+                commit(conn)
+            finally:
+                conn.close()
+
+    await asyncio.to_thread(_mark_dynamic)
+    return {"status": "success", "device": await get_device(device_id)}
+
 
 @router.patch("/{device_id}", response_model=DeviceRead)
 async def update_device_by_patch(device_id: str, update_data: DeviceUpdate):

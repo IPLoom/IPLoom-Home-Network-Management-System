@@ -813,7 +813,40 @@ class OpenWRTClient:
                     }
         return leases
 
-    def reserve_ip(self, mac: str, ip: str, hostname: str = None):
+    def _delete_host_sections_for_mac(self, mac: str):
+        """Delete only UCI dhcp host sections matching a MAC (reverse order avoids @host[i] index shift)."""
+        cmd = (
+            f"for sec in $(uci show dhcp 2>/dev/null | grep '=host$' | cut -d. -f2 | cut -d= -f1 | sed '1!G;h;$!d'); do "
+            f"if uci get dhcp.$sec.mac 2>/dev/null | grep -iq '{mac}'; then uci delete dhcp.$sec; fi; "
+            f"done"
+        )
+        res = self._call("file", "exec", {"command": "/bin/sh", "params": ["-c", cmd]}, optional=False)
+        if isinstance(res, dict) and res.get("code", 0) != 0:
+            raise RuntimeError(f"Failed to delete existing DHCP lease: {res.get('stderr') or res.get('code')}")
+
+    def _reload_dnsmasq(self):
+        """Reload dnsmasq via /bin/sh so drop-in ACLs covering /bin/sh always succeed."""
+        res = self._call("file", "exec", {
+            "command": "/bin/sh",
+            "params": ["-c", "/etc/init.d/dnsmasq reload"]
+        }, optional=False)
+        if isinstance(res, dict) and res.get("code", 0) != 0:
+            raise RuntimeError(f"Failed to reload dnsmasq: {res.get('stderr') or res.get('code')}")
+
+    def get_lan_network(self) -> dict:
+        """Fetch LAN IPv4 address & prefix via ubus network.interface.lan.status."""
+        res = self._call("network.interface.lan", "status", optional=True)
+        if not isinstance(res, dict):
+            return {}
+        ipv4_addrs = res.get("ipv4-address") or []
+        if ipv4_addrs and isinstance(ipv4_addrs[0], dict):
+            addr = ipv4_addrs[0].get("address")
+            mask = ipv4_addrs[0].get("mask")
+            if addr and isinstance(mask, int):
+                return {"ip": addr, "mask": mask, "cidr": f"{addr}/{mask}"}
+        return {}
+
+    def reserve_ip(self, mac: str, ip: str, hostname: str = None, allow_replace: bool = True, leasetime: str = None):
         """Add or update a static DHCP lease for a MAC address on OpenWrt."""
         import re, ipaddress
         if not mac or not re.match(r"^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", mac):
@@ -837,19 +870,14 @@ class OpenWRTClient:
         # Validation 2: MAC address already has a reservation
         if mac in existing_leases:
             existing_lease = existing_leases[mac]
-            if existing_lease["ip"] == ip:
-                raise ValueError(f"A static IP reservation of {ip} already exists for this device on the router.")
-            else:
+            if existing_lease["ip"] != ip and not allow_replace:
                 raise ValueError(f"This device already has a static IP reservation for {existing_lease['ip']}. Please release/unreserve it first.")
 
         sanitized_mac = mac.replace(':', '')
         section_name = f"lease_{sanitized_mac}"
         
-        # 2. Clean up any lingering leases matching the MAC (just in case)
-        self._call("file", "exec", {
-            "command": "/bin/sh",
-            "params": ["-c", f"for sec in $(uci show dhcp | grep -i '{mac}' | cut -d. -f2 | cut -d= -f1); do uci delete dhcp.$sec; done"]
-        }, optional=True)
+        # 2. Clean up any existing host sections matching the MAC
+        self._delete_host_sections_for_mac(mac)
         
         # 3. Create the named host section
         self._call("uci", "add", {
@@ -858,51 +886,49 @@ class OpenWRTClient:
             "name": section_name
         }, optional=True)
         
+        values = {
+            "name": hostname,
+            "mac": mac,
+            "ip": ip
+        }
+        if leasetime:
+            lt = str(leasetime).strip()
+            if not re.fullmatch(r"(infinite|\d+[smhdw]?)", lt):
+                raise ValueError("Invalid lease time (use e.g. '12h', '1d', or 'infinite').")
+            values["leasetime"] = lt
+
         # 4. Update the named host section values
         self._call("uci", "set", {
             "config": "dhcp",
             "type": "host",
             "section": section_name,
-            "values": {
-                "name": hostname,
-                "mac": mac,
-                "ip": ip
-            }
+            "values": values
         }, optional=False)
         
         # 5. Commit the changes
         self._call("uci", "commit", {"config": "dhcp"}, optional=False)
         
         # 6. Reload dnsmasq for immediate effect
-        self._call("file", "exec", {
-            "command": "/etc/init.d/dnsmasq",
-            "params": ["reload"]
-        }, optional=True)
+        self._reload_dnsmasq()
         
         return True
 
     def unreserve_ip(self, mac: str):
-        """Remove any static DHCP leases for a MAC address on OpenWrt."""
+        """Remove any static DHCP host leases for a MAC address on OpenWrt."""
         import re
         if not mac or not re.match(r"^([0-9a-fA-F]{2}:){5}[0-9a-fA-F]{2}$", mac):
             raise ValueError("Invalid MAC address")
         logger.info(f"OpenWRT: Removing IP reservation for MAC {mac}")
         mac = mac.lower()
         
-        # 1. Clean up any leases matching the MAC
-        self._call("file", "exec", {
-            "command": "/bin/sh",
-            "params": ["-c", f"for sec in $(uci show dhcp | grep -i '{mac}' | cut -d. -f2 | cut -d= -f1); do uci delete dhcp.$sec; done"]
-        }, optional=True)
+        # 1. Clean up only host sections matching the MAC
+        self._delete_host_sections_for_mac(mac)
         
         # 2. Commit the changes
-        self._call("uci", "commit", {"config": "dhcp"}, optional=True)
+        self._call("uci", "commit", {"config": "dhcp"}, optional=False)
         
         # 3. Reload dnsmasq
-        self._call("file", "exec", {
-            "command": "/etc/init.d/dnsmasq",
-            "params": ["reload"]
-        }, optional=True)
+        self._reload_dnsmasq()
         
         return True
 
