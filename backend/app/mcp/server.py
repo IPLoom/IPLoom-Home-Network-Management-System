@@ -701,6 +701,51 @@ def list_scans(limit: int = 15) -> List[Dict[str, Any]]:
         conn.close()
 
 
+@mcp_server.tool()
+def get_app_data_usage(
+    range: str = "24h",
+    device_id: Optional[str] = None,
+    group_id: Optional[str] = None,
+    limit: int = 12,
+) -> Dict[str, Any]:
+    """Return per-app / per-website real byte totals from OpenWrt flowd/conntrack, DNS/CDN attribution coverage, unmapped bytes, and nlbwmon parity %."""
+    from app.routers.analytics import get_date_range
+    from app.services.conntrack_usage import get_app_byte_usage
+
+    start_dt, end_dt, *_ = get_date_range(range)
+    data = get_app_byte_usage(
+        start_dt=start_dt,
+        end_dt=end_dt,
+        device_id=device_id,
+        group_id=group_id,
+        limit=max(1, min(30, int(limit))),
+    )
+    apps = [
+        {
+            **a,
+            "download": _fmt_bytes(a.get("rx_bytes", 0)),
+            "upload": _fmt_bytes(a.get("tx_bytes", 0)),
+            "total": _fmt_bytes(a.get("total_bytes", 0)),
+        }
+        for a in data.get("apps", [])
+    ]
+    return {
+        "range": range,
+        "has_data": data.get("has_data", False),
+        "total_bytes": data.get("total_bytes", 0),
+        "total": _fmt_bytes(data.get("total_bytes", 0)),
+        "mapped_bytes": data.get("mapped_bytes", 0),
+        "mapped": _fmt_bytes(data.get("mapped_bytes", 0)),
+        "unmapped_bytes": data.get("unmapped_bytes", 0),
+        "unmapped": _fmt_bytes(data.get("unmapped_bytes", 0)),
+        "coverage_pct": data.get("coverage_pct", 0.0),
+        "nlbw_total_bytes": data.get("nlbw_total_bytes", 0),
+        "nlbw_total": _fmt_bytes(data.get("nlbw_total_bytes", 0)),
+        "nlbw_parity_pct": data.get("nlbw_parity_pct"),
+        "apps": apps,
+    }
+
+
 READ_TOOL_NAMES: List[str] = [
     "get_network_overview",
     "list_devices",
@@ -713,6 +758,7 @@ READ_TOOL_NAMES: List[str] = [
     "list_service_monitors",
     "get_security_score",
     "get_traffic_summary",
+    "get_app_data_usage",
     "get_dns_summary",
     "get_dns_anomalies",
     "get_usage_peak_hours",
