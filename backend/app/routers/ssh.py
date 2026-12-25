@@ -232,7 +232,9 @@ class SSHSession:
     async def read(self):
         if self.shell and self.shell.recv_ready():
             try:
-                return await asyncio.to_thread(self.shell.recv, 1024)
+                # Shell is non-blocking (setblocking(0)) and recv_ready() is True,
+                # so read directly from Paramiko's buffer to avoid RPi threadpool stalls.
+                return self.shell.recv(16384)
             except Exception as e:
                 logger.error(f"SSH Read Error: {e}")
                 raise e
@@ -244,8 +246,18 @@ class SSHSession:
         return bool(self.shell.closed or self.shell.exit_status_ready())
 
     async def write(self, data: str):
-        if self.shell:
-            await asyncio.to_thread(self.shell.send, data)
+        if not self.shell:
+            return
+        if self.shell.send_ready():
+            try:
+                encoded = data.encode("utf-8") if isinstance(data, str) else data
+                sent = self.shell.send(encoded)
+                if sent >= len(encoded):
+                    return
+                data = encoded[sent:]
+            except Exception:
+                pass
+        await asyncio.to_thread(self.shell.sendall, data)
 
     async def resize(self, cols: int, rows: int):
         if self.shell and not self.shell.closed:
@@ -383,8 +395,8 @@ async def ssh_websocket_endpoint(websocket: WebSocket, ip: str, token: str = Que
                         await websocket.close()
                         break
                     else:
-                        # 0.05s = 20Hz polling. Much better for CPU.
-                        await asyncio.sleep(0.05)
+                        # 0.01s = 100Hz idle poll for responsive typing without busy-spinning.
+                        await asyncio.sleep(0.01)
                 except Exception as e:
                     logger.debug(f"SSH Read loop ended: {e}")
                     break

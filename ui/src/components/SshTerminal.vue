@@ -583,6 +583,7 @@ const connect = async () => {
   const token = localStorage.getItem('token')
   const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
   ws = new WebSocket(`${proto}//${window.location.host}/api/v1/ssh/ws/${props.host.ip}?token=${token}`)
+  ws.binaryType = 'arraybuffer'
   ws.onopen = () => ws.send(JSON.stringify(payload))
   ws.onmessage = (ev) => {
     const text = typeof ev.data === 'string' ? ev.data : ''
@@ -607,7 +608,9 @@ const connect = async () => {
       hostKeyPrompt.value = null; connected.value = false; connecting.value = false
       stopElapsedTimer()
     }
-    if (ev.data instanceof Blob) {
+    if (ev.data instanceof ArrayBuffer) {
+      term.write(new Uint8Array(ev.data))
+    } else if (ev.data instanceof Blob) {
       const r = new FileReader()
       r.onload = () => term.write(new Uint8Array(r.result))
       r.readAsArrayBuffer(ev.data)
