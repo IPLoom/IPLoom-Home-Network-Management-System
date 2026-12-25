@@ -354,7 +354,7 @@ class AdguardClient:
                                 domain = excluded.domain,
                                 last_seen = excluded.last_seen
                             """,
-                            [(ip_k, dom_v, ts_v) for ip_k, (dom_v, ts_v) in ip_domain_updates.items()],
+                            [(ip_k, dom_v, ts_v.astimezone(timezone.utc).replace(tzinfo=None) if getattr(ts_v, "tzinfo", None) else ts_v) for ip_k, (dom_v, ts_v) in ip_domain_updates.items()],
                         )
                         commit_dns(conn_dns)
                     except Exception as ip_err:

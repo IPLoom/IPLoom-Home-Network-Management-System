@@ -121,6 +121,9 @@ def parse_conntrack_output(stdout: str) -> List[Dict[str, Any]]:
         # Only track outbound LAN device -> public internet flows
         if not _is_private_lan_ip(client_ip) or not _is_public_ip(remote_ip):
             continue
+        # Canonicalize IPv4/IPv6 text so uncompressed conntrack IPv6 matches dns_ip_cache
+        client_ip = str(ipaddress.ip_address(client_ip))
+        remote_ip = str(ipaddress.ip_address(remote_ip))
 
         tx_bytes = byte_counts[0] if len(byte_counts) >= 1 else 0
         rx_bytes = byte_counts[1] if len(byte_counts) >= 2 else 0
@@ -185,6 +188,9 @@ def parse_drained_flows(stdout: str) -> List[Tuple[str, str, int, int]]:
         client_ip, remote_ip = parts[0], parts[1]
         if not _is_private_lan_ip(client_ip) or not _is_public_ip(remote_ip):
             continue
+        # Canonicalize IPv4/IPv6 text so uncompressed conntrack IPv6 matches dns_ip_cache
+        client_ip = str(ipaddress.ip_address(client_ip))
+        remote_ip = str(ipaddress.ip_address(remote_ip))
         try:
             tx_b = int(float(parts[2]))
             rx_b = int(float(parts[3]))
