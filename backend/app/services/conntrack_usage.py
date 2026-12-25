@@ -7,10 +7,13 @@ import json
 import logging
 import os
 import re
+import time
 from collections import defaultdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+
+import requests
 
 from app.core.app_classifier import classify_app
 from app.core.config import get_settings
@@ -21,7 +24,29 @@ from app.services.dns_analysis import extract_etld1
 logger = logging.getLogger(__name__)
 
 UNMAPPED_DOMAIN = "_unmapped_"
+CDN_PREFIX = "cdn:"
 MAX_TRACKED_FLOWS = 8000  # Bound JSON delta file size on RPi
+MAX_ASN_LOOKUPS_PER_SYNC = 50
+_ASN_MISS_TTL_SEC = 6 * 3600
+_ASN_MISS_MAX = 2000
+_asn_miss_cache: Dict[str, float] = {}
+
+_ASN_PROVIDER_RULES: Tuple[Tuple[Tuple[str, ...], str], ...] = (
+    (("as32934", "meta platforms", "facebook"), "Meta"),
+    (("as15169", "as396982", "google"), "Google"),
+    (("as13335", "cloudflare"), "Cloudflare"),
+    (("as2906", "netflix"), "Netflix"),
+    (("as54113", "fastly"), "Fastly CDN"),
+    (("as20940", "as16625", "akamai"), "Akamai CDN"),
+    (("as16509", "as14618", "cloudfront", "amazon"), "AWS"),
+    (("as8075", "microsoft"), "Microsoft"),
+    (("as714", "apple"), "Apple"),
+    (("as63949", "linode"), "Linode"),
+    (("as14061", "digitalocean"), "DigitalOcean"),
+    (("as24940", "hetzner"), "Hetzner"),
+    (("as55836", "reliance jio", "jio "), "Jio"),
+    (("as24560", "as9498", "bharti airtel", "airtel"), "Airtel"),
+)
 
 _TOKEN_RE = re.compile(r"\b(src|dst|sport|dport|bytes)=(\S+)")
 
@@ -170,6 +195,80 @@ def parse_drained_flows(stdout: str) -> List[Tuple[str, str, int, int]]:
     return results
 
 
+def _normalize_asn_provider(org: str, isp: str, as_str: str) -> Optional[str]:
+    as_token = as_str.strip().split()[0].lower() if as_str and as_str.strip() else ""
+    text_blob = f"{org} {isp}".lower()
+    for needles, label in _ASN_PROVIDER_RULES:
+        for n in needles:
+            if n.startswith("as") and n[2:].isdigit():
+                if as_token == n:
+                    return label
+            elif n in text_blob:
+                return label
+    raw = (org or isp or "").strip()
+    if raw:
+        return raw[:32].strip()
+    return None
+
+
+def _lookup_asn_providers(ips: List[str]) -> Dict[str, str]:
+    """Batch-resolve unknown public IPs to CDN/provider tags via ip-api.com (bounded for RPi)."""
+    if not ips:
+        return {}
+    now_m = time.monotonic()
+    # Prune expired negative cache entries lazily when growing
+    if len(_asn_miss_cache) > _ASN_MISS_MAX:
+        cutoff = now_m - _ASN_MISS_TTL_SEC
+        for k in [ip for ip, ts in _asn_miss_cache.items() if ts < cutoff]:
+            _asn_miss_cache.pop(k, None)
+
+    batch = [
+        ip for ip in ips
+        if ip not in _asn_miss_cache or (now_m - _asn_miss_cache[ip]) >= _ASN_MISS_TTL_SEC
+    ][:MAX_ASN_LOOKUPS_PER_SYNC]
+    if not batch:
+        return {}
+
+    resolved: Dict[str, str] = {}
+    try:
+        resp = requests.post(
+            "http://ip-api.com/batch?fields=query,status,org,isp,as",
+            json=batch,
+            timeout=4,
+        )
+        if not resp.ok:
+            return {}
+        data = resp.json()
+        if not isinstance(data, list):
+            return {}
+        seen = set()
+        for item in data:
+            if not isinstance(item, dict):
+                continue
+            q_ip = str(item.get("query") or "").strip()
+            if not q_ip:
+                continue
+            seen.add(q_ip)
+            if item.get("status") != "success":
+                _asn_miss_cache[q_ip] = now_m
+                continue
+            provider = _normalize_asn_provider(
+                str(item.get("org") or ""),
+                str(item.get("isp") or ""),
+                str(item.get("as") or ""),
+            )
+            if provider:
+                resolved[q_ip] = f"{CDN_PREFIX}{provider}"
+            else:
+                _asn_miss_cache[q_ip] = now_m
+        for ip in batch:
+            if ip not in seen:
+                _asn_miss_cache[ip] = now_m
+    except Exception as e:
+        logger.debug(f"ASN fallback lookup skipped: {e}")
+    return resolved
+
+
 def _upsert_flow_deltas(
     deltas: List[Tuple[str, str, int, int]],
     now_utc: Optional[datetime] = None,
@@ -216,6 +315,35 @@ def _upsert_flow_deltas(
             ).fetchall()
             for ip_k, dom_v in rows:
                 ip_to_domain[ip_k] = dom_v
+
+        # Fallback: tag highest-byte unknown public IPs by CDN/ASN provider without overwriting real DNS
+        missing_bytes: Dict[str, int] = defaultdict(int)
+        for _, r_ip, rx_d, tx_d in deltas:
+            if r_ip not in ip_to_domain:
+                missing_bytes[r_ip] += rx_d + tx_d
+        missing_ips = [
+            ip for ip, _ in sorted(missing_bytes.items(), key=lambda kv: kv[1], reverse=True)
+        ]
+        if missing_ips:
+            asn_tags = _lookup_asn_providers(missing_ips)
+            if asn_tags:
+                ip_to_domain.update(asn_tags)
+                try:
+                    now_naive = (
+                        now.astimezone(timezone.utc).replace(tzinfo=None)
+                        if now.tzinfo is not None
+                        else now
+                    )
+                    conn_dns.executemany(
+                        """
+                        INSERT INTO dns_ip_cache (ip, domain, last_seen)
+                        VALUES (?, ?, ?)
+                        ON CONFLICT (ip) DO NOTHING
+                        """,
+                        [(ip_k, tag_v, now_naive) for ip_k, tag_v in asn_tags.items()],
+                    )
+                except Exception as e:
+                    logger.debug(f"Failed to cache ASN fallback tags: {e}")
 
         agg: Dict[Tuple[str, str], List[int]] = defaultdict(lambda: [0, 0])
         mapped_bytes = 0
@@ -384,15 +512,19 @@ def get_app_byte_usage(
             continue
 
         mapped_bytes += tot
-        app_info = classify_app(domain)
-        if isinstance(app_info, tuple):
-            app_name, category = app_info[0], app_info[1]
-        elif isinstance(app_info, dict):
-            app_name = app_info.get("app") or app_info.get("name") or domain
-            category = app_info.get("category") or "Web"
+        if domain.startswith(CDN_PREFIX):
+            app_name = domain[len(CDN_PREFIX):] or "Unknown CDN"
+            category = "CDN / Network"
         else:
-            app_name = extract_etld1(domain) or domain
-            category = "Web"
+            app_info = classify_app(domain)
+            if isinstance(app_info, tuple):
+                app_name, category = app_info[0], app_info[1]
+            elif isinstance(app_info, dict):
+                app_name = app_info.get("app") or app_info.get("name") or domain
+                category = app_info.get("category") or "Web"
+            else:
+                app_name = extract_etld1(domain) or domain
+                category = "Web"
 
         bucket = app_buckets.get(app_name)
         if not bucket:
