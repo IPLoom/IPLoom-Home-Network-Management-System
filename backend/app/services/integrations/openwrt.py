@@ -225,6 +225,28 @@ class OpenWRTClient:
         traffic_data = self._calculate_deltas(stats)
         return traffic_data
 
+    def drain_flow_collector(self):
+        """Drain aggregated DESTROY flows from router-side ``iploom-flowd`` if installed.
+
+        Returns ``(is_active: bool, flows: list[(client_ip, remote_ip, rx, tx)])``.
+        """
+        from app.services.conntrack_usage import parse_drained_flows
+        marker = "__IPLOOM_FLOWD_ACTIVE__"
+        res = self._call("file", "exec", {
+            "command": "/bin/sh",
+            "params": ["-c", f"[ -x /usr/bin/iploom-flow-drain ] && /etc/init.d/iploom-flowd running >/dev/null 2>&1 && echo {marker} && /usr/bin/iploom-flow-drain"]
+        }, optional=True)
+        if isinstance(res, dict):
+            stdout = res.get("stdout") or ""
+            if marker in stdout:
+                body = stdout.replace(marker, "", 1).strip()
+                try:
+                    return True, parse_drained_flows(body)
+                except Exception as e:
+                    logger.debug(f"Failed to parse drained flows: {e}")
+                    return True, []
+        return False, []
+
     def get_conntrack_flows(self):
         """Fetch active conntrack flows with byte counters via ubus (optional, never breaks sync)."""
         from app.services.conntrack_usage import parse_conntrack_output
@@ -336,14 +358,23 @@ class OpenWRTClient:
             traffic_deltas = traffic_data["deltas"]
             traffic_totals = traffic_data["totals"]
             try:
-                from app.services.conntrack_usage import record_conntrack_flows
-                ct_flows = self.get_conntrack_flows()
-                if ct_flows:
-                    ct_stats = record_conntrack_flows(ct_flows)
-                    logger.debug(
-                        f"OpenWRT conntrack: {ct_stats['flows']} flows, "
-                        f"{ct_stats['mapped_bytes']} mapped bytes, {ct_stats['unmapped_bytes']} unmapped bytes"
-                    )
+                from app.services.conntrack_usage import record_conntrack_flows, record_drained_flows
+                flowd_active, drained_flows = self.drain_flow_collector()
+                if flowd_active:
+                    if drained_flows:
+                        ct_stats = record_drained_flows(drained_flows)
+                        logger.debug(
+                            f"OpenWRT flowd: {ct_stats['flows']} pairs, "
+                            f"{ct_stats['mapped_bytes']} mapped bytes, {ct_stats['unmapped_bytes']} unmapped bytes"
+                        )
+                else:
+                    ct_flows = self.get_conntrack_flows()
+                    if ct_flows:
+                        ct_stats = record_conntrack_flows(ct_flows)
+                        logger.debug(
+                            f"OpenWRT conntrack: {ct_stats['flows']} flows, "
+                            f"{ct_stats['mapped_bytes']} mapped bytes, {ct_stats['unmapped_bytes']} unmapped bytes"
+                        )
             except Exception as ct_err:
                 logger.debug(f"OpenWRT conntrack sync skipped: {ct_err}")
             arp_map = self.get_arp_table()

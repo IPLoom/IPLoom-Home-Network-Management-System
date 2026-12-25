@@ -35,7 +35,70 @@ logger = logging.getLogger(__name__)
 ACL_PATH = "/usr/share/rpcd/acl.d/iploom.json"
 LEGACY_ACL_PATH = "/usr/share/rpcd/acl.d/luci-base.json"
 SYSCTL_PATH = "/etc/sysctl.d/99-iploom.conf"
+FLOWD_PATH = "/usr/bin/iploom-flowd"
+FLOWD_DRAIN_PATH = "/usr/bin/iploom-flow-drain"
+FLOWD_INIT_PATH = "/etc/init.d/iploom-flowd"
 MIN_FREE_KB_DEFAULT = 2048  # Warn below 2 MB free on /overlay
+
+FLOWD_SCRIPT = """#!/bin/sh
+LOG="/tmp/iploom_flows.log"
+MAX_BYTES=2097152
+/usr/sbin/conntrack -E -e DESTROY 2>/dev/null | /usr/bin/awk -v logf="$LOG" -v maxb="$MAX_BYTES" '
+function is_priv(ip) {
+  return (ip ~ /^10\\./ || ip ~ /^192\\.168\\./ || ip ~ /^172\\.(1[6-9]|2[0-9]|3[01])\\./ || ip ~ /^fd/ || ip ~ /^fc/)
+}
+function is_non_global(ip) {
+  return (is_priv(ip) || ip ~ /^127\\./ || ip ~ /^169\\.254\\./ || ip ~ /^2(2[4-9]|3[0-9])\\./ || ip ~ /^255\\./ || ip ~ /^fe80:/ || ip ~ /^ff/ || ip ~ /^::1$/)
+}
+{
+  ns=0; nd=0; nb=0
+  for (i=1; i<=NF; i++) {
+    if (substr($i,1,4)=="src=") { ns++; s[ns]=substr($i,5) }
+    else if (substr($i,1,4)=="dst=") { nd++; d[nd]=substr($i,5) }
+    else if (substr($i,1,6)=="bytes=") { nb++; b[nb]=substr($i,7)+0 }
+  }
+  if (ns>=1 && nd>=1 && nb>=2 && is_priv(s[1]) && !is_non_global(d[1]) && (b[1]>0 || b[2]>0)) {
+    printf "%s %s %.0f %.0f\\n", s[1], d[1], b[1], b[2] >> logf
+    close(logf)
+    c++
+    if (c % 200 == 0) {
+      cmd = "wc -c < " logf " 2>/dev/null"
+      cmd | getline sz
+      close(cmd)
+      if (sz+0 > maxb) {
+        print "" > logf
+        close(logf)
+      }
+    }
+  }
+}'
+"""
+
+FLOWD_DRAIN_SCRIPT = """#!/bin/sh
+LOG="/tmp/iploom_flows.log"
+DRAIN="/tmp/iploom_flows.drain"
+[ -s "$LOG" ] || exit 0
+mv "$LOG" "$DRAIN" 2>/dev/null || exit 0
+/usr/bin/awk 'NF>=4 {
+  k = $1 " " $2
+  tx[k] += $3+0
+  rx[k] += $4+0
+} END {
+  for (k in tx) printf "%s %.0f %.0f\\n", k, tx[k], rx[k]
+}' "$DRAIN"
+rm -f "$DRAIN"
+"""
+
+FLOWD_INIT_SCRIPT = """#!/bin/sh /etc/rc.common
+START=95
+USE_PROCD=1
+start_service() {
+  procd_open_instance
+  procd_set_param command /usr/bin/iploom-flowd
+  procd_set_param respawn
+  procd_close_instance
+}
+"""
 
 REQUIRED_EXEC_PATHS = [
     "/usr/sbin/nlbw",
@@ -278,6 +341,18 @@ def _inspect_router(client: paramiko.SSHClient, include_luci_app: bool) -> Dict[
     rc_rpcd, _, _ = _exec_cmd(client, "/etc/init.d/rpcd running >/dev/null 2>&1")
     rpcd_running = rc_rpcd == 0
 
+    # iploom-flowd (conntrack DESTROY event collector) check
+    rc_fd_files, _, _ = _exec_cmd(
+        client,
+        f"[ -x {shlex.quote(FLOWD_PATH)} ] && [ -x {shlex.quote(FLOWD_DRAIN_PATH)} ] && [ -x {shlex.quote(FLOWD_INIT_PATH)} ]",
+    )
+    flowd_installed = rc_fd_files == 0
+    rc_fd_en, _, _ = _exec_cmd(client, f"{shlex.quote(FLOWD_INIT_PATH)} enabled >/dev/null 2>&1")
+    flowd_enabled = rc_fd_en == 0
+    rc_fd_run, _, _ = _exec_cmd(client, f"{shlex.quote(FLOWD_INIT_PATH)} running >/dev/null 2>&1")
+    flowd_running = rc_fd_run == 0
+    flowd_ok = flowd_installed and flowd_enabled and flowd_running
+
     # Build checks list & exact command preview
     checks: List[Dict[str, Any]] = []
     commands_preview: List[str] = []
@@ -380,6 +455,21 @@ def _inspect_router(client: paramiko.SSHClient, include_luci_app: bool) -> Dict[
     if not rpcd_running and "/etc/init.d/rpcd restart" not in commands_preview:
         commands_preview.append("/etc/init.d/rpcd restart")
 
+    # 7. iploom-flowd collector (nlbwmon-parity conntrack DESTROY stream)
+    if not flowd_ok:
+        commands_preview.append(f"write {FLOWD_PATH}, {FLOWD_DRAIN_PATH}, {FLOWD_INIT_PATH}")
+        commands_preview.append(f"{FLOWD_INIT_PATH} enable && {FLOWD_INIT_PATH} restart")
+    checks.append({
+        "id": "svc_flowd",
+        "title": "Service: iploom-flowd (DESTROY stream)",
+        "status": "ok" if flowd_ok else "pending",
+        "detail": "Installed, enabled, and running" if flowd_ok else (
+            f"Installed: {'yes' if flowd_installed else 'no'}, "
+            f"Enabled: {'yes' if flowd_enabled else 'no'}, "
+            f"Running: {'yes' if flowd_running else 'no'}"
+        ),
+    })
+
     return {
         "router": router_info,
         "checks": checks,
@@ -387,6 +477,7 @@ def _inspect_router(client: paramiko.SSHClient, include_luci_app: bool) -> Dict[
         "missing_pkgs": missing_pkgs,
         "nlbw_ok": nlbw_ok,
         "ct_ok": ct_ok,
+        "flowd_ok": flowd_ok,
         "acl_satisfied_by": acl_satisfied_by,
         "rpcd_running": rpcd_running,
         "changes_needed": len(commands_preview),
@@ -492,6 +583,21 @@ def _apply_changes(
             _exec_cmd(client, rollback, timeout=20)
             err = (err + "\nRolled back ACL file after rpcd restart failure.").strip()
         _log("svc_rpcd", "Restart rpcd", cmd, rc, out, err)
+
+    # 6. Install & start iploom-flowd (conntrack -E -e DESTROY event collector)
+    if not state.get("flowd_ok"):
+        cmd = (
+            f"set -e; "
+            f"cat <<'IPLOOM_EOF' > {shlex.quote(FLOWD_PATH)}\n{FLOWD_SCRIPT}IPLOOM_EOF\n"
+            f"chmod 755 {shlex.quote(FLOWD_PATH)}; "
+            f"cat <<'IPLOOM_EOF' > {shlex.quote(FLOWD_DRAIN_PATH)}\n{FLOWD_DRAIN_SCRIPT}IPLOOM_EOF\n"
+            f"chmod 755 {shlex.quote(FLOWD_DRAIN_PATH)}; "
+            f"cat <<'IPLOOM_EOF' > {shlex.quote(FLOWD_INIT_PATH)}\n{FLOWD_INIT_SCRIPT}IPLOOM_EOF\n"
+            f"chmod 755 {shlex.quote(FLOWD_INIT_PATH)}; "
+            f"{shlex.quote(FLOWD_INIT_PATH)} enable && {shlex.quote(FLOWD_INIT_PATH)} restart"
+        )
+        rc, out, err = _exec_cmd(client, cmd, timeout=30)
+        _log("svc_flowd", "Install & Start iploom-flowd", f"install + start {FLOWD_PATH}", rc, out, err)
 
     return logs, has_error
 
